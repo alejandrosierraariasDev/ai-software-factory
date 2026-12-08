@@ -83,6 +83,7 @@ class SliceState(TypedDict, total=False):
     allowed_paths: list[str]
     stacks: list[str]
     stack_attempts: int
+    stack_problems: list[str]
     previous_ci: list[str]
     po_accepted: bool
     app_ratio: float
@@ -267,6 +268,10 @@ class Factory:
             f"# Fuentes autorizadas del producto\n{self._dump(self.workspace.sources())}\n\n"
             f"# Stacks disponibles y sus herramientas de calidad\n{self._dump(catalog)}"
         )
+        if state.get("stack_problems"):  # el reintento lleva los motivos del rechazo
+            prompt += "\n\n# Tu propuesta anterior no cumple estas reglas; corrígela\n" + "\n".join(
+                f"- {p}" for p in state["stack_problems"]
+            )
         try:
             res = self._call("architect_stack", prompt, cwd=True)
         except AgentError as exc:
@@ -290,7 +295,7 @@ class Factory:
         self._event("stack_decision", "architect", d, stacks=stacks, developer_paths=paths)
         if problems:
             nxt = "bootstrap" if n < 2 else "escalate"
-            return {"stack_attempts": n, "base_sha": base, "next": nxt,
+            return {"stack_attempts": n, "base_sha": base, "next": nxt, "stack_problems": problems,
                     "escalation_reason": "Stack del Architect inválido: " + "; ".join(problems)}  # fmt: skip
 
         repo = self.workspace.repo
