@@ -63,7 +63,7 @@ def run_hidden_tests(
 
 
 def parse_junit(path: Path) -> dict[str, str]:
-    """{nombre de la función de test: outcome}."""
+    """{nombre del test: outcome}. Vale para pytest, Vitest, Surefire, Gradle y cualquier informe JUnit."""
     out: dict[str, str] = {}
     for case in ET.parse(path).getroot().iter("testcase"):
         name = case.get("name", "")
@@ -75,15 +75,32 @@ def parse_junit(path: Path) -> dict[str, str]:
             outcome = "skipped"
         else:
             outcome = "passed"
-        out[name] = outcome
+        out[name] = _worst(out.get(name), outcome)
     return out
 
 
+def parse_trx(path: Path) -> dict[str, str]:
+    """{nombre del test: outcome} de un informe TRX de `dotnet test`."""
+    out: dict[str, str] = {}
+    for el in ET.parse(path).getroot().iter():
+        if el.tag.rsplit("}", 1)[-1] != "UnitTestResult":
+            continue
+        raw = (el.get("outcome") or "").lower()
+        outcome = {"passed": "passed", "failed": "failed", "notexecuted": "skipped"}.get(raw, "error")
+        name = (el.get("testName") or "").rsplit(".", 1)[-1]
+        out[name] = _worst(out.get(name), outcome)
+    return out
+
+
+def _worst(a: str | None, b: str) -> str:
+    return b if a is None else max(a, b, key=lambda o: _ORDER[o])
+
+
 def map_to_test_cases(cases: dict[str, str], strategy: QualityStrategy) -> list[TestResult]:
-    """Agrupa funciones de test por TC (el nombre contiene el ID). Un TC sin funciones no aparece."""
+    """Agrupa tests por TC (el nombre contiene el ID). Un TC sin tests no aparece (cuenta como no probado)."""
     results: list[TestResult] = []
     for tc in strategy.payload.test_cases:
-        pattern = re.compile(rf"(?:^|_){re.escape(tc_key(tc.id))}(?:_|$|\[)")
+        pattern = re.compile(rf"(?:^|[_\s.]){re.escape(tc_key(tc.id))}(?:[_\s(\[]|$)")
         outcomes = [o for name, o in cases.items() if pattern.search(name.lower())]
         if outcomes:
             worst = max(outcomes, key=lambda o: _ORDER[o])

@@ -61,6 +61,7 @@ ROLES: dict[str, Role] = {
             "high",
             allowed_tools=DEVELOPER_TOOLS,
         ),
+        Role("qe_release", "qe_release.md", outputs.ReleaseVerdictOutput, "claude-opus-5-5", "high"),
         # Otro modelo distinto al del PO que escribió la spec, sin ver el código (aceptación a ciegas).
         Role("po_acceptance", "po_acceptance.md", outputs.AcceptanceOutput, "claude-opus-5-5", "medium"),
     )

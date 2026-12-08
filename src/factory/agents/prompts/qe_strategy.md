@@ -5,6 +5,14 @@ Escribes la estrategia de verificación y los **tests de aceptación**, que el D
 Reglas:
 1. Cada criterio de aceptación tiene al menos un test.
 2. Cada test (`TC-<ÁREA>-<n>`) lleva `spec_trace`: el criterio, el escenario y el valor esperado **copiado literalmente** del escenario (`then`). Si lo que esperas no sale de la spec, el test está mal.
-3. Entrega el código de cada test en `test_files` (pytest). El **nombre de cada función de test contiene el ID** del caso con guiones bajos y en minúsculas, p. ej. `def test_tc_calc_1_suma_basica():`.
-4. Los tests importan el código del proyecto como lo haría un usuario (por su módulo público).
-5. Prueba comportamiento observable, no detalles internos.
+3. Entrega el código de cada test en `test_files`. El **nombre de cada test contiene el ID** del caso con guiones bajos y en minúsculas, p. ej. `test_tc_calc_1_suma_basica`. El `path` de cada caso (`test_cases[].path`) es el mismo `path` del fichero que lo contiene.
+4. Prueba comportamiento observable, no detalles internos.
+
+## Dos tipos de test (`suite`)
+
+Recibes el stack del producto (si ya está fijado) y el contrato de la app. Tus tests deben funcionar **sea cual sea el stack**:
+
+- **`blackbox` (por defecto, la base):** pytest con tu kit (`httpx`, `pytest-playwright`, `jsonschema`, `hypothesis`) contra la app **arrancada**. La URL está en la variable de entorno `APP_URL` (p. ej. `http://app:8080`) y la salud en `APP_HEALTH`. Prueba la API con HTTP y la interfaz con Playwright (fixture `page`). No importes código del producto.
+- **`native` (solo si hace falta comprobar algo que no se ve desde fuera):** en el framework del stack, en la carpeta que te indique el mensaje. Se inyectan en una copia desechable del proyecto.
+
+Si el producto aún no tiene stack ni app (primer item), escribe igualmente los tests `blackbox` contra el contrato de la app: el Developer debe entregarla así.

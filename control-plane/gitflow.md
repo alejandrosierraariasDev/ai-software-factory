@@ -15,6 +15,7 @@ Código: `src/factory/control_plane/gitflow.py`, `identity.py`, `src/factory/int
 | Crear un producto nuevo (repositorio público, esqueleto, ramas y protección) | `factory product add <nombre> --create` |
 | Asociarle su proyecto de Jira | `factory product set-jira ine-explorer --jira <CLAVE>` |
 | Construir un item | `factory run --product ine-explorer --item <CLAVE-1>` (lee el ticket en nombre del PO) o con `--sources <carpeta>` |
+| Subir a producción a mano (normalmente es automático) | `factory release --product ine-explorer --item <CLAVE-1>` |
 | Ver quién hizo qué | `factory audit --item <CLAVE-1>` |
 
 ### Qué pasa en `factory run`
@@ -24,7 +25,9 @@ Código: `src/factory/control_plane/gitflow.py`, `identity.py`, `src/factory/int
 3. PO, QE y Developer hacen su trabajo como en cualquier item; el QE verifica con sus tests ocultos.
 4. Si el QE y las reglas coinciden, el orquestador añade la **evidencia de la fábrica** (`qa/evidence/<item>.json`), sube la rama, abre la PR con el historial y **espera a la CI del producto**.
 5. **CI en verde:** mergea en `dev` (solo si el commit es el mismo que se verificó). **CI en rojo:** las gates que fallaron vuelven al Developer como hallazgos, con la misma escalera de intentos; si falla algo que no es del Developer (plan de gates, gitflow, tiempo de espera), se escala.
-6. Con Jira configurado, el orquestador comenta en el ticket, firmado como PO, al entregar o al escalar.
+6. Antes de entregar, **el PO acepta a ciegas** con la evidencia de la app (sin ver el código).
+7. Ya en `dev`, la fábrica **pasa a producción** sola: PR `dev → main`, pruebas exhaustivas, QE de release y merge. Si algo falla, vuelve a pre como item de arreglo (ver [quality-gates](quality-gates.md#paso-a-producción-dev--main)).
+8. Con Jira configurado, el orquestador comenta en el ticket, firmado como PO, al entregar, al subir a producción o al escalar.
 
 ## Ramas
 
@@ -46,6 +49,7 @@ Código: `src/factory/control_plane/gitflow.py`, `identity.py`, `src/factory/int
 | GIT-6 / GIT-7 / GIT-8 | Push directo a `dev` o `main`, force-push de un agente, push de un agente fuera de la rama de su item |
 | GIT-10 | Borrar `dev` o `main` |
 | RELEASE-1..8 | Las condiciones de `dev` → `main` |
+| ACCEPT-1..3 | Aceptación a ciegas del PO: aceptada, rechazada (vuelve al Developer) o incoherente con la evidencia |
 | STACK-1..2 / HARNESS-1..2 | Stack aceptado o rechazado; harness del QE aceptado o escalado (escribió fuera de `qa/phases/`, faltan fases o declaró algo distinto de git) |
 
 En GitHub se refuerzan con protección de rama en `dev` y `main`: PR obligatoria, checks obligatorios, sin force-push y sin borrado (`scripts/protect_branches.sh <owner/repo> "<check>"...`).

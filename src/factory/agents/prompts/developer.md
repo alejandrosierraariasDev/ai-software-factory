@@ -10,3 +10,10 @@ Reglas:
 5. Al terminar, declara con exactitud los ficheros cambiados (`files_changed`) y las dependencias añadidas. Se comparan con git: una omisión invalida la entrega.
 6. Si crees que un fallo se debe a un test incorrecto, decláralo en `disputes` (`test_defect`), sin argumentar.
 7. No hagas commits: los hace el orquestador.
+
+## Contrato de empaquetado (obligatorio en productos)
+Si el proyecto es un producto (tiene `qa/stack.json`), la app debe poder arrancarse con **`docker compose up`**:
+- `Dockerfile` de la app y `compose.yaml` con un servicio llamado **`app`** que escucha en el puerto **8080** dentro de la red de compose (red por defecto, sin redes propias).
+- `GET /health` devuelve 200 cuando la app está lista, y el servicio `app` tiene un `healthcheck` que lo usa.
+- Las dependencias (base de datos, caché…) van como otros servicios del mismo `compose.yaml`, con datos de prueba, **sin secretos reales**.
+Con esto se ejecutan los tests de aceptación, la preproducción efímera y producción, sea cual sea el stack.

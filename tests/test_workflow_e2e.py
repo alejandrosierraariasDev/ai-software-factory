@@ -24,6 +24,7 @@ from factory.contracts.models import (
 )
 from factory.control_plane.registry import Registry
 from factory.control_plane.workflow import Factory, SliceConfig
+from factory.demo import po_accepts
 from factory.workspace import GitWorkspace
 from tests.conftest import (
     BUGGY_CODE,
@@ -85,7 +86,13 @@ def build(repo: Path, tmp_path: Path, script: dict[str, list[Any]]) -> tuple[Fac
 
 
 def base_script() -> dict[str, list[Any]]:
-    return {"po": [spec_payload()], "qe_blind": [BLIND], "qe_compare": [MATCH], "qe_strategy": [STRATEGY]}
+    return {
+        "po": [spec_payload()],
+        "qe_blind": [BLIND],
+        "qe_compare": [MATCH],
+        "qe_strategy": [STRATEGY],
+        "po_acceptance": [po_accepts] * 3,
+    }
 
 
 def test_happy_path_merges_into_dev(repo: Path, tmp_path: Path) -> None:

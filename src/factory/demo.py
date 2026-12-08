@@ -5,12 +5,15 @@ Sirve para comprobar que la instalación funciona (reglas, git, tests ocultos, t
 
 from __future__ import annotations
 
+import json
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
 
 from factory.agents.outputs import (
+    AcceptanceCheck,
+    AcceptanceOutput,
     BlindDerivationOutput,
     DeveloperOutput,
     HiddenTestFile,
@@ -122,6 +125,25 @@ def _developer(code: str) -> Any:
     return act
 
 
+def po_accepts(call: AgentCall) -> AcceptanceOutput:
+    """PO simulado: acepta cada criterio citando su evidencia en verde (si no hay, rechaza)."""
+    evidence = json.loads(call.prompt.split("# Evidencia de la app (IDs)\n", 1)[1])
+    criteria = json.loads(call.prompt.split("# Criterios de aceptación\n", 1)[1].split("\n\n# ", 1)[0])
+    checks = []
+    for ac in criteria:
+        green = [e["id"] for e in evidence if e["criterio"] == ac["id"] and e["resultado"] == "passed"]
+        checks.append(
+            AcceptanceCheck(
+                acceptance_criterion=ac["id"],
+                evidence_ids=green or [e["id"] for e in evidence[:1]] or ["ninguna"],
+                observed="la app responde como dice el escenario" if green else "no hay evidencia en verde",
+                verdict="accept" if green else "reject",
+            )
+        )
+    verdict = "accept" if all(c.verdict == "accept" for c in checks) else "reject"
+    return AcceptanceOutput(checks=checks, verdict=verdict)
+
+
 def run_demo(workdir: Path | None = None) -> tuple[str, str]:
     """Devuelve (estado final, tabla de historial)."""
     base = workdir or Path(tempfile.mkdtemp(prefix="factory-demo-"))
@@ -181,6 +203,7 @@ def run_demo(workdir: Path | None = None) -> tuple[str, str]:
             ],
             "developer": [_developer(BUGGY), _developer(GOOD)],
             "qe_verifier": [fail, VerifierOutput(recommendation="PASS")],
+            "po_acceptance": [po_accepts],
         }
     )
     registry = Registry()

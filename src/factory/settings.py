@@ -30,6 +30,7 @@ class Settings:
     db_path: Path
     runner: RunnerKind
     agent_image: str
+    qe_image: str
     claude_bin: str
     github_owner: str
     jira_site: str
@@ -53,6 +54,7 @@ class Settings:
             db_path=Path(get("FACTORY_DB", str(home / "factory.db"))).expanduser(),
             runner=runner,  # type: ignore[arg-type]
             agent_image=get("FACTORY_AGENT_IMAGE", "factory-agent:latest"),
+            qe_image=get("FACTORY_QE_IMAGE", "factory-qe-kit:latest"),
             claude_bin=get("CLAUDE_BIN", "claude"),
             github_owner=get("GITHUB_OWNER"),
             jira_site=get("JIRA_SITE"),

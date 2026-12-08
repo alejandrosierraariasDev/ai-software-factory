@@ -1,0 +1,371 @@
+"""Tests ocultos para cualquier stack, aceptación a ciegas del PO, trinquetes y paso a producción."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from factory.agents.outputs import AcceptanceCheck, AcceptanceOutput, ReleaseVerdictOutput
+from factory.agents.runner import AgentCall, FakeRunner
+from factory.contracts.models import FileChange, QualityStrategy, RequirementsSpecification
+from factory.control_plane.acceptance import app_evidence, verify_acceptance
+from factory.control_plane.publisher import DeliveryOutcome
+from factory.control_plane.registry import Registry
+from factory.control_plane.release import Releaser, ReleaseResult, run_with_release
+from factory.quality.container_harness import ContainerHarness, native_dir
+from factory.quality.harness import map_to_test_cases, parse_trx
+from tests.conftest import GOOD_CODE, env, git, spec_payload, strategy_payload
+from tests.test_products_delivery import _factory
+from tests.test_workflow_e2e import PASS, base_script, developer
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def spec() -> RequirementsSpecification:
+    return RequirementsSpecification(envelope=env("C04", "C04-CALC-1"), payload=spec_payload())
+
+
+def strategy() -> QualityStrategy:
+    return QualityStrategy(envelope=env("C08", "C08-CALC-1"), payload=strategy_payload())
+
+
+JUNIT = """<testsuites><testsuite name="s">
+<testcase name="{a}"/><testcase name="{b}"><failure message="x"/></testcase>
+</testsuite></testsuites>"""
+
+# ------------------------------------------------------------------ harness para cualquier stack
+
+
+def _product(tmp_path: Path, *, compose: bool = True, stacks: Sequence[str] = ("java",)) -> Path:
+    repo = tmp_path / "repo"
+    (repo / "qa").mkdir(parents=True)
+    (repo / "qa" / "stack.json").write_text(json.dumps({"stacks": list(stacks)}))
+    if compose:
+        (repo / "compose.yaml").write_text("services:\n  app:\n    build: .\n")
+    return repo
+
+
+def _hidden(tmp_path: Path, suite: str) -> Path:
+    hidden = tmp_path / "hidden"
+    d = hidden / suite
+    d.mkdir(parents=True)
+    for tc in strategy().payload.test_cases:
+        (d / tc.path).write_text("# test oculto")
+    return hidden
+
+
+class FakeDocker:
+    def __init__(
+        self, *, app_starts: bool = True, report: str | None = None, name: str = "blackbox.xml"
+    ) -> None:
+        self.calls: list[list[str]] = []
+        self.app_starts, self.report, self.name = app_starts, report, name
+
+    def __call__(self, cmd: Sequence[str], cwd: Path | None, timeout: int) -> int:
+        self.calls.append(list(cmd))
+        if "up" in cmd:
+            return 0 if self.app_starts else 1
+        if "run" in cmd and self.report is not None:
+            out = Path(next(a.split(":")[0] for a in cmd if a.endswith(":/out")))
+            (out / self.name).write_text(self.report)
+        return 0
+
+
+def test_blackbox_runs_against_the_app_whatever_the_stack(tmp_path: Path) -> None:
+    repo = _product(tmp_path, stacks=["dotnet"])
+    report = JUNIT.format(a="test_tc_calc_1_suma", b="test_tc_calc_2_tipo")
+    docker = FakeDocker(report=report)
+    results = ContainerHarness(exec=docker).run(repo, _hidden(tmp_path, "blackbox"), strategy())
+    assert {r.test_id: r.outcome for r in results} == {"TC-CALC-1": "passed", "TC-CALC-2": "failed"}
+    up, run, down = docker.calls
+    assert up[-4:] == ["up", "-d", "--build", "--wait"] and down[-3:] == ["down", "-v", "--remove-orphans"]
+    assert "APP_URL=http://app:8080" in run and any(a.endswith("_default") for a in run)
+    assert not (repo / "tests").exists()  # nada se escribe en el repositorio del producto
+
+
+def test_app_that_does_not_start_counts_as_error(tmp_path: Path) -> None:
+    docker = FakeDocker(app_starts=False)
+    results = ContainerHarness(exec=docker).run(_product(tmp_path), _hidden(tmp_path, "blackbox"), strategy())
+    assert {r.outcome for r in results} == {"error"} and len(results) == 2
+    assert docker.calls[-1][-3:] == ["down", "-v", "--remove-orphans"]  # siempre se limpia
+
+
+def test_without_compose_nothing_passes(tmp_path: Path) -> None:
+    results = ContainerHarness(exec=FakeDocker()).run(
+        _product(tmp_path, compose=False), _hidden(tmp_path, "blackbox"), strategy()
+    )
+    assert {r.outcome for r in results} == {"error"}
+
+
+def test_native_tests_go_into_a_throwaway_copy(tmp_path: Path) -> None:
+    repo = _product(tmp_path, stacks=["java"])
+    report = JUNIT.format(a="tc_calc_1_suma()", b="tc_calc_2_tipo()")  # estilo JUnit 5
+    docker = FakeDocker(report=report, name="TEST-qehidden.xml")
+    results = ContainerHarness(exec=docker).run(repo, _hidden(tmp_path, "native"), strategy())
+    assert {r.test_id: r.outcome for r in results} == {"TC-CALC-1": "passed", "TC-CALC-2": "failed"}
+    (cmd,) = docker.calls
+    assert "eclipse-temurin:25-jdk" in cmd and not (repo / "src").exists()
+    assert native_dir("kotlin") == "src/test/kotlin/qehidden" and native_dir("ios") is None
+
+
+def test_trx_from_dotnet(tmp_path: Path) -> None:
+    trx = tmp_path / "r.trx"
+    trx.write_text(
+        '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results>'
+        '<UnitTestResult testName="QeHidden.Calc.tc_calc_1_suma" outcome="Passed"/>'
+        '<UnitTestResult testName="QeHidden.Calc.tc_calc_2_tipo" outcome="Failed"/>'
+        "</Results></TestRun>"
+    )
+    cases = parse_trx(trx)
+    assert {r.test_id: r.outcome for r in map_to_test_cases(cases, strategy())} == {
+        "TC-CALC-1": "passed",
+        "TC-CALC-2": "failed",
+    }
+
+
+# ------------------------------------------------------------------ aceptación a ciegas del PO
+
+
+def _evidence(tmp_path: Path, outcomes: dict[str, str]) -> list[dict[str, Any]]:
+    from factory.contracts.models import TestResult
+
+    results = [TestResult(test_id=k, outcome=v) for k, v in outcomes.items()]  # type: ignore[arg-type]
+    return app_evidence(spec(), strategy(), results, _hidden(tmp_path, "blackbox"))
+
+
+def _check(ac: str, ev: str, verdict: str = "accept") -> AcceptanceCheck:
+    return AcceptanceCheck(acceptance_criterion=ac, evidence_ids=[ev], observed="visto", verdict=verdict)  # type: ignore[arg-type]
+
+
+def test_po_cannot_accept_on_red_evidence(tmp_path: Path) -> None:
+    ev = _evidence(tmp_path, {"TC-CALC-1": "passed", "TC-CALC-2": "failed"})
+    acs = list(spec().acceptance_criteria())
+    tcs = {tc.spec_trace.acceptance_criterion: tc.id for tc in strategy().payload.test_cases}
+    out = AcceptanceOutput(checks=[_check(ac, tcs[ac]) for ac in acs], verdict="accept")
+    v = verify_acceptance(spec(), ev, out)
+    assert not v.accepted and any("en rojo" in i for i in v.issues)
+    assert v.app_ratio == 0.5
+
+
+def test_po_accepts_when_everything_is_green_on_the_app(tmp_path: Path) -> None:
+    ev = _evidence(tmp_path, {"TC-CALC-1": "passed", "TC-CALC-2": "passed"})
+    tcs = {tc.spec_trace.acceptance_criterion: tc.id for tc in strategy().payload.test_cases}
+    out = AcceptanceOutput(checks=[_check(ac, tc) for ac, tc in tcs.items()], verdict="accept")
+    v = verify_acceptance(spec(), ev, out)
+    assert v.accepted and v.app_ratio == 1.0 and not v.issues
+    missing = AcceptanceOutput(checks=out.checks[:1], verdict="accept")
+    assert not verify_acceptance(spec(), ev, missing).accepted
+
+
+def test_po_rejection_goes_back_to_developer(repo: Path, tmp_path: Path) -> None:
+    def reject(call: AgentCall) -> AcceptanceOutput:
+        tcs = {tc.spec_trace.acceptance_criterion: tc.id for tc in strategy().payload.test_cases}
+        checks = [_check(ac, tc) for ac, tc in tcs.items()]
+        checks[0] = _check(checks[0].acceptance_criterion, checks[0].evidence_ids[0], "reject")
+        return AcceptanceOutput(checks=checks, verdict="reject")
+
+    def fix(call: AgentCall) -> Any:
+        assert "aceptado por el PO en la app" in call.prompt
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE + "\n")
+        from factory.agents.outputs import DeveloperOutput
+
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    from factory.demo import po_accepts
+
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE), fix],
+        "qe_verifier": [PASS, PASS],
+        "po_acceptance": [reject, po_accepts],
+    }
+    f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")])
+    assert f.run()["status"] == "merged"
+    rules_used = [e["rule_id"] for e in f.registry.events("CALC-1") if e["kind"] == "po_acceptance"]
+    assert rules_used == ["ACCEPT-2", "ACCEPT-1"]
+    evidence = json.loads((repo / "qa" / "evidence" / "CALC-1.json").read_text())
+    assert evidence["po_blind_acceptance"] == 1.0
+    assert evidence["item_acceptance_criteria_verified_on_app_ratio"] == 1.0
+
+
+# ------------------------------------------------------------------ trinquetes y parada de línea
+
+
+def _faster(call: AgentCall) -> Any:
+    from factory.agents.outputs import DeveloperOutput
+
+    assert "load_p95_ms" in call.prompt  # el Developer recibe qué empeoró
+    assert call.cwd is not None
+    (call.cwd / "src" / "calc.py").write_text(GOOD_CODE + "# más rápido\n")
+    return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+
+def test_perf_regression_stops_the_line_until_the_item_fixes_it(repo: Path, tmp_path: Path) -> None:
+    slow = DeliveryOutcome(
+        "ci_failed", detail="CI en rojo", failures=("trinquete load_p95_ms: 1200 frente a 1000",)
+    )
+    ok = DeliveryOutcome("merged", metrics={"load_p95_ms": 950.0, "mutation_score_global": 0.9})
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE), _faster],
+        "qe_verifier": [PASS, PASS],
+    }
+    f, _, notes = _factory(repo, tmp_path, script, [slow, ok], product="calc")
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    kinds = [e["kind"] for e in f.registry.events("CALC-1")]
+    assert kinds.index("stop_the_line") < kinds.index("architect_notified") < kinds.index("line_resumed")
+    assert f.registry.active_freeze("calc") is None
+    assert f.registry.baseline("calc") == {"load_p95_ms": 950.0, "mutation_score_global": 0.9}
+    assert any("Parada de línea" in n for n in notes)
+
+
+def test_next_item_starts_with_the_best_known_baseline(repo: Path, tmp_path: Path) -> None:
+    script = base_script() | {"developer": [developer(GOOD_CODE)], "qe_verifier": [PASS]}
+    f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")], product="calc")
+    f.registry.save_baseline("calc", {"mutation_score_global": 0.88})
+    f.run()
+    assert json.loads((repo / "qa" / "baseline.json").read_text()) == {"mutation_score_global": 0.88}
+    assert "referencia de los trinquetes" in git(repo, "log", "--format=%s", "-n", "30")
+
+
+# ------------------------------------------------------------------ paso a producción
+
+
+class FakeGh:
+    def __init__(self, checks: list[dict[str, str]], failures: list[str] | None = None) -> None:
+        self._checks, self._failures = checks, failures or []
+        self.merged: list[tuple[str, str, str]] = []
+        self.tags: list[str] = []
+
+    def find_pr(self, head: str, base: str) -> str | None:
+        return None
+
+    def open_pr(self, head: str, base: str, title: str, body: str) -> str:
+        assert (head, base) == ("dev", "main")
+        return "PR-9"
+
+    def checks(self, pr: str) -> list[dict[str, str]]:
+        return self._checks
+
+    def failed_gates(self, failed: list[dict[str, str]]) -> list[str]:
+        return self._failures
+
+    def gate_metrics(self, checks: list[dict[str, str]]) -> dict[str, float]:
+        return {"stress_error_rate": 0.002, "po_blind_acceptance": 1.0}
+
+    def merge(self, pr: str, head: str, base: str, *, head_sha: str, gate_allows: bool) -> None:
+        self.merged.append((pr, head, base))
+
+    def branch_sha(self, branch: str) -> str:
+        return "abc"
+
+    def tag(self, name: str, sha: str) -> None:
+        self.tags.append(name)
+
+
+GREEN = [{"name": "gates de paso a pro (main)", "bucket": "pass", "link": ""}]
+RED = [{"name": "gates de paso a pro (main)", "bucket": "fail", "link": ""}]
+
+
+def _releaser(gh: FakeGh, qe: list[Any], *, merged: bool = True) -> tuple[Releaser, Registry, list[str]]:
+    reg = Registry()
+    if merged:
+        reg.log_event("INE-1", "merged", {"role": "orchestrator"})
+    notes: list[str] = []
+    r = Releaser(reg, gh, FakeRunner({"qe_release": qe}), "ine", lambda *a: "sha-dev", notify=notes.append,  # type: ignore[arg-type]
+                 sleep=lambda _: None)  # fmt: skip
+    return r, reg, notes
+
+
+def test_release_goes_to_main_when_gates_and_qe_agree() -> None:
+    gh = FakeGh(GREEN)
+    r, reg, notes = _releaser(gh, [ReleaseVerdictOutput(recommendation="PASS")])
+    res = r.release("INE-1")
+    assert (
+        res.status == "released" and gh.merged == [("PR-9", "dev", "main")] and gh.tags == ["release-INE-1"]
+    )
+    assert "producción" in notes[-1]
+    assert [e["rule_id"] for e in reg.events("INE-1") if e["kind"] == "release_gate"] == ["RELEASE-6"]
+
+
+def test_release_red_goes_back_to_pre_and_stops_the_line_on_performance() -> None:
+    gh = FakeGh(RED, ["spike_p95_ms: no alcanza el umbral (valor 2600, umbral 2000)"])
+    r, reg, notes = _releaser(gh, [])
+    res = r.release("INE-1")
+    assert res.status == "failed" and res.fix_item == "INE-1-fix1" and not gh.merged
+    assert reg.active_freeze("ine") is not None and reg.active_freeze("ine")["fix_item"] == "INE-1-fix1"  # type: ignore[index]
+    assert "Vuelve a pre" in notes[-1]
+    blocked = r.release("INE-1")  # con la línea parada no se intenta otra release
+    assert blocked.status == "blocked" and blocked.rule_id == "RELEASE-3"
+
+
+def test_second_release_qe_breaks_the_tie() -> None:
+    gh = FakeGh(GREEN)
+    qe = [
+        ReleaseVerdictOutput(recommendation="FAIL", findings=["dudas"]),
+        ReleaseVerdictOutput(recommendation="PASS"),
+    ]
+    r, reg, _ = _releaser(gh, qe)
+    assert r.release("INE-1").status == "released"
+    rules_used = [e["rule_id"] for e in reg.events("INE-1") if e["kind"] == "release_gate"]
+    assert rules_used == ["RELEASE-7", "RELEASE-6"]
+
+
+def test_no_release_without_the_item_in_dev() -> None:
+    r, _, _ = _releaser(FakeGh(GREEN), [], merged=False)
+    res = r.release("INE-1")
+    assert res.status == "blocked" and res.rule_id == "RELEASE-1"
+
+
+def test_release_loop_opens_fix_items_and_retries() -> None:
+    runs: list[tuple[str, dict[str, str]]] = []
+    releases = [
+        ReleaseResult("failed", "rojo", ("spike_p95_ms: 2600",), fix_item="INE-1-fix1"),
+        ReleaseResult("released"),
+    ]
+
+    def run_slice(item: str, sources: dict[str, str]) -> str:
+        runs.append((item, sources))
+        return "merged"
+
+    status, history = run_with_release(
+        "INE-1", {"jira://INE-1": "ticket"}, run_slice=run_slice, release=lambda _: releases.pop(0)
+    )
+    assert status == "released" and [i for i, _ in runs] == ["INE-1", "INE-1-fix1"]
+    assert "spike_p95_ms" in runs[1][1]["release://INE-1"] and "jira://INE-1" in runs[1][1]
+    endless = run_with_release(
+        "X", {}, run_slice=run_slice,
+        release=lambda _: ReleaseResult("failed", "rojo", fix_item="X-fix"), max_fixes=1,
+    )  # fmt: skip
+    assert endless[0] == "escalated" and len(endless[1]) == 2
+
+
+# ------------------------------------------------------------------ pipeline del producto (script real)
+
+
+def test_release_pipeline_takes_the_worst_evidence_of_all_items(tmp_path: Path) -> None:
+    repo = tmp_path / "p"
+    (repo / "qa" / "phases" / "python").mkdir(parents=True)
+    for n in range(1, 9):
+        (repo / "qa" / "phases" / "python" / f"F{n}.sh").write_text("true\n")
+    (repo / "qa" / "stack.json").write_text('{"stacks": ["python"]}')
+    gates = [
+        {"name": "po_blind_acceptance", "direction": "min"},
+        {"name": "blocking_findings", "direction": "max"},
+    ]
+    (repo / "qa" / "gates.json").write_text(json.dumps({"gates": gates}))
+    (repo / "qa" / "evidence").mkdir()
+    (repo / "qa" / "evidence" / "A-1.json").write_text('{"po_blind_acceptance": 1.0, "blocking_findings": 0}')
+    (repo / "qa" / "evidence" / "B-2.json").write_text('{"po_blind_acceptance": 0.0, "blocking_findings": 2}')
+    script = ROOT / "src" / "factory" / "templates" / "product" / "qa" / "run-phases.sh"
+    env = {**os.environ, "GITHUB_HEAD_REF": "dev"}
+    subprocess.run(["bash", str(script), "main"], cwd=repo, env=env, check=True, capture_output=True)
+    worst = json.loads((repo / "metrics" / "factory-evidence.json").read_text())
+    assert worst == {"po_blind_acceptance": 0.0, "blocking_findings": 2}
+    env["GITHUB_HEAD_REF"] = "feature/A-1"
+    subprocess.run(["bash", str(script), "dev"], cwd=repo, env=env, check=True, capture_output=True)
+    assert json.loads((repo / "metrics" / "factory-evidence.json").read_text())["po_blind_acceptance"] == 1.0

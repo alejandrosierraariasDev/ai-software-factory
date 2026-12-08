@@ -7,12 +7,28 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 from factory.agents.outputs import HiddenTestFile
 from factory.contracts.models import QualityStrategy, TestResult
 from factory.control_plane import identity
 from factory.quality.harness import run_hidden_tests
+
+
+class HiddenHarness(Protocol):
+    def run(self, repo: Path, hidden_dir: Path, strategy: QualityStrategy) -> list[TestResult]: ...
+
+
+@dataclass
+class LocalPythonHarness:
+    """Para la demo y los tests de la fábrica: pytest en esta máquina contra un repo Python."""
+
+    python: str = sys.executable
+
+    def run(self, repo: Path, hidden_dir: Path, strategy: QualityStrategy) -> list[TestResult]:
+        return run_hidden_tests(repo, hidden_dir, strategy, python=self.python)
 
 
 class WorkspaceError(RuntimeError):
@@ -21,12 +37,19 @@ class WorkspaceError(RuntimeError):
 
 class GitWorkspace:
     def __init__(
-        self, repo: Path, hidden_dir: Path, sources: dict[str, str], *, python: str = sys.executable
+        self,
+        repo: Path,
+        hidden_dir: Path,
+        sources: dict[str, str],
+        *,
+        python: str = sys.executable,
+        harness: HiddenHarness | None = None,
     ) -> None:
         self.repo = repo.resolve()
         self.hidden_dir = hidden_dir.resolve()
         self._sources = sources
         self.python = python
+        self.harness: HiddenHarness = harness or LocalPythonHarness(python)
         if self.hidden_dir.is_relative_to(self.repo):
             raise WorkspaceError(
                 "Los tests ocultos del QE no pueden estar dentro del repositorio del Developer"
@@ -111,11 +134,12 @@ class GitWorkspace:
             shutil.rmtree(self.hidden_dir)
         self.hidden_dir.mkdir(parents=True)
         for f in files:
-            target = (self.hidden_dir / f.path).resolve()
-            if not target.is_relative_to(self.hidden_dir):
+            suite_dir = (self.hidden_dir / f.suite).resolve()
+            target = (suite_dir / f.path).resolve()
+            if not target.is_relative_to(suite_dir):
                 raise WorkspaceError(f"Ruta de test fuera del directorio oculto: {f.path}")
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(f.content, encoding="utf-8")
 
     def run_hidden(self, strategy: QualityStrategy) -> list[TestResult]:
-        return run_hidden_tests(self.repo, self.hidden_dir, strategy, python=self.python)
+        return self.harness.run(self.repo, self.hidden_dir, strategy)
