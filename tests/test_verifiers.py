@@ -154,3 +154,18 @@ def test_undeclared_dependency_is_detected(repo: Path) -> None:
 def test_unknown_commit(repo: Path) -> None:
     r = verify_submission(_sub("deadbeef", "cafebabe", []), repo)
     assert "unknown_commit" in r.codes()
+
+
+def test_env_is_local_only_and_example_can_be_uploaded(repo: Path) -> None:
+    base, head = _commit(repo, {".env": "TOKEN=x\n", "web/.env.local": "A=1\n", ".env.example": "TOKEN=\n"})
+    files = [FileChange(path=p, change="add") for p in (".env", "web/.env.local", ".env.example")]
+    r = verify_submission(_sub(base, head, files), repo, allowed_paths=[".env", "web/*", ".env.example"])
+    bad = sorted(x.actual for x in r.violations if x.code == "forbidden_path")
+    assert bad == [".env", "web/.env.local"]
+
+
+def test_architect_can_grant_env_but_not_qa() -> None:
+    from factory.products import developer_paths_ok
+
+    assert developer_paths_ok([".env", ".env.example", "src/*"]) == []
+    assert developer_paths_ok(["qa/*", "*"]) == ["qa/*", "*"]

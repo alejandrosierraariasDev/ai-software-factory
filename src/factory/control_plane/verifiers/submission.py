@@ -20,6 +20,15 @@ DEFAULT_FORBIDDEN: tuple[str, ...] = (
     "policies/*",
     ".github/*",
 )
+LOCAL_ONLY_EXAMPLE = ".env.example"  # la plantilla sin secretos es lo único `.env*` que se sube
+
+
+def is_local_env(path: str) -> bool:
+    """`.env` y `.env.*` (salvo la plantilla) se editan en local y nunca se suben al repositorio."""
+    name = path.rsplit("/", 1)[-1]
+    return (name == ".env" or name.startswith(".env.")) and name != LOCAL_ONLY_EXAMPLE
+
+
 DEPENDENCY_FILES: tuple[str, ...] = ("pyproject.toml", "requirements*.txt", "package.json")
 
 _SKIP = re.compile(r"(pytest\.mark\.(skip|xfail)|pytest\.skip\(|unittest\.skip|@skip\b|\.skip\()")
@@ -76,7 +85,15 @@ def verify_submission(
 
     # 2. rutas prohibidas y fuera de la tarea
     for path in real:
-        if matches_any(path, forbidden_paths):
+        if is_local_env(path):
+            v.append(
+                Violation(
+                    "forbidden_path", "files_changed",
+                    f"Sube {path}: los .env se quedan en local (solo se sube {LOCAL_ONLY_EXAMPLE})",
+                    actual=path,
+                )
+            )  # fmt: skip
+        elif matches_any(path, forbidden_paths):
             v.append(
                 Violation("forbidden_path", "files_changed", f"Toca una ruta prohibida: {path}", actual=path)
             )

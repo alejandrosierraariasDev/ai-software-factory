@@ -41,13 +41,12 @@ def test_store_add_get_update(tmp_path: Path) -> None:
         store.add(Product(name="Mal Nombre", github_repo="me/x"))
 
 
-def test_developer_never_gets_qa_pipeline_or_secrets() -> None:
-    assert developer_paths_ok(["src/*", "pyproject.toml", "web/src/*"]) == []
+def test_developer_never_gets_qa_or_pipeline_but_can_edit_local_env() -> None:
+    assert developer_paths_ok(["src/*", "pyproject.toml", "web/src/*", ".env", ".env.example"]) == []
     assert developer_paths_ok(["q*", "./qa/x"]) == ["q*", "./qa/x"]
-    assert developer_paths_ok(["qa/phases/*", ".github/workflows/x.yml", ".env", "*"]) == [
+    assert developer_paths_ok(["qa/phases/*", ".github/workflows/x.yml", "*"]) == [
         "qa/phases/*",
         ".github/workflows/x.yml",
-        ".env",
         "*",
     ]
 
@@ -200,6 +199,18 @@ def test_architect_cannot_give_developer_the_qa_folder(repo: Path, tmp_path: Pat
     f, _, _ = _factory(repo, tmp_path, script, [], needs_stack=True)
     final = f.run()
     assert final["status"] == "escalated" and "qa/*" in final["escalation_reason"]
+
+
+def test_architect_retry_gets_the_reasons_and_can_fix_it(repo: Path, tmp_path: Path) -> None:
+    bad = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", ".github/ci.yml"])
+    good = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"])
+    script = _boot_script(good, _harness(["python"])) | {"architect_stack": [bad, good]}
+    f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")], needs_stack=True)
+    assert f.run()["status"] == "merged"
+    prompts = [c.prompt for c in f.runner.calls if c.role == "architect_stack"]
+    assert len(prompts) == 2 and ".github" not in prompts[0]
+    assert "ruta prohibida para el Developer: .github/ci.yml" in prompts[1]
+    assert any(e["rule_id"] == "STACK-1" for e in f.registry.events("CALC-1"))
 
 
 def test_unknown_or_incomplete_stack_is_rejected(repo: Path, tmp_path: Path) -> None:
