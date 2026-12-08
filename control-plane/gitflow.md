@@ -28,7 +28,9 @@ Código: `src/factory/control_plane/gitflow.py`, `identity.py`, `src/factory/int
 | GIT-10 | Borrar `dev` o `main` |
 | RELEASE-1..8 | Las condiciones de `dev` → `main` |
 
-En GitHub se refuerzan con protección de rama en `dev` y `main`: PR obligatoria, checks obligatorios, sin force-push y sin borrado.
+En GitHub se refuerzan con protección de rama en `dev` y `main`: PR obligatoria, checks obligatorios, sin force-push y sin borrado (`scripts/protect_branches.sh <owner/repo> "<check>"...`).
+
+> **Límite actual:** GitHub solo permite proteger ramas de repositorios **privados** con el plan Pro (o haciéndolos públicos). Mientras tanto, las reglas las aplica únicamente el orquestador y el pipeline rechaza rutas de merge no permitidas, pero una persona con acceso al repositorio podría saltárselas.
 
 ## Identidad: quién hizo qué, cuándo
 

@@ -13,6 +13,9 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.7.1 — Protección de ramas
+- Script `scripts/protect_branches.sh` y aviso: proteger ramas en repositorios privados requiere GitHub Pro.
+
 ## 0.7.0 — Herramientas, gitflow, trazabilidad y quality gates
 - **Implementación inicial (`src/factory/`):** contratos, comprobadores, cortafuegos de contexto, reglas, registro, flujo en LangGraph, lanzador de agentes (Claude Code local o **en Docker para todos los agentes**), vigilante de escrituras, harness de tests ocultos, CLI y demo sin IA.
 - **Gitflow:** `feature/<item>` → `dev` (pre) → `main` (pro); `hotfix/*` entra por `dev`. Solo el orquestador mergea. Prohibido en `dev`/`main`: push directo, force-push, borrado y merge sin CI verde. `dev` → `main` al **completar cada item**.
