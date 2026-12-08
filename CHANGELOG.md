@@ -13,6 +13,10 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.13.0 — `.env` editable en local y el Architect reintenta con los motivos
+- **`.env` en local:** el Architect puede dejar al Developer crear y editar `.env` (y la plantilla `.env.example`). El `.env` nunca se sube: además del `.gitignore`, la verificación de la entrega rechaza cualquier `.env` o `.env.*` subido, salvo `.env.example`. `qa/` y `.github/` siguen prohibidos.
+- **Reintento del Architect con motivos:** si su elección de stack o de rutas no cumple las reglas, el segundo intento recibe los motivos del rechazo (antes repetía a ciegas y escalaba).
+
 ## 0.12.0 — Contador de tiempo de trabajo por historia
 - Cada rato de trabajo de la fábrica en un ticket (división y construcción) se apunta en el registro al acabar, también si se corta por cupo o porque GitHub termina la vuelta.
 - Al terminar una historia se comenta en Jira su tiempo de trabajo; al cerrar una petición dividida, el total (división y todas sus partes). Las pausas por cupo de Claude y las esperas entre vueltas no cuentan.

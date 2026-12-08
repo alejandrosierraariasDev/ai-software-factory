@@ -23,7 +23,7 @@ NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 # Lo que el Developer puede escribir mientras el Architect no fije otra cosa.
 DEFAULT_ALLOWED = ("src/*", "tests/*")
 # Nunca escribe en ellas el Developer, decida lo que decida el Architect.
-NEVER_DEVELOPER = (".github/", "qa/", ".git/", ".env")
+NEVER_DEVELOPER = (".github/", "qa/", ".git/")  # `.env` sí: se edita en local y nunca se sube
 
 
 class ProductError(RuntimeError):
@@ -54,8 +54,6 @@ _PROTECTED_SAMPLES = (
     "qa/gates.json",
     "qa/phases/python/F1.sh",
     ".github/workflows/pipeline.yml",
-    ".env",
-    ".env.local",
     ".git/config",
 )
 
