@@ -12,9 +12,16 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 Tool = Literal[
-    "git", "github_pr", "github_comment", "jira_read", "jira_comment", "jira_transition", "jira_create"
+    "git",
+    "github_pr",
+    "github_comment",
+    "jira_read",
+    "jira_comment",
+    "jira_transition",
+    "jira_create",
+    "jira_edit",
 ]
-JIRA_WRITE: frozenset[Tool] = frozenset({"jira_comment", "jira_transition", "jira_create"})
+JIRA_WRITE: frozenset[Tool] = frozenset({"jira_comment", "jira_transition", "jira_create", "jira_edit"})
 
 
 @dataclass(frozen=True)
@@ -39,7 +46,7 @@ IDENTITIES: dict[str, Identity] = {
             "Factory PO",
             f"po@{_AGENT_DOMAIN}",
             "agent",
-            frozenset({"jira_read", "jira_comment", "jira_transition", "jira_create"}),
+            frozenset({"jira_read", *JIRA_WRITE}),
         ),
         Identity("developer", "Factory Developer", f"developer@{_AGENT_DOMAIN}", "agent", frozenset({"git"})),
         Identity(

@@ -1,8 +1,9 @@
-"""Línea de órdenes: `factory version | doctor | demo | product | run | release | audit | gates | presets`."""
+"""Línea de órdenes de la fábrica (`factory --help` para verlas todas)."""
 
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -10,7 +11,7 @@ from importlib.metadata import version as pkg_version
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from factory.settings import Settings
+from factory.settings import Settings, load_dotenv
 
 if TYPE_CHECKING:
     from factory.control_plane.release import Releaser, ReleaseResult
@@ -218,6 +219,139 @@ def cmd_release(args: argparse.Namespace) -> int:
     return 0 if result.status == "released" else 2
 
 
+def _jira_for(product_name: str | None) -> tuple[Settings, object, str]:
+    """Pasarela de Jira del producto (si no se indica y solo hay uno con Jira, ese)."""
+    from factory.integrations.jira import JiraGateway
+    from factory.products import ProductStore
+
+    s = Settings.load()
+    if not s.jira_ready():
+        raise SystemExit("Falta Jira en la configuración (.env): JIRA_SITE, JIRA_EMAIL y JIRA_API_TOKEN")
+    store = ProductStore(s.home)
+    candidates = [p for p in store.all() if p.jira_project and (product_name in (None, p.name))]
+    if not candidates:
+        raise SystemExit("No hay ningún producto con proyecto de Jira (factory product set-jira …)")
+    if len(candidates) > 1:
+        raise SystemExit("Hay varios productos: indica cuál con --product")
+    p = candidates[0]
+    return s, JiraGateway(s.jira_site, s.jira_email, s.jira_api_token, str(p.jira_project)), p.name
+
+
+def cmd_pedir(args: argparse.Namespace) -> int:
+    from factory.control_plane.intake import IntakeError, submit
+
+    _, jira, product = _jira_for(args.product)
+    text = " ".join(args.texto)
+    if text == "-":
+        text = sys.stdin.read()
+    try:
+        key = submit(
+            jira,  # type: ignore[arg-type]
+            text=text,
+            documents=[Path(a) for a in args.archivo],
+            title=args.titulo,
+            priority=args.prioridad,
+        )
+    except IntakeError as exc:
+        raise SystemExit(str(exc)) from exc
+    print(f"Petición {key} en la cola de {product}. El PO la troceará y la fábrica la construirá sola.")
+    if not args.no_lanzar:
+        started = subprocess.run(
+            ["gh", "workflow", "run", "fabrica.yml", "--ref", "main"], capture_output=True, check=False
+        )
+        print("La fábrica en la nube se pone con ella ahora." if started.returncode == 0
+              else "La fábrica en la nube la recogerá en su próxima vuelta (cada 15 minutos).")  # fmt: skip
+    return 0
+
+
+def cmd_cola(args: argparse.Namespace) -> int:
+    import time
+
+    from factory.control_plane.queue import WorkQueue
+    from factory.control_plane.registry import Registry
+    from factory.control_plane.release import run_with_release
+
+    s, jira, product = _jira_for(args.product)
+    s.db_path.parent.mkdir(parents=True, exist_ok=True)
+    registry = Registry(s.db_path)
+
+    def run_item(key: str, sources: dict[str, str]) -> str:
+        ns = argparse.Namespace(product=product, item=key, local=False, no_release=False, sources=None)
+        session = _Session(ns, need_sources=False)
+        status, history = run_with_release(
+            key, sources, run_slice=session.run_slice, release=session.releaser().release
+        )
+        for r in history:
+            print(f"{key} release: {r.status} {r.rule_id or ''}".rstrip())
+        return status
+
+    def event(item: str, kind: str, payload: dict[str, object]) -> None:
+        registry.log_event(item, kind, payload, payload.get("rule_id"))  # type: ignore[arg-type]
+
+    queue = WorkQueue(jira, _runner(s), run_item, event=event)  # type: ignore[arg-type]
+    if args.hay_trabajo:
+        busy = queue.has_work()
+        print("hay trabajo" if busy else "cola vacía")
+        if args.github_output and (out := os.environ.get("GITHUB_OUTPUT")):
+            with open(out, "a", encoding="utf-8") as fh:
+                fh.write(f"trabajo={'si' if busy else 'no'}\n")
+        return 0
+    started = time.monotonic()
+    while True:
+        result = queue.tick()
+        print(f"{result.action} {result.key or ''} {result.detail}".rstrip())
+        if args.una or result.action in ("idle", "closed_parents"):
+            return 0
+        if (time.monotonic() - started) / 60 > args.minutos:
+            print("Tiempo de esta vuelta agotado: sigo en la siguiente.")
+            return 0
+
+
+def cmd_nube(args: argparse.Namespace) -> int:
+    from getpass import getpass
+
+    from factory import cloud
+
+    s = Settings.load()
+    repo = cloud.factory_repo()
+    key = os.environ.get(cloud.KEY_ENV) or load_dotenv(Path(".env")).get(cloud.KEY_ENV, "")
+    if args.accion == "bajar":
+        restored = cloud.download_state(s.home, key, repo)
+        print(f"Estado recuperado: {', '.join(restored)}" if restored else "Aún no hay estado guardado")
+        return 0
+    if args.accion == "subir":
+        cloud.upload_state(s.home, key, repo)
+        print("Estado guardado (cifrado)")
+        return 0
+    # configurar: una sola vez desde tu equipo
+    if not s.jira_ready():
+        raise SystemExit("Primero configura Jira en .env")
+    env_file = Path(".env")
+    if not key:
+        key = cloud.new_key()
+        with env_file.open("a", encoding="utf-8") as fh:
+            fh.write(f"\n# Clave del estado cifrado en la nube (NO la pierdas)\n{cloud.KEY_ENV}={key}\n")
+        print(f"Clave nueva del estado guardada en .env ({cloud.KEY_ENV})")
+    claude = getpass("Token de Claude (sale de `claude setup-token`; Intro para no cambiarlo): ").strip()
+    gh_token = getpass("Token de GitHub de la fábrica (Intro para no cambiarlo): ").strip()
+    secrets = {cloud.KEY_ENV: key, "JIRA_EMAIL": s.jira_email, "JIRA_API_TOKEN": s.jira_api_token}
+    if claude:
+        secrets["CLAUDE_CODE_OAUTH_TOKEN"] = claude
+    if gh_token:
+        secrets["FACTORY_GH_TOKEN"] = gh_token
+    for name, value in secrets.items():
+        cloud.set_secret(name, value, repo)
+        print(f"  ✔ secreto {name}")
+    for name, value in {"JIRA_SITE": s.jira_site, "GITHUB_OWNER": s.github_owner}.items():
+        if value:
+            cloud.set_variable(name, value, repo)
+            print(f"  ✔ variable {name}")
+    cloud.upload_state(s.home, key, repo)
+    print("  ✔ estado actual de la fábrica subido (cifrado)")
+    print("Listo: la fábrica en la nube trabaja sola cada 15 minutos.")
+    return 0
+
+
 def cmd_product(args: argparse.Namespace) -> int:
     from factory.products import Product, ProductStore, create_on_github, protect_branches, sync_clone
 
@@ -322,6 +456,26 @@ def main(argv: list[str] | None = None) -> int:
     rl.add_argument("--item", required=True)
     rl.add_argument("--local", action="store_true", help=argparse.SUPPRESS)
     rl.set_defaults(fn=cmd_release)
+    pe = sub.add_parser("pedir", help="Pide algo a la fábrica: texto, documento o transcripción")
+    pe.add_argument(
+        "texto", nargs="*", help="Lo que quieres, en lenguaje natural ('-' para leerlo de la entrada)"
+    )
+    pe.add_argument("--archivo", action="append", default=[], help="Documento funcional o transcripción")
+    pe.add_argument("--titulo", help="Título del ticket (si no, la primera línea)")
+    pe.add_argument("--prioridad", choices=["Highest", "High", "Medium", "Low", "Lowest"])
+    pe.add_argument("--product")
+    pe.add_argument("--no-lanzar", action="store_true", help="No despertar ahora a la fábrica en la nube")
+    pe.set_defaults(fn=cmd_pedir)
+    co = sub.add_parser("cola", help="Trabaja la cola de Jira: trocea, construye y sube a producción")
+    co.add_argument("--product")
+    co.add_argument("--una", action="store_true", help="Solo una vuelta")
+    co.add_argument("--hay-trabajo", action="store_true", help="Solo dice si hay algo que hacer")
+    co.add_argument("--github-output", action="store_true", help=argparse.SUPPRESS)
+    co.add_argument("--minutos", type=int, default=120, help="No empieza tickets nuevos pasado este tiempo")
+    co.set_defaults(fn=cmd_cola)
+    nu = sub.add_parser("nube", help="La fábrica en GitHub Actions: configurar, subir o bajar su estado")
+    nu.add_argument("accion", choices=["configurar", "subir", "bajar"])
+    nu.set_defaults(fn=cmd_nube)
     pd = sub.add_parser("product", help="Productos de la fábrica: alta, lista y Jira")
     pd.add_argument("action", choices=["add", "list", "set-jira"])
     pd.add_argument("name", nargs="?")

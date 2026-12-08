@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.10.0 — La fábrica trabaja sola desde Jira
+- **Entrada única:** `factory pedir` admite texto libre, documentos funcionales y transcripciones (texto, Markdown, subtítulos, Word y PDF). Todo acaba como ticket en Jira, con la petición literal; los tickets escritos a mano entran igual.
+- **Triaje y troceado automáticos:** un PO nuevo decide si cada petición es una entrega pequeña o la trocea; reglas SLICE-1..6. Las partes se crean en Jira con su contexto completo y sus dependencias.
+- **Cola:** de uno en uno, por prioridad y antigüedad, respetando dependencias; mueve los tickets a «En curso» y «Finalizada» y comenta lo que pasa. Etiquetas `pausa` y `fabrica-necesita-persona`; las respuestas de las personas en los comentarios son fuente para el PO.
+- **En la nube:** GitHub Actions cada 15 minutos (`factory nube configurar`), con tu suscripción de Claude; registros públicos mínimos y estado cifrado en la rama `fabrica-estado`.
+- README con la sección **Cómo se usa**.
+
 ## 0.9.1 — Arreglo: los agentes reales arrancan
 - El esquema de salida que se envía a Claude Code ya no lleva la anotación interna de la fábrica (`field_class`); Claude Code lo valida en modo estricto y rechazaba todos los agentes. Comprobados los 12 esquemas con Claude Code real y los tres modelos dentro de la imagen de agentes.
 

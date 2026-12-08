@@ -197,3 +197,35 @@ def ratchet_gate(results: list[RatchetResult]) -> Decision:
     if bad:
         return Decision("deny", "remediate", "RATCHET-2", tuple(f"{r.metric}: {r.reason}" for r in bad))
     return Decision("allow", "continue", "RATCHET-3")
+
+
+# ---------------------------------------------------------------------------- triaje de peticiones
+MAX_SLICES = 12
+MAX_CRITERIA = 8
+
+
+def triage_gate(
+    *,
+    single: bool,
+    slices: list[tuple[str, int, list[int]]],  # (título, nº de criterios, dependencias)
+    open_questions: int,
+) -> Decision:
+    """SLICE-1..6: el troceado del PO se acepta solo si cumple la forma de una entrega pequeña."""
+    if open_questions:
+        return Decision("escalate", "ask_human", "SLICE-1", ("el PO necesita respuestas de una persona",))
+    reasons: list[str] = []
+    if not slices or len(slices) > MAX_SLICES:
+        reasons.append(f"SLICE-2: entre 1 y {MAX_SLICES} entregas (hay {len(slices)})")
+    if single and len(slices) != 1:
+        reasons.append("SLICE-3: si es una sola entrega, debe haber exactamente una")
+    titles = [t.strip().lower() for t, _, _ in slices]
+    if len(set(titles)) != len(titles) or any(not t for t in titles):
+        reasons.append("SLICE-4: títulos vacíos o repetidos")
+    for i, (title, criteria, deps) in enumerate(slices):
+        if not 1 <= criteria <= MAX_CRITERIA:
+            reasons.append(f"SLICE-5: «{title}» tiene {criteria} criterios (entre 1 y {MAX_CRITERIA})")
+        if any(not 0 <= d < i for d in deps):
+            reasons.append(f"SLICE-6: «{title}» depende de entregas que no son anteriores {deps}")
+    if reasons:
+        return Decision("deny", "retry", reasons[0].split(":")[0], tuple(reasons))
+    return Decision("allow", "split" if len(slices) > 1 else "build", "SLICE-0", ())

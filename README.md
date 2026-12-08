@@ -1,8 +1,44 @@
 # AI-Native Software Factory — Adaptive SDD
 
-**Versión de la metodología: 0.9.1** · ver [CHANGELOG.md](CHANGELOG.md) (todo cambio de metodología cambia la versión).
+**Versión de la metodología: 0.10.0** · ver [CHANGELOG.md](CHANGELOG.md) (todo cambio de metodología cambia la versión).
 
 Fábrica de software con agentes de IA en la que un **orquestador sin IA** decide con reglas, **no se confía en ningún agente**, cada agente trabaja **sin el contexto de los demás** y el **QE vigila cada paso**. Una persona interviene solo como **última opción**.
+
+## Cómo se usa
+
+**Pedir algo.** Da igual cómo lo tengas; todo acaba como un ticket en el proyecto de Jira del producto y la fábrica lo hace sola:
+
+| Lo que tienes | Qué haces |
+|---|---|
+| Una idea, escrita de corrido | `uv run factory pedir "Quiero una página que…"` |
+| Un documento funcional o una transcripción (texto, Markdown, subtítulos, Word o PDF) | `uv run factory pedir --archivo reunion.vtt --archivo funcional.docx` |
+| Un ticket que ya está en Jira | Nada: la fábrica lo recoge sola |
+
+Después, **sin hacer nada más**: un PO trocea la petición en entregas pequeñas (las crea en Jira), y la fábrica las construye de una en una, por prioridad, hasta producción. Comenta en cada ticket lo que va pasando y lo mueve a «En curso» y a «Finalizada».
+
+**Cuándo te necesita.** Solo si algo no se puede resolver con reglas: el ticket lleva la etiqueta `fabrica-necesita-persona` y un comentario con lo que necesita. Contesta en un comentario y quita la etiqueta; la fábrica sigue. Para **pausar** un ticket, ponle la etiqueta `pausa`.
+
+**Dónde trabaja.** En GitHub Actions, cada 15 minutos (también con el portátil apagado). `factory pedir` la despierta al momento.
+
+**Configuración inicial (una vez):**
+
+| Paso | Orden |
+|---|---|
+| 1. Comprobar herramientas | `uv run factory doctor` |
+| 2. Dar de alta el producto | `uv run factory product add <nombre> --create` y `uv run factory product set-jira <nombre> --jira <CLAVE>` |
+| 3. Token de Claude de tu suscripción | `claude setup-token` |
+| 4. Llevar la fábrica a la nube | `uv run factory nube configurar` (pide el token de Claude y uno de GitHub; ver [gitflow](control-plane/gitflow.md#la-fábrica-en-la-nube)) |
+
+**Otras órdenes** (normalmente no hacen falta):
+
+| Para | Orden |
+|---|---|
+| Trabajar la cola desde tu equipo | `uv run factory cola` |
+| Construir un ticket concreto a mano | `uv run factory run --product <p> --item <CLAVE-1>` |
+| Subir a producción a mano | `uv run factory release --product <p> --item <CLAVE-1>` |
+| Ver quién hizo qué en un ticket | `uv run factory audit --item <CLAVE-1>` (antes, `uv run factory nube bajar` para traer el registro de la nube) |
+| Productos registrados | `uv run factory product list` |
+| Ver todas las órdenes | `uv run factory --help` |
 
 ## Índice
 | Fichero / directorio | Contenido |
@@ -13,7 +49,7 @@ Fábrica de software con agentes de IA en la que un **orquestador sin IA** decid
 | [control-plane/](control-plane/README.md) | El orquestador (código, sin IA): flujo, reglas, comprobadores, cortafuegos de contexto, excepciones, nivel de exigencia, métricas. En `futuro/`: concurrencia, seguridad y despliegue |
 | [control-plane/quality-gates.md](control-plane/quality-gates.md) | Quality gates, estándar greenfield, presets de calidad por tecnología, trinquetes y parada de línea |
 | [control-plane/gitflow.md](control-plane/gitflow.md) | Ramas (feature → dev → main), reglas de merge, identidad por rol, trazabilidad y Jira solo para el PO |
-| `src/factory/` | Implementación (Python): `factory version · doctor · demo · product · run · release · audit · gates · presets · product-init` |
+| `src/factory/` | Implementación (Python): `factory version · doctor · demo · pedir · cola · nube · product · run · release · audit · gates · presets · product-init` (ver [Cómo se usa](#cómo-se-usa)) |
 | [agents/](agents/README.md) | Agentes con IA: PO, Investigador de fuentes, Architect, Developer y QE (5 especialistas) |
 | [contracts/](contracts/README.md) | Los 16 contratos, su flujo, la invalidación por ID y la matriz productor × consumidor |
 
@@ -41,7 +77,7 @@ NIVEL 3   Ayudantes temporales de cada agente (con menos permisos que él)
 
 | Agente | Qué hace | Qué NO hace | Lee | No ve |
 |---|---|---|---|---|
-| **PO** | Requisitos, criterios de aceptación, requisitos no funcionales e invariantes; divide en rebanadas; **prioriza el backlog con fórmula fija** | Decidir el "cómo"; resolver dudas de negocio por su cuenta | Jira, transcripciones, Confluence/PRD, código actual y specs aprobadas (solo lectura) | Diseños, PR, resultados del QE, razonamientos ajenos |
+| **PO** | **Trocea cada petición en entregas pequeñas** (triaje, comprobado con reglas); requisitos, criterios de aceptación, requisitos no funcionales e invariantes; divide en rebanadas; **prioriza el backlog con fórmula fija** | Decidir el "cómo"; resolver dudas de negocio por su cuenta | Jira, transcripciones, Confluence/PRD, código actual y specs aprobadas (solo lectura) | Diseños, PR, resultados del QE, razonamientos ajenos |
 | **Investigador de fuentes** | Responde las dudas del PO **buscando en las fuentes y con cita literal** | Inventar respuestas (sin cita, se descarta) | La pregunta y las fuentes | El razonamiento del PO |
 | **Architect** (solo si hace falta; siempre en el primer item de un producto) | **Elige el stack** y qué ficheros puede tocar el Developer; endurece el plan de gates; diseño, **división en tareas con ficheros permitidos**, modelo de amenazas, plan de despliegue y vuelta atrás | Escribir código, fijar límites de rendimiento (vienen del PO) | Spec aprobada, código, contratos de API, métricas | Razonamientos del PO o del Developer |
 | **Developer** | Código **siguiendo el diseño al pie de la letra**, sus tests unitarios y de integración, refactorización dentro de sus ficheros, migraciones previstas, dependencias de la lista aprobada, abre la PR | Desviarse del diseño, ver o tocar tests del QE, hacer merge | Spec, diseño, qué tests debe escribir él | **Ningún test del QE**, razonamiento del QE |

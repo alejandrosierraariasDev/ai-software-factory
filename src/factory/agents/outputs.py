@@ -132,3 +132,27 @@ class ReleaseVerdictOutput(Strict):
         default_factory=list, description="Hechos concretos del informe que lo impiden"
     )
     reasoning: str | None = argument(None, description="Opcional; nunca llega a otro agente")
+
+
+class SliceProposal(Strict):
+    """Una entrega pequeña que se puede construir, probar y poner en producción por sí sola."""
+
+    title: str = Field(description="Qué consigue la persona usuaria, en una frase corta")
+    story: str = Field(
+        description="Para quién, qué y para qué; con el contexto que necesita, citando la fuente"
+    )
+    acceptance_criteria: list[str] = Field(description="Comprobables desde fuera, con valores concretos")
+    depends_on: list[int] = Field(
+        default_factory=list, description="Índices (desde 0) de entregas ANTERIORES de esta lista"
+    )
+
+
+class TriageOutput(Strict):
+    """PO, triaje de una petición: ¿es ya una entrega pequeña o hay que trocearla?"""
+
+    single: bool = Field(description="true si la petición ya es UNA entrega pequeña")
+    slices: list[SliceProposal]
+    open_questions: list[str] = Field(
+        default_factory=list, description="Solo lo que sin respuesta de una persona impide trocear"
+    )
+    reasoning: str = argument("")
