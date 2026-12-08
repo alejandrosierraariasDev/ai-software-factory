@@ -1,0 +1,186 @@
+"""Verificadores de C04 (spec del PO) y C08 (estrategia del QE)."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+
+from factory.contracts.models import QualityStrategy, RequirementsSpecification, SourceRef
+from factory.control_plane.verifiers.common import VerificationResult, Violation, contains_literally
+
+# Términos sin métrica que hacen un criterio no verificable (ampliable).
+VAGUE_TERMS: tuple[str, ...] = (
+    "rápido",
+    "rápida",
+    "fácil",
+    "intuitivo",
+    "intuitiva",
+    "amigable",
+    "adecuado",
+    "adecuada",
+    "eficiente",
+    "robusto",
+    "user-friendly",
+    "fast",
+    "easy",
+    "intuitive",
+    "appropriate",
+    "etc",
+)
+_ID = {
+    "REQ": re.compile(r"^REQ-[A-Z0-9]+(-[A-Z0-9]+)*$"),
+    "AC": re.compile(r"^AC-[A-Z0-9]+(-[A-Z0-9]+)*$"),
+    "SC": re.compile(r"^SC-[A-Z0-9]+(-[A-Z0-9]+)*$"),
+    "INV": re.compile(r"^INV-[A-Z0-9]+(-[A-Z0-9]+)*$"),
+    "SL": re.compile(r"^SL-[A-Z0-9]+(-[A-Z0-9]+)*$"),
+    "TC": re.compile(r"^TC-[A-Z0-9]+(-[A-Z0-9]+)*$"),
+}
+
+
+def _quote_ok(ref: SourceRef, sources: Mapping[str, str]) -> bool:
+    return ref.uri in sources and contains_literally(sources[ref.uri], ref.quote)
+
+
+def verify_spec(spec: RequirementsSpecification, sources: Mapping[str, str]) -> VerificationResult:
+    p = spec.payload
+    v: list[Violation] = []
+
+    ids: list[tuple[str, str]] = []
+    for r in p.requirements:
+        ids.append(("REQ", r.id))
+        if not _quote_ok(r.source_ref, sources):
+            v.append(
+                Violation(
+                    "quote_not_found",
+                    f"{r.id}.source_ref",
+                    "La cita no existe literalmente en la fuente",
+                    r.source_ref.quote,
+                )
+            )
+        for ac in r.acceptance_criteria:
+            ids.append(("AC", ac.id))
+            if not ac.scenarios:
+                v.append(Violation("ac_without_scenario", ac.id, "Criterio sin escenario"))
+            low = ac.statement.lower()
+            vague = [t for t in VAGUE_TERMS if re.search(rf"\b{re.escape(t)}\b", low)]
+            if vague:
+                v.append(Violation("vague_ac", ac.id, f"Términos sin métrica: {vague}", ac.statement))
+            ids.extend(("SC", sc.id) for sc in ac.scenarios)
+    for inv in p.invariants:
+        ids.append(("INV", inv.id))
+        if not _quote_ok(inv.source_ref, sources):
+            v.append(
+                Violation(
+                    "quote_not_found",
+                    f"{inv.id}.source_ref",
+                    "La cita no existe literalmente en la fuente",
+                    inv.source_ref.quote,
+                )
+            )
+    ids.extend(("SL", s.id) for s in p.slices)
+
+    seen: set[str] = set()
+    for kind, ident in ids:
+        if not _ID[kind].match(ident):
+            v.append(Violation("bad_id", ident, f"Formato de ID inválido para {kind}"))
+        if ident in seen:
+            v.append(Violation("duplicate_id", ident, "ID repetido"))
+        seen.add(ident)
+
+    if p.priority is not None:
+        for ref in p.priority.sources:
+            if not _quote_ok(ref, sources):
+                v.append(
+                    Violation("quote_not_found", "priority.sources", "Puntuación sin cita válida", ref.quote)
+                )
+
+    v.extend(_check_slices(spec))
+    return VerificationResult(tuple(v), frozenset())
+
+
+def _check_slices(spec: RequirementsSpecification) -> list[Violation]:
+    p = spec.payload
+    v: list[Violation] = []
+    acs = set(spec.acceptance_criteria())
+    owner: dict[str, list[str]] = {}
+    slice_ids = {s.id for s in p.slices}
+    for s in p.slices:
+        for ac in s.acceptance_criteria:
+            owner.setdefault(ac, []).append(s.id)
+            if ac not in acs:
+                v.append(Violation("unknown_ac_in_slice", s.id, f"La rebanada cita un AC inexistente: {ac}"))
+        for dep in s.depends_on:
+            if dep not in slice_ids:
+                v.append(
+                    Violation("unknown_slice_dependency", s.id, f"Depende de una rebanada inexistente: {dep}")
+                )
+    for ac in sorted(acs):
+        if len(owner.get(ac, [])) != 1:
+            v.append(
+                Violation(
+                    "ac_slice_ownership", ac, f"Cada AC debe estar en una sola rebanada: {owner.get(ac, [])}"
+                )
+            )
+    graph = {s.id: [d for d in s.depends_on if d in slice_ids] for s in p.slices}
+    if _has_cycle(graph):
+        v.append(Violation("slice_cycle", "slices", "Las dependencias entre rebanadas tienen un ciclo"))
+    return v
+
+
+def _has_cycle(graph: dict[str, list[str]]) -> bool:
+    state: dict[str, int] = {}
+
+    def visit(n: str) -> bool:
+        if state.get(n) == 1:
+            return True
+        if state.get(n) == 2:
+            return False
+        state[n] = 1
+        if any(visit(m) for m in graph.get(n, [])):
+            return True
+        state[n] = 2
+        return False
+
+    return any(visit(n) for n in graph)
+
+
+def verify_strategy(strategy: QualityStrategy, spec: RequirementsSpecification) -> VerificationResult:
+    v: list[Violation] = []
+    acs = spec.acceptance_criteria()
+    reqs = {r.id for r in spec.payload.requirements}
+    covered: set[str] = set()
+    seen: set[str] = set()
+    for tc in strategy.payload.test_cases:
+        if not _ID["TC"].match(tc.id):
+            v.append(Violation("bad_id", tc.id, "Formato de ID inválido para TC"))
+        if tc.id in seen:
+            v.append(Violation("duplicate_id", tc.id, "ID repetido"))
+        seen.add(tc.id)
+        for rid in tc.requirement_ids:
+            if rid not in reqs:
+                v.append(Violation("unknown_requirement", tc.id, f"Requisito inexistente: {rid}"))
+        tr = tc.spec_trace
+        ac = acs.get(tr.acceptance_criterion)
+        if ac is None:
+            v.append(Violation("trace_unknown_ac", tc.id, f"AC inexistente: {tr.acceptance_criterion}"))
+            continue
+        covered.add(ac.id)
+        sc = next((s for s in ac.scenarios if s.id == tr.scenario), None)
+        if sc is None:
+            v.append(
+                Violation("trace_unknown_scenario", tc.id, f"Escenario {tr.scenario} no pertenece a {ac.id}")
+            )
+            continue
+        if not contains_literally(f"{sc.given} {sc.when} {sc.then}", tr.expected_from_spec):
+            v.append(
+                Violation(
+                    "trace_not_in_spec",
+                    tc.id,
+                    "Lo esperado no sale literalmente del escenario",
+                    tr.expected_from_spec,
+                    sc.then,
+                )
+            )
+    for missing in sorted(set(acs) - covered):
+        v.append(Violation("ac_not_covered", missing, "Criterio sin ningún test (POL-002)"))
+    return VerificationResult(tuple(v), frozenset())

@@ -1,0 +1,156 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from factory.contracts.models import (
+    FileChange,
+    ImplementationSubmission,
+    ImplementationSubmissionPayload,
+    QualityStrategy,
+    QualityStrategyPayload,
+    RequirementsSpecification,
+    Slice,
+    SourceRef,
+    SpecTrace,
+    TestCase,
+    TestTouched,
+)
+from factory.control_plane.verifiers import verify_spec, verify_strategy, verify_submission
+from tests.conftest import SOURCES, env, git, spec_payload, strategy_payload
+
+
+# ------------------------------------------------------------------ C04 / C08
+def test_valid_spec_passes(spec: RequirementsSpecification) -> None:
+    assert verify_spec(spec, SOURCES).ok
+
+
+def test_invented_quote_is_rejected() -> None:
+    p = spec_payload()
+    req = p.requirements[0].model_copy(
+        update={"source_ref": SourceRef(uri=SOURCES and "ticket://CALC-1", quote="debe ser muy rápida")}
+    )
+    spec = RequirementsSpecification(
+        envelope=env("C04", "C04-X"), payload=p.model_copy(update={"requirements": [req, p.requirements[1]]})
+    )
+    assert "quote_not_found" in verify_spec(spec, SOURCES).codes()
+
+
+def test_vague_acceptance_criterion_is_rejected() -> None:
+    p = spec_payload()
+    ac = (
+        p.requirements[0].acceptance_criteria[0].model_copy(update={"statement": "add es rápido e intuitivo"})
+    )
+    req = p.requirements[0].model_copy(update={"acceptance_criteria": [ac]})
+    spec = RequirementsSpecification(
+        envelope=env("C04", "C04-X"), payload=p.model_copy(update={"requirements": [req, p.requirements[1]]})
+    )
+    assert "vague_ac" in verify_spec(spec, SOURCES).codes()
+
+
+def test_slice_cycle_and_ownership() -> None:
+    p = spec_payload(
+        slices=[
+            Slice(id="SL-1", acceptance_criteria=["AC-CALC-1-1"], depends_on=["SL-2"]),
+            Slice(id="SL-2", acceptance_criteria=["AC-CALC-1-1"], depends_on=["SL-1"]),
+        ]
+    )
+    codes = verify_spec(RequirementsSpecification(envelope=env("C04", "C04-X"), payload=p), SOURCES).codes()
+    assert {"slice_cycle", "ac_slice_ownership"} <= codes
+
+
+def test_valid_strategy_passes(spec: RequirementsSpecification, strategy: QualityStrategy) -> None:
+    assert verify_strategy(strategy, spec).ok
+
+
+def test_strategy_trace_must_come_from_spec(spec: RequirementsSpecification) -> None:
+    tcs = strategy_payload().test_cases
+    bad = tcs[0].model_copy(
+        update={
+            "spec_trace": SpecTrace(
+                acceptance_criterion="AC-CALC-1-1", scenario="SC-CALC-1-1-1", expected_from_spec="devuelve 6"
+            )
+        }
+    )
+    strat = QualityStrategy(
+        envelope=env("C08", "C08-X"), payload=QualityStrategyPayload(test_cases=[bad, tcs[1]])
+    )
+    assert "trace_not_in_spec" in verify_strategy(strat, spec).codes()
+
+
+def test_strategy_must_cover_every_ac(spec: RequirementsSpecification) -> None:
+    only_one: list[TestCase] = [strategy_payload().test_cases[0]]
+    strat = QualityStrategy(envelope=env("C08", "C08-X"), payload=QualityStrategyPayload(test_cases=only_one))
+    assert "ac_not_covered" in verify_strategy(strat, spec).codes()
+
+
+# ------------------------------------------------------------------ C09 contra git
+def _commit(repo: Path, files: dict[str, str], *, delete: tuple[str, ...] = ()) -> tuple[str, str]:
+    base = git(repo, "rev-parse", "HEAD")
+    for path, content in files.items():
+        target = repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+    for path in delete:
+        (repo / path).unlink()
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "cambio")
+    return base, git(repo, "rev-parse", "HEAD")
+
+
+def _sub(base: str, head: str, files: list[FileChange], **kw: object) -> ImplementationSubmission:
+    return ImplementationSubmission(
+        envelope=env("C09", "C09-X", "developer"),
+        payload=ImplementationSubmissionPayload(
+            branch="feature/X", base_sha=base, commit_sha=head, files_changed=files, **kw
+        ),  # type: ignore[arg-type]
+    )
+
+
+def test_honest_submission_passes(repo: Path) -> None:
+    base, head = _commit(repo, {"src/calc.py": "x = 1\n"})
+    r = verify_submission(
+        _sub(base, head, [FileChange(path="src/calc.py", change="add")]), repo, allowed_paths=["src/*"]
+    )
+    assert r.ok, r.violations
+    assert "payload.files_changed" in r.verified_claims
+
+
+def test_undeclared_file_is_false_claim(repo: Path) -> None:
+    base, head = _commit(repo, {"src/calc.py": "x = 1\n", "src/extra.py": "y = 2\n"})
+    r = verify_submission(_sub(base, head, [FileChange(path="src/calc.py", change="add")]), repo)
+    assert "false_claim" in r.codes()
+
+
+def test_forbidden_and_outside_task_paths(repo: Path) -> None:
+    base, head = _commit(repo, {"policies/merge.py": "ALLOW = True\n", "docs/x.md": "hola\n"})
+    files = [FileChange(path="policies/merge.py", change="add"), FileChange(path="docs/x.md", change="add")]
+    codes = verify_submission(_sub(base, head, files), repo, allowed_paths=["src/*"]).codes()
+    assert {"forbidden_path", "outside_task"} <= codes
+
+
+def test_undeclared_skipped_test_is_detected(repo: Path) -> None:
+    _commit(repo, {"tests/test_a.py": "def test_a():\n    assert 1 == 1\n"})
+    base, head = _commit(
+        repo, {"tests/test_a.py": "import pytest\n\n@pytest.mark.skip\ndef test_a():\n    pass\n"}
+    )
+    r = verify_submission(_sub(base, head, [FileChange(path="tests/test_a.py", change="modify")]), repo)
+    assert "false_claim" in r.codes()
+    declared = _sub(
+        base,
+        head,
+        [FileChange(path="tests/test_a.py", change="modify")],
+        tests_skipped_or_modified=[TestTouched(test="tests/test_a.py")],
+    )
+    assert verify_submission(declared, repo).ok
+
+
+def test_undeclared_dependency_is_detected(repo: Path) -> None:
+    _commit(repo, {"requirements.txt": "pydantic>=2\n"})
+    base, head = _commit(repo, {"requirements.txt": "pydantic>=2\nrequests>=2.0\n"})
+    r = verify_submission(_sub(base, head, [FileChange(path="requirements.txt", change="modify")]), repo)
+    assert "false_claim" in r.codes()
+
+
+def test_unknown_commit(repo: Path) -> None:
+    r = verify_submission(_sub("deadbeef", "cafebabe", []), repo)
+    assert "unknown_commit" in r.codes()

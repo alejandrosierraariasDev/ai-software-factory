@@ -1,0 +1,70 @@
+# Quality gates, presets de calidad y estándar greenfield
+
+Código: `src/factory/quality/` (gates, presets, trinquetes, delivery, evaluador) y `src/factory/control_plane/gate_planning.py`, `pipeline_gate.py`.
+
+## Quién manda sobre los controles
+
+| Quién | Qué puede hacer |
+|---|---|
+| **Persona** | Fija el **suelo** y el **estándar greenfield** (cambiarlos = cambio de versión de la metodología). Aprueba cualquier relajación y las excepciones por stack. |
+| **QE** (dueño) | Propone el plan de gates del producto a partir del suelo y del preset del stack. Puede **endurecer** cuando quiera, sin pedir permiso. |
+| **Architect** | Elige el stack. Revisa el plan y solo puede **añadir o endurecer** (p. ej. reglas de arquitectura, límites por endpoint). Lo más laxo se descarta solo. |
+| **Orquestador** | Combina las propuestas quedándose con **lo más estricto**, comprueba que nada baja del suelo y aplica las gates en cada paso. |
+
+Los agentes no se pasan argumentos: el Architect ve el plan del QE como **hechos** (lista de gates), nunca su razonamiento.
+
+## Estándar greenfield (obligatorio en todo producto nuevo)
+
+Ni el Architect ni el QE pueden quitar ninguna de estas tipologías; solo añadir encima.
+
+| Paso | Tipologías obligatorias |
+|---|---|
+| **Entrar en pre** (`feature/*` → `dev`) | lint, complejidad, duplicados, seguridad estática, secretos, dependencias y licencias, arquitectura · **unitarias**, cobertura, **mutación** · integración, contratos · contrato de la API, seguridad de la API, **IDOR**, comportamiento de la API · **carga corta** · **UI exhaustiva** (Playwright / Appium) y accesibilidad · criterios de negocio en la app |
+| **Pasar a pro** (`dev` → `main`) | Todo lo anterior y además: **rendimiento exhaustivo** (carga, estrés, picos, resistencia) y **de regresión**, **ZAP activo completo**, **matriz IDOR completa**, **humo de UI**, regresión completa y **aceptación a ciegas del PO**. Si falla, **vuelve a pre**. |
+
+## Suelo (mínimos de la persona, 2026-12-08)
+
+| Frente | Gates |
+|---|---|
+| Negocio | 100 % de criterios de aceptación verificados en la app · 100 % requisitos verificados · 0 cambios sin requisito · 0 criterios sin test · 0 fallos de comportamiento de la API · (pro) aceptación ciega del PO · 0 fallos en el humo de UI |
+| Técnica | Cobertura de código nuevo ≥ 90 % líneas y ramas, y por fichero · mutación de código nuevo ≥ 80 % · ciclomática ≤ 10 · cognitiva ≤ 15 · duplicado ≤ 3 % · 0 avisos de lint · 0 tests inestables · 0 vulnerabilidades altas o críticas · 0 secretos · 0 licencias no permisivas en lo entregado · 0 violaciones de arquitectura · 0 fallos de integración y contratos · 0 errores de Spectral · 0 hallazgos altos de ZAP · 0 IDOR · 0 errores graves de accesibilidad (WCAG AA) · p95 < 2 s · (pro) estrés ≤ 1 % de error, picos p95 < 2 s, resistencia ≤ 10 % de degradación, regresión ≤ 5 %, ZAP activo e IDOR completo a 0 |
+| Integridad | 0 hallazgos bloqueantes · 100 % de fallos trampa detectados · 0 ficheros en rutas prohibidas |
+
+**Una métrica sin medir es un fallo.** Las métricas de negocio e integridad las mide la fábrica; las técnicas, la CI con el preset.
+
+## Trinquetes y parada de línea
+
+- La **mutación** y la **cobertura** globales **nunca bajan** respecto a `dev`.
+- El **rendimiento** (k6) no puede empeorar **más de un 5 %**. Si empeora de forma medida: se rompe la build, **se congela `dev`** del producto (no entra ningún otro item; las ramas en curso siguen trabajando) y **se avisa al Architect**. Solo el arreglo encargado reabre la línea.
+- La referencia guarda siempre la **mejor** medida aceptada, para que el rendimiento no se degrade poco a poco.
+
+## Presets de calidad por tecnología
+
+Cada preset ordena las pruebas en fases (F1 estática → F2 unitarias y mutación → F3 integración → F4 contrato y seguridad de la API → F5 comportamiento de la API → F6 rendimiento → F7 interfaz → F8 negocio) y fija la configuración de cada herramienta. Ver todo con `factory presets --stack <stack>`.
+
+| Capa | Python | TypeScript | C# / .NET | Java / Spring Boot | Kotlin |
+|---|---|---|---|---|---|
+| Base | 3.12+ | Node | .NET 10 LTS, MTP | JDK 25, Boot 4, Maven y Gradle | Kotlin 2.4, Gradle |
+| Lint y tipos | ruff ALL, mypy strict, complexipy | ESLint + sonarjs, tsc strict | analizadores `latest-all`, SonarAnalyzer, Roslynator, **SonarQube** | ErrorProne, NullAway, Spotless, Checkstyle, PMD, Modernizer, enforcer | detekt 2.0 alfa fijado, ktfmt, `allWarningsAsErrors` |
+| Unitarias | pytest + Hypothesis | Vitest | xUnit v3, NSubstitute, Shouldly | JUnit 6, AssertJ, Mockito | JUnit 6, Kotest assertions, MockK |
+| Cobertura | coverage.py + diff-cover | v8 + diff-cover | MTP coverage + ReportGenerator + diff-cover | JaCoCo + diff-cover | Kover + delta-coverage |
+| Mutación | mutmut ≥ 90 %, 0 supervivientes sin justificar | Stryker break 90 | Stryker.NET break 90 | PIT **STRONGER** 80 bloquea; ALL nocturno informa | PIT **solo informa** (sin ArcMutate) |
+| Arquitectura | import-linter | dependency-cruiser | ArchUnitNET | ArchUnit + Spring Modulith | Konsist |
+| Integración | testcontainers, respx/WireMock, Pact v3 | testcontainers, WireMock/MSW, Pact | Testcontainers, WebApplicationFactory, WireMock.Net, PactNet | Testcontainers 2 + slices, WireMock, Pact-JVM | Testcontainers 2, WireMock, Pact-JVM, Ktor testApplication |
+| API | Spectral + Schemathesis + ZAP + IDOR + Bruno | Spectral + ZAP + IDOR + Bruno | OpenAPI en build + Spectral + ZAP + IDOR + Alba/Bruno | springdoc + Spectral + ZAP + IDOR + RestTestClient/REST-Assured | Spectral + ZAP + IDOR + REST-Assured/Ktor |
+| Rendimiento | k6 v2 | k6 v2 + Lighthouse CI | k6 (BenchmarkDotNet solo micro) | k6 (JMH solo micro) | k6 |
+| Interfaz | Playwright (runner TS) + axe | Playwright + axe | Playwright .NET + axe, bUnit si Blazor | Playwright (runner TS) + axe | Playwright; Android: Compose tests, Roborazzi, Appium |
+
+**Común a todos:** Opengrep (OWASP), Betterleaks (todo el historial), SBOM CycloneDX, licencias permisivas solo en lo que se entrega (las herramientas de test pueden ser MPL/LGPL en una lista aprobada) · unitarias en orden aleatorio, 0 reintentos, 3 ejecuciones para detectar inestables, sin red ni reloj real · móvil (Android/iOS) siempre con el preset de su backend.
+
+**Prohibidos en .NET:** Moq, FluentAssertions ≥ 8 y NBomber ≥ 5 (licencias o recogida de datos).
+
+**Excepción aprobada:** en Kotlin y Android la mutación solo informa (sin ArcMutate el ruido del bytecode impide bloquear).
+
+## En el repositorio del producto
+
+`factory product-init` crea `qa/` (del QE): `gates.json` con el plan, el suelo, las excepciones y los trinquetes; `evaluate_gates.py`, una copia exacta del evaluador de la fábrica sin dependencias; y el pipeline. El pipeline comprueba en cada PR que el plan no baja del suelo y, cuando el Architect declara el stack (`qa/stack.json`), exige todas las fases del preset.
+
+## Informe de delivery (código, sin IA)
+
+`quality/delivery.py`: tiempo de entrega, intentos del Developer, llamadas a agentes, escalados, ciclos de arreglo, número de tests, vulnerabilidades y **riesgo de no llegar a la fecha** (reglas DELIVERY-1..5 con la fecha de Jira y lo que tardan las rebanadas).

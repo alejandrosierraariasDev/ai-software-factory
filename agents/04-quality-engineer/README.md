@@ -46,6 +46,16 @@ Cada traspaso tiene tres filtros: **(1) verificador determinista** (afirmaciones
 | Las instancias del QE se ponen de acuerdo entre sí | No comparten contexto: cada una es una sesión aislada y solo intercambian contratos verificados |
 | El catálogo de canarios se vuelve predecible | El catálogo lo mantiene **el humano** (no A4e), y la selección es aleatoria en el control plane |
 
+## Dueño de los quality gates
+El QE es el **dueño del harness, los quality gates y los guardarraíles** de cada producto:
+- Propone el plan de gates a partir del **suelo** y del **preset de calidad** del stack que eligió el Architect.
+- **Endurece cuando quiere**, sin pedir permiso. **Relajar** (o un cambio que mezcle ambas cosas) lo aprueba una persona.
+- El Architect solo puede añadir o endurecer; el orquestador aplica siempre lo más estricto.
+- El estándar greenfield (unitarias, mutación, lint, seguridad, API e IDOR, carga, UI exhaustiva en pre; rendimiento exhaustivo y de regresión, ZAP activo, IDOR completo y humo de UI en pro) es obligatorio y nadie lo quita.
+- Además del QE de estrategia y del verificador, hay dos pasos nuevos: el QE que propone las gates y la **aceptación a ciegas del PO** sobre la evidencia de la app (sin ver el código).
+
+Detalle: [quality-gates.md](../../control-plane/quality-gates.md).
+
 ## Qué es
 Responsable de la ingeniería de calidad de la fábrica: valida specs y diseños **a ciegas**, escribe la estrategia y los tests (ocultos al Developer), verifica cada entrega de forma independiente, vigila la release y producción, y evalúa a los propios agentes.
 

@@ -1,0 +1,58 @@
+"""Roles del Execution Plane para la primera versión: modelo, herramientas e instrucciones.
+
+Ver agents/*.md y control-plane/model-router.md. La primera versión trabaja en nivel 1.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from importlib import resources
+
+from pydantic import BaseModel
+
+from factory.agents import outputs
+
+READ_ONLY_TOOLS = ("Read", "Glob", "Grep")
+DEVELOPER_TOOLS = ("Read", "Glob", "Grep", "Edit", "Write", "MultiEdit", "Bash")
+NEVER = ("WebFetch", "WebSearch", "Task", "Agent")
+
+
+@dataclass(frozen=True)
+class Role:
+    name: str
+    prompt_file: str
+    output_model: type[BaseModel]
+    model: str
+    effort: str
+    allowed_tools: tuple[str, ...] = READ_ONLY_TOOLS
+    disallowed_tools: tuple[str, ...] = NEVER
+
+    def system_prompt(self) -> str:
+        common = resources.files("factory.agents.prompts").joinpath("_common.md").read_text(encoding="utf-8")
+        own = resources.files("factory.agents.prompts").joinpath(self.prompt_file).read_text(encoding="utf-8")
+        return f"{common}\n\n{own}"
+
+
+# El modelo del QE es distinto del agente que evalúa (POL-011, hipótesis que se mide).
+ROLES: dict[str, Role] = {
+    r.name: r
+    for r in (
+        Role("po", "po.md", outputs.PoOutput, "claude-sonnet-5-5", "medium"),
+        Role("qe_blind", "qe_blind.md", outputs.BlindDerivationOutput, "claude-opus-5-5", "medium"),
+        Role("qe_compare", "qe_compare.md", outputs.SpecComparisonOutput, "claude-opus-5-5", "medium"),
+        Role("qe_strategy", "qe_strategy.md", outputs.StrategyOutput, "claude-opus-5-5", "medium"),
+        Role(
+            "developer",
+            "developer.md",
+            outputs.DeveloperOutput,
+            "claude-sonnet-5-5",
+            "medium",
+            allowed_tools=DEVELOPER_TOOLS,
+        ),
+        Role("qe_verifier", "qe_verifier.md", outputs.VerifierOutput, "claude-opus-5-5", "medium"),
+        Role("qe_gates", "qe_gates.md", outputs.GateProposalOutput, "claude-opus-5-5", "high"),
+        Role("architect_gates", "architect_gates.md", outputs.GateProposalOutput, "claude-opus-5-5", "high"),
+        # Otro modelo distinto al del PO que escribió la spec, sin ver el código (aceptación a ciegas).
+        Role("po_acceptance", "po_acceptance.md", outputs.AcceptanceOutput, "claude-opus-5-5", "medium"),
+    )
+}

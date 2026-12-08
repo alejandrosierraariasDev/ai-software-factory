@@ -1,0 +1,84 @@
+name: pipeline
+
+on:
+  push:
+    branches: ["feature/**", "hotfix/**"]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  gitflow:
+    name: gitflow
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rutas de merge permitidas
+        env:
+          HEAD: ${{ github.head_ref }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          case "$BASE:$HEAD" in
+            dev:feature/*|dev:hotfix/*|main:dev) echo "Ruta permitida: $HEAD -> $BASE" ;;
+            *) echo "::error::Ruta no permitida: $HEAD -> $BASE"; exit 1 ;;
+          esac
+
+  stack:
+    name: stack declarado
+    runs-on: ubuntu-latest
+    outputs:
+      declared: ${{ steps.s.outputs.declared }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        name: ¿Hay stack? (sin stack no puede haber código)
+        run: |
+          if [[ -f qa/stack.json ]]; then echo "declared=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "declared=false" >> "$GITHUB_OUTPUT"
+          extra=$(git ls-files | grep -vE '^(README\.md|\.gitignore|\.github/|qa/|docs/)' || true)
+          if [[ -n "$extra" ]]; then echo "::error::Hay código sin stack declarado por el Architect:"; echo "$extra"; exit 1; fi
+          echo "Esqueleto sin stack: nada que verificar todavía."
+
+  plan:
+    name: plan de gates íntegro
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: El plan existe y no baja del suelo
+        run: |
+          test -f qa/gates.json || { echo "::error::Falta qa/gates.json"; exit 1; }
+          python3 qa/evaluate_gates.py --plan qa/gates.json --check-plan
+
+  quality-dev:
+    name: gates de entrada en pre (dev)
+    needs: [stack, plan]
+    if: needs.stack.outputs.declared == 'true' && (github.event_name == 'push' || github.base_ref == 'dev')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Fases del preset (F1–F8)
+        run: qa/run-phases.sh dev
+      - name: Evaluar gates y trinquetes
+        run: python3 qa/evaluate_gates.py --plan qa/gates.json --stage dev --metrics metrics/*.json --baseline qa/baseline.json --report reports/gates-dev.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: evidencia-dev, path: "metrics/\nreports/" }
+
+  quality-main:
+    name: gates de paso a pro (main)
+    needs: [stack, plan]
+    if: needs.stack.outputs.declared == 'true' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Fases del preset, nivel exhaustivo
+        run: qa/run-phases.sh main
+      - name: Evaluar gates y trinquetes
+        run: python3 qa/evaluate_gates.py --plan qa/gates.json --stage main --metrics metrics/*.json --baseline qa/baseline.json --report reports/gates-main.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: evidencia-main, path: "metrics/\nreports/" }

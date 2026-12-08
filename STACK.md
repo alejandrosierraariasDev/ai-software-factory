@@ -17,9 +17,11 @@ Tecnologías elegidas, ajustadas a [PRINCIPIOS.md](PRINCIPIOS.md): orquestador s
 | Comprobación de afirmaciones | **Python + git** | Sí | Scripts que comparan lo que dice cada agente con `git diff`, la CI y las fuentes |
 | Persistencia | **SQLite** → PostgreSQL más adelante | SQLite | Un fichero, sin instalación. Estado de LangGraph, contratos, eventos y métricas. Se migra cuando haya concurrencia real |
 | Versionado | **Git** | Sí | Specs, diseños, reglas y tests del QE versionados |
-| Integraciones | **GitHub API + Jira API**, expuestas a los agentes por **MCP** | GitHub sí, Jira después | Los permisos efectivos los pone la aplicación, no el MCP |
-| Aislamiento | **Docker** por agente | Sí | El Developer no tiene montado el repositorio de tests del QE; token de GitHub limitado a su rama |
-| Tests (QE) | **Pytest + Hypothesis**, luego Playwright, Pact, Schemathesis, mutmut, Allure | Pytest + Hypothesis | Se añaden por fases, no todas al principio |
+| Integraciones | **GitHub (CLI `gh`) + Jira (API REST)**, usadas solo por el orquestador en nombre de un rol con permiso | Sí | Los agentes no tienen acceso directo: piden acciones en su contrato y el orquestador las ejecuta tras comprobar el permiso. Solo el PO escribe en Jira. Ver [gitflow](control-plane/gitflow.md) |
+| Aislamiento | **Docker para todos los agentes** (contenedor desechable) | Sí | Sin capacidades de Linux, raíz de solo lectura, límites de memoria/CPU/procesos; solo se monta el repo del producto (escritura solo si el rol escribe); los tests ocultos del QE y la base de datos nunca se montan. Imagen: `make agent-image` |
+| Tests de la fábrica | **Pytest + Hypothesis** | Sí | La propia fábrica |
+| Tests de los productos (QE) | **Presets de calidad por tecnología** (Python, TypeScript, .NET, Java, Kotlin, Android, iOS) | Sí | Estándar greenfield obligatorio en cada paso; ver [quality gates](control-plane/quality-gates.md) |
+| Configuración | **`.env`** (nunca versionado) a partir de `.env.example` | Sí | Rutas, runner, GitHub y Jira; `factory doctor` comprueba que todo está listo |
 | CI/CD | **GitHub Actions** | Sí | Ejecuta los tests y firma la evidencia |
 | Métricas | **Python + SQL** (motor de métricas, sin IA) | Básicas | Las cifras nunca las calcula un LLM |
 | Observabilidad | OpenTelemetry + Prometheus + Grafana + Loki | No | Cuando haya despliegues reales |

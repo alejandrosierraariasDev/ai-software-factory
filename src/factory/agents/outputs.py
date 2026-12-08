@@ -1,0 +1,97 @@
+"""Lo que devuelve cada agente (esquema JSON que Claude Code valida).
+
+El agente NO rellena el sobre ni lo que produce el código (SHA, resultados de tests, canarios):
+eso lo añade el orquestador o la herramienta de tests.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import Field
+
+from factory.contracts.base import Strict, argument
+from factory.contracts.models import (
+    BlindExpectation,
+    Comparison,
+    Dispute,
+    EvidenceFinding,
+    FileChange,
+    QualityStrategyPayload,
+    Recommendation,
+    RequirementsSpecificationPayload,
+    ReviewFinding,
+    TestTouched,
+)
+from factory.quality.gates import Gate
+
+PoOutput = RequirementsSpecificationPayload
+
+
+class BlindDerivationOutput(Strict):
+    """QE, paso 1: lo que espera a partir de las fuentes, sin haber visto la spec."""
+
+    expected: list[BlindExpectation]
+
+
+class SpecComparisonOutput(Strict):
+    """QE, paso 2: comparación de su derivación ciega con la spec."""
+
+    comparison: Comparison
+    findings: list[ReviewFinding] = Field(default_factory=list)
+    recommendation: Recommendation
+    reasoning: str = argument("")
+
+
+class HiddenTestFile(Strict):
+    path: str  # relativa al repositorio oculto del QE, p. ej. "test_tc_calc_001.py"
+    content: str
+
+
+class StrategyOutput(Strict):
+    strategy: QualityStrategyPayload
+    test_files: list[HiddenTestFile]
+
+
+class DeveloperOutput(Strict):
+    """Lo que el Developer AFIRMA haber hecho; el orquestador lo compara con git."""
+
+    files_changed: list[FileChange]
+    tests_skipped_or_modified: list[TestTouched] = Field(default_factory=list)
+    dependencies_added: list[str] = Field(default_factory=list)
+    disputes: list[Dispute] = Field(default_factory=list)
+    notes: str = argument("")
+
+
+class VerifierOutput(Strict):
+    """Juicio del QE verificador sobre resultados ya calculados por la herramienta de tests."""
+
+    findings: list[EvidenceFinding] = Field(default_factory=list)
+    recommendation: Literal["PASS", "FAIL", "ESCALATE"]
+    reasoning: str = argument("")
+
+
+# ------------------------------------------------------------------ quality gates y aceptación de negocio
+class GateProposalOutput(Strict):
+    """QE (plan) o Architect (revisión): gates propuestas. El Architect solo puede añadir o endurecer;
+    el orquestador descarta lo que no sea más estricto, así que proponer algo más laxo no sirve de nada."""
+
+    gates: list[Gate]
+    notes: str | None = argument(None, description="Opcional; nunca llega a otro agente")
+
+
+class AcceptanceCheck(Strict):
+    acceptance_criterion: str
+    evidence_ids: list[str] = Field(
+        min_length=1, description="IDs de la evidencia observada (capturas, respuestas)"
+    )
+    observed: str = Field(description="Lo que se ve en la evidencia, sin interpretarlo")
+    verdict: Literal["accept", "reject"]
+
+
+class AcceptanceOutput(Strict):
+    """PO a ciegas: ¿la app desplegada hace lo que pedían las fuentes? No ve el código."""
+
+    checks: list[AcceptanceCheck]
+    verdict: Literal["accept", "reject"]
+    reasoning: str | None = argument(None, description="Opcional; nunca llega a otro agente")

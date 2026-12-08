@@ -1,0 +1,117 @@
+"""Espacio de trabajo de un item: repositorio del producto + directorio oculto de tests del QE.
+
+El directorio oculto vive FUERA del repositorio del Developer (no lo tiene montado ni puede leerlo).
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+from factory.agents.outputs import HiddenTestFile
+from factory.contracts.models import QualityStrategy, TestResult
+from factory.control_plane import identity
+from factory.quality.harness import run_hidden_tests
+
+
+class WorkspaceError(RuntimeError):
+    pass
+
+
+class GitWorkspace:
+    def __init__(
+        self, repo: Path, hidden_dir: Path, sources: dict[str, str], *, python: str = sys.executable
+    ) -> None:
+        self.repo = repo.resolve()
+        self.hidden_dir = hidden_dir.resolve()
+        self._sources = sources
+        self.python = python
+        if self.hidden_dir.is_relative_to(self.repo):
+            raise WorkspaceError(
+                "Los tests ocultos del QE no pueden estar dentro del repositorio del Developer"
+            )
+
+    # ------------------------------------------------------------------ fuentes
+    def sources(self) -> dict[str, str]:
+        return dict(self._sources)
+
+    # ------------------------------------------------------------------ git
+    def _git(self, *args: str, env: dict[str, str] | None = None) -> str:
+        import os
+
+        proc = subprocess.run(
+            ["git", "-C", str(self.repo), *args],
+            capture_output=True,
+            text=True,
+            env={**os.environ, **(env or {})},
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise WorkspaceError(proc.stderr.strip())
+        return proc.stdout.strip()
+
+    def head(self) -> str:
+        return self._git("rev-parse", "HEAD")
+
+    def start_feature(self, item: str, base: str = "dev") -> str:
+        branch = f"feature/{item}"
+        self._git("checkout", "-B", branch, base)
+        return self.head()
+
+    def commit_all(
+        self,
+        *,
+        role: str,
+        item: str,
+        message: str,
+        session_id: str,
+        model: str | None,
+        contract_ref: str | None = None,
+    ) -> str:
+        """Commit de todo lo que haya cambiado, firmado con la identidad del rol."""
+        self._git("add", "-A")
+        if not self._git("status", "--porcelain"):
+            return self.head()
+        trailers = identity.commit_trailers(
+            role=role, item=item, session_id=session_id, model=model, contract_ref=contract_ref
+        )
+        self._git(
+            "commit", "-m", f"{message}\n\n{trailers}", env=identity.git_env(identity.identity_for(role))
+        )
+        return self.head()
+
+    def diff(self, base: str, head: str) -> str:
+        return self._git("diff", base, head)
+
+    def merge(self, source: str, target: str, *, item: str) -> str:
+        """Merge sin fast-forward, firmado por el orquestador (la política de gitflow se comprueba antes)."""
+        orch = identity.IDENTITIES["orchestrator"]
+        self._git("checkout", target)
+        self._git(
+            "merge",
+            "--no-ff",
+            source,
+            "-m",
+            f"Merge {source} → {target}\n\nFactory-Role: orchestrator\nFactory-Item: {item}",
+            env=identity.git_env(orch),
+        )
+        return self.head()
+
+    # ------------------------------------------------------------------ tests ocultos (QE)
+    def write_hidden_tests(self, files: list[HiddenTestFile]) -> None:
+        """Sustituye por completo los tests ocultos (no quedan restos de versiones anteriores)."""
+        import shutil
+
+        if self.hidden_dir.exists():
+            shutil.rmtree(self.hidden_dir)
+        self.hidden_dir.mkdir(parents=True)
+        for f in files:
+            target = (self.hidden_dir / f.path).resolve()
+            if not target.is_relative_to(self.hidden_dir):
+                raise WorkspaceError(f"Ruta de test fuera del directorio oculto: {f.path}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(f.content, encoding="utf-8")
+
+    def run_hidden(self, strategy: QualityStrategy) -> list[TestResult]:
+        return run_hidden_tests(self.repo, self.hidden_dir, strategy, python=self.python)

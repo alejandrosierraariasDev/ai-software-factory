@@ -13,6 +13,20 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.7.0 — Herramientas, gitflow, trazabilidad y quality gates
+- **Implementación inicial (`src/factory/`):** contratos, comprobadores, cortafuegos de contexto, reglas, registro, flujo en LangGraph, lanzador de agentes (Claude Code local o **en Docker para todos los agentes**), vigilante de escrituras, harness de tests ocultos, CLI y demo sin IA.
+- **Gitflow:** `feature/<item>` → `dev` (pre) → `main` (pro); `hotfix/*` entra por `dev`. Solo el orquestador mergea. Prohibido en `dev`/`main`: push directo, force-push, borrado y merge sin CI verde. `dev` → `main` al **completar cada item**.
+- **Repositorios separados:** fábrica (`ai-software-factory`) y producto (`ine-explorer`), privados.
+- **Identidad y trazabilidad:** una cuenta bot; cada commit firmado por su rol con líneas de rol, item, sesión, modelo y contrato; las PR llevan el historial (fecha, rol, actor, acción, regla); las personas con su propia identidad.
+- **Jira solo para el PO** (leer, comentar, mover y crear tickets), siempre ejecutado por el orquestador.
+- **Segundo QE** en discrepancias: otro modelo distinto.
+- **Quality gates:** las especifica el QE; el Architect solo añade o endurece; relajar = persona. Cubren negocio (lo que quería el PO, en la app desplegada), técnica e integridad. Suelo muy estricto.
+- **Estándar greenfield obligatorio** por paso (pre y pro), con pro mucho más exhaustivo en seguridad, usuario y rendimiento.
+- **Presets de calidad por tecnología** (Python, TypeScript, .NET, Java/Spring, Kotlin, Android, iOS), con la configuración de cada herramienta, tras investigar el estado actual de las herramientas.
+- **Trinquetes:** mutación y cobertura globales nunca bajan; rendimiento ≤ 5 % peor o **parada de línea** (se congela `dev` y se avisa al Architect).
+- **Aceptación a ciegas del PO** antes de producción; **informe de delivery** por código (sin IA), con riesgo de fecha.
+- Configuración: `.env.example`, `.gitignore`, CI de GitHub, imagen Docker de agentes, `Makefile`.
+
 ## 0.6.0 — Stack y limpieza del repositorio
 - **Stack:** Python; Claude Code en modo no interactivo con la suscripción (tras una interfaz `AgentRunner` para poder pasar al Agent SDK con clave de API); LangGraph sin IA; **reglas en Python primero** y OPA más adelante; Pydantic; SQLite; CLI; Docker por agente; GitHub Actions; Pytest + Hypothesis.
 - **Contratos de 25 a 16:** las peticiones a agentes en uno solo (C03), la re-verificación dentro del informe de evidencia (C10), el escalado y la decisión humana juntos (C13), y la release y la producción juntas (C14). El estado y el coste de los agentes pasan a medirse por telemetría, y las métricas de entrega las genera el motor de métricas.

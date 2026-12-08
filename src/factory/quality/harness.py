@@ -1,0 +1,91 @@
+"""Harness del QE: ejecuta los tests ocultos y produce las cifras de la evidencia (provenance: harness).
+
+El LLM nunca calcula resultados (POL-019): solo los lee y añade su juicio.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from factory.contracts.models import QualityStrategy, TestResult
+
+_ORDER = {"error": 3, "failed": 2, "skipped": 1, "passed": 0}
+
+
+def tc_key(tc_id: str) -> str:
+    return tc_id.replace("-", "_").lower()
+
+
+def run_hidden_tests(
+    repo: Path,
+    hidden_dir: Path,
+    strategy: QualityStrategy,
+    *,
+    python: str = sys.executable,
+    timeout_s: int = 900,
+) -> list[TestResult]:
+    """Ejecuta pytest sobre el directorio oculto contra el código del repositorio."""
+    with tempfile.TemporaryDirectory() as tmp:
+        report = Path(tmp) / "junit.xml"
+        env = {
+            **os.environ,
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONPATH": os.pathsep.join([str(repo / "src"), str(repo)]),
+        }
+        subprocess.run(
+            [
+                python,
+                "-m",
+                "pytest",
+                str(hidden_dir),
+                "-q",
+                "-p",
+                "no:cacheprovider",
+                "--rootdir",
+                str(hidden_dir),
+                f"--junitxml={report}",
+            ],
+            cwd=repo,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+        )
+        cases = parse_junit(report) if report.exists() else {}
+    return map_to_test_cases(cases, strategy)
+
+
+def parse_junit(path: Path) -> dict[str, str]:
+    """{nombre de la función de test: outcome}."""
+    out: dict[str, str] = {}
+    for case in ET.parse(path).getroot().iter("testcase"):
+        name = case.get("name", "")
+        if case.find("failure") is not None:
+            outcome = "failed"
+        elif case.find("error") is not None:
+            outcome = "error"
+        elif case.find("skipped") is not None:
+            outcome = "skipped"
+        else:
+            outcome = "passed"
+        out[name] = outcome
+    return out
+
+
+def map_to_test_cases(cases: dict[str, str], strategy: QualityStrategy) -> list[TestResult]:
+    """Agrupa funciones de test por TC (el nombre contiene el ID). Un TC sin funciones no aparece."""
+    results: list[TestResult] = []
+    for tc in strategy.payload.test_cases:
+        pattern = re.compile(rf"(?:^|_){re.escape(tc_key(tc.id))}(?:_|$|\[)")
+        outcomes = [o for name, o in cases.items() if pattern.search(name.lower())]
+        if outcomes:
+            worst = max(outcomes, key=lambda o: _ORDER[o])
+            results.append(TestResult(test_id=tc.id, outcome=worst))
+    return results
