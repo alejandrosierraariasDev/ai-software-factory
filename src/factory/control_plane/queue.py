@@ -24,7 +24,7 @@ from typing import Any
 
 from factory.agents import outputs
 from factory.agents.roles import ROLES
-from factory.agents.runner import AgentCall, AgentError, AgentRunner
+from factory.agents.runner import AgentCall, AgentError, AgentRunner, UsageLimitReached
 from factory.control_plane import rules
 from factory.integrations.jira import JiraGateway, adf_text, issue_sources
 
@@ -227,11 +227,23 @@ class WorkQueue:
         return TickResult("idle", detail="demasiados saltos en una vuelta")
 
     def build(self, key: str) -> TickResult:
-        self.jira.move_to("po", key, IN_PROGRESS)
-        self.jira.comment("po", key, "Empiezo a construir esta entrega.", item=key)
-        self.log(f"{key}: construyendo")
-        sources = issue_sources(self.jira.full_issue("po", key), self.jira)
-        status = self.run_item(key, sources)
+        issue = self.jira.full_issue("po", key)
+        resuming = issue.get("fields", {}).get("status", {}).get("name") == IN_PROGRESS
+        if not resuming:
+            self.jira.move_to("po", key, IN_PROGRESS)
+        text = "Retomo esta entrega donde se quedó." if resuming else "Empiezo a construir esta entrega."
+        self.jira.comment("po", key, text, item=key)
+        self.log(f"{key}: {'retomando' if resuming else 'construyendo'}")
+        sources = issue_sources(issue, self.jira)
+        try:
+            status = self.run_item(key, sources)
+        except UsageLimitReached as limit:
+            # Todo se queda como está (estado, etiquetas y avance) y se sigue sola cuando se renueva el cupo.
+            self.jira.comment(
+                "po", key, f"Pausa: se ha agotado el cupo de Claude. {resume_text(limit)}", item=key
+            )
+            self.event(key, "usage_limit", {"role": "orchestrator", "resets_at": limit.resets_at})
+            raise
         if status == "released":
             self.jira.move_to("po", key, DONE)
             return TickResult("built", key, status)
@@ -248,3 +260,22 @@ class WorkQueue:
 
 
 MAX_HOPS = 20
+RETRY_WITHOUT_TIME_S = 30 * 60  # si Claude Code no dice a qué hora se renueva, se prueba cada media hora
+MARGIN_S = 2 * 60
+
+
+def resume_at(limit: UsageLimitReached, now: float) -> float:
+    return (limit.resets_at + MARGIN_S) if limit.resets_at else now + RETRY_WITHOUT_TIME_S
+
+
+def resume_text(limit: UsageLimitReached, now: float | None = None) -> str:
+    import time
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    when = datetime.fromtimestamp(
+        resume_at(limit, time.time() if now is None else now), ZoneInfo("Europe/Madrid")
+    )
+    if limit.resets_at:
+        return f"Sigo sola el {when:%d/%m} a las {when:%H:%M} (hora de Madrid), cuando se renueva."
+    return f"Claude no indica la hora de renovación: vuelvo a probar a las {when:%H:%M} (hora de Madrid)."

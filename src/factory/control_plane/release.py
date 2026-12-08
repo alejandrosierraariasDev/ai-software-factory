@@ -178,6 +178,41 @@ class Releaser:
         return ReleaseResult("released", pr=pr, rule_id=d.rule_id)
 
 
+@dataclass(frozen=True)
+class Progress:
+    """Dónde va un item en su camino a producción, leído del registro (para retomarlo tras una pausa)."""
+
+    current: str  # el item o su arreglo en curso
+    failures: tuple[str, ...] = ()
+    releases_failed: int = 0
+    current_merged: bool = False
+    released: bool = False
+
+
+def release_progress(registry: Registry, item: str) -> Progress:
+    events = registry.events(item)
+    if any(e["kind"] == "released" for e in events):
+        return Progress(item, released=True)
+    fails = [e for e in events if e["kind"] == "release_failed"]
+    current = str(fails[-1]["data"].get("fix_item") or item) if fails else item
+    failures = tuple(fails[-1]["data"].get("failures", [])) if fails else ()
+    merged = any(e["kind"] == "merged" for e in registry.events(current))
+    return Progress(current, failures, len(fails), merged)
+
+
+def _fix_sources(
+    item: str, sources: dict[str, str], failures: tuple[str, ...], detail: str
+) -> dict[str, str]:
+    text = "\n".join(f"- {f}" for f in failures) or detail
+    return {
+        **sources,
+        f"release://{item}": (
+            f"La release de {item} no puede subir a producción. Fallos medidos por la CI y el QE "
+            f"de release (deben quedar resueltos sin romper nada de lo anterior):\n{text}\n"
+        ),
+    }
+
+
 def run_with_release(
     item: str,
     sources: dict[str, str],
@@ -185,27 +220,28 @@ def run_with_release(
     run_slice: Callable[[str, dict[str, str]], str],
     release: Callable[[str], ReleaseResult],
     max_fixes: int = 2,
+    progress: Progress | None = None,
 ) -> tuple[str, list[ReleaseResult]]:
     """Item completo: pre (dev) y, si entra, pro (main). Si la release falla, la fábrica abre sola el
-    item de arreglo con los fallos como fuente y lo vuelve a intentar; escala si se agotan los arreglos."""
+    item de arreglo con los fallos como fuente y lo vuelve a intentar; escala si se agotan los arreglos.
+    Con `progress` retoma donde se quedó (sin repetir lo que ya está en dev ni abrir arreglos de más)."""
+    p = progress or Progress(item)
     history: list[ReleaseResult] = []
-    current, current_sources = item, sources
-    for _ in range(max_fixes + 1):
-        if run_slice(current, current_sources) != "merged":
+    if p.released:
+        return "released", history
+    current, merged, failed = p.current, p.current_merged, p.releases_failed
+    current_sources = sources if current == item else _fix_sources(item, sources, p.failures, "")
+    while failed <= max_fixes:
+        if not merged and run_slice(current, current_sources) != "merged":
             return "escalated", history
+        merged = False
         result = release(item)
         history.append(result)
         if result.status == "released":
             return "released", history
         if result.status == "blocked" or result.fix_item is None:
             return "escalated", history
+        failed += 1
         current = result.fix_item
-        failures = "\n".join(f"- {f}" for f in result.failures) or result.detail
-        current_sources = {
-            **sources,
-            f"release://{item}": (
-                f"La release de {item} no puede subir a producción. Fallos medidos por la CI y el QE "
-                f"de release (deben quedar resueltos sin romper nada de lo anterior):\n{failures}\n"
-            ),
-        }
+        current_sources = _fix_sources(item, sources, result.failures, result.detail)
     return "escalated", history

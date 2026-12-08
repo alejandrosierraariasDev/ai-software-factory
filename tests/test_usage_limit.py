@@ -1,0 +1,153 @@
+"""Cupo de Claude agotado: todo se queda como está y se sigue sola, en el paso exacto, cuando se renueva."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from langgraph.checkpoint.sqlite import SqliteSaver
+
+from factory.agents.outputs import SliceProposal, TriageOutput
+from factory.agents.runner import (
+    AgentCall,
+    FakeRunner,
+    UsageLimitReached,
+    detect_limit,
+    parse_claude_output,
+)
+from factory.control_plane.queue import IN_PROGRESS, TRIAGED, resume_at, resume_text
+from factory.control_plane.registry import Registry
+from factory.control_plane.release import Progress, ReleaseResult, release_progress, run_with_release
+from factory.control_plane.workflow import Factory, SliceConfig
+from factory.workspace import GitWorkspace
+from tests.conftest import GOOD_CODE
+from tests.test_queue_intake import FakeJira, _queue
+from tests.test_workflow_e2e import PASS, SOURCES, base_script, developer
+
+NOW = datetime(2026, 12, 8, 18, 0, tzinfo=UTC).timestamp()
+
+
+def _utc(ts: float | None) -> str:
+    assert ts is not None
+    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d %H:%M")
+
+
+# ------------------------------------------------------------------ reconocer el aviso
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Claude AI usage limit reached|1796760000", "2026-12-08 20:00"),
+        ("You've hit your session limit · resets 9pm (Europe/Madrid)", "2026-12-08 20:00"),
+        ("You've hit your limit · resets 7:30pm", "2026-12-08 19:30"),
+        ("You've hit your weekly limit · resets Dec 12, 5am (Europe/Madrid)", "2026-12-12 04:00"),
+        ("You've hit your session limit · resets 3pm (Europe/Madrid)", "2026-12-09 14:00"),  # ya pasó hoy
+    ],
+)
+def test_reset_time_is_read_from_the_message(text: str, expected: str) -> None:
+    limit = detect_limit(text, NOW)
+    assert limit is not None and _utc(limit.resets_at) == expected
+
+
+def test_limit_without_time_retries_in_half_an_hour_and_other_errors_are_not_limits() -> None:
+    limit = detect_limit("Opus limit reached", NOW)
+    assert limit is not None and limit.resets_at is None
+    assert resume_at(limit, NOW) == NOW + 30 * 60
+    assert detect_limit("connection reset by peer", NOW) is None
+    assert "20:02" in resume_text(UsageLimitReached("x", NOW + 3600), NOW)  # 19:00 UTC → 20:02 en Madrid
+
+
+def test_runner_turns_the_error_into_a_pause() -> None:
+    from factory.agents.roles import ROLES
+
+    call = AgentCall(role="po", model="m", prompt="p", output_model=ROLES["po"].output_model)
+    out = '{"is_error": true, "result": "You\'ve hit your session limit · resets 9pm (Europe/Madrid)"}'
+    with pytest.raises(UsageLimitReached):
+        parse_claude_output(out, call)
+
+
+# ------------------------------------------------------------------ la entrega sigue en el paso exacto
+
+
+def _limit(call: AgentCall) -> Any:
+    raise UsageLimitReached("You've hit your session limit", NOW)
+
+
+def test_slice_resumes_at_the_exact_step(repo: Path, tmp_path: Path) -> None:
+    saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
+    registry = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    first = FakeRunner(base_script() | {"developer": [developer(GOOD_CODE)], "qe_verifier": [_limit]})
+    with pytest.raises(UsageLimitReached):
+        Factory(first, registry, ws, SliceConfig(item="CALC-1")).run(checkpointer=saver)
+    done_before = [c.role for c in first.calls]
+    assert "developer" in done_before
+
+    # Otra vuelta (otra máquina): solo quedan las respuestas de lo que faltaba.
+    second = FakeRunner({"qe_verifier": [PASS], "po_acceptance": base_script()["po_acceptance"]})
+    final = Factory(second, registry, ws, SliceConfig(item="CALC-1")).run(checkpointer=saver)
+    assert final["status"] == "merged"
+    assert [c.role for c in second.calls][0] == "qe_verifier"  # nada de lo anterior se repite
+    assert "developer" not in [c.role for c in second.calls]
+    assert any(e["kind"] == "resumed" for e in registry.events("CALC-1"))
+    assert (repo / "src" / "calc.py").read_text() == GOOD_CODE
+
+
+# ------------------------------------------------------------------ la cola deja todo como está
+
+
+def test_queue_keeps_everything_and_resumes_after_the_pause() -> None:
+    jira = FakeJira()
+    key = jira.add("Portada", labels=(TRIAGED,))
+    calls: list[str] = []
+
+    def run_item(k: str, sources: dict[str, str]) -> str:
+        calls.append(k)
+        if len(calls) == 1:
+            raise UsageLimitReached("You've hit your session limit", NOW + 3600)
+        return "released"
+
+    q, _ = _queue(jira, [])
+    q.run_item = run_item
+    with pytest.raises(UsageLimitReached):
+        q.tick()
+    assert jira.status(key) == IN_PROGRESS and jira.labels_of(key) == {TRIAGED}  # sin escalar ni etiquetas
+    assert "Pausa: se ha agotado el cupo de Claude" in jira.comments[key][-1]
+    assert q.tick().action == "built" and jira.status(key) == "Finalizada"
+    assert "Retomo esta entrega donde se quedó" in jira.comments[key][-1] or any(
+        "Retomo" in c for c in jira.comments[key]
+    )
+
+
+def test_limit_during_triage_also_pauses() -> None:
+    jira = FakeJira()
+    jira.add("Grande")
+    q, _ = _queue(jira, [_limit, TriageOutput(single=True, slices=[SliceProposal(
+        title="t", story="s", acceptance_criteria=["a"])])])  # fmt: skip
+    with pytest.raises(UsageLimitReached):
+        q.tick()
+    assert q.tick().action == "built"
+
+
+# ------------------------------------------------------------------ el paso a producción no se repite
+
+
+def test_release_resumes_without_repeating_or_opening_more_fixes() -> None:
+    reg = Registry()
+    reg.log_event("FACT-1", "merged", {})
+    reg.log_event("FACT-1", "release_failed", {"fix_item": "FACT-1-fix1", "failures": ["spike_p95_ms"]})
+    reg.log_event("FACT-1-fix1", "merged", {})
+    p = release_progress(reg, "FACT-1")
+    assert p == Progress("FACT-1-fix1", ("spike_p95_ms",), 1, True)
+    slices: list[str] = []
+    status, _ = run_with_release(
+        "FACT-1", {}, run_slice=lambda i, s: slices.append(i) or "merged",
+        release=lambda _: ReleaseResult("released"), progress=p,
+    )  # fmt: skip
+    assert status == "released" and slices == []  # el arreglo ya estaba en dev: solo falta subir
+    reg.log_event("FACT-1", "released", {})
+    assert release_progress(reg, "FACT-1").released

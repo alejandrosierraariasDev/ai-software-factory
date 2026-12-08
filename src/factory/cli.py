@@ -167,10 +167,21 @@ class _Session:
             allowed_paths=tuple(product.allowed_paths),
             needs_stack=not product.has_stack,
         )
-        final = Factory(
-            _runner(self.settings), self.registry, ws, config,
-            publisher=publisher, on_stack=on_stack, notify=self.notify,
-        ).run()  # fmt: skip
+        import sqlite3
+
+        from langgraph.checkpoint.sqlite import SqliteSaver
+
+        from factory.agents.runner import UsageLimitReached
+
+        saver = SqliteSaver(sqlite3.connect(self.settings.home / "checkpoints.db", check_same_thread=False))
+        try:
+            final = Factory(
+                _runner(self.settings), self.registry, ws, config,
+                publisher=publisher, on_stack=on_stack, notify=self.notify,
+            ).run(checkpointer=saver)  # fmt: skip
+        except UsageLimitReached:
+            ws.save_feature(item)  # lo ya hecho queda en GitHub para seguir en la próxima vuelta
+            raise
         if final["status"] == "escalated":
             print(f"{item}: escalado — {final.get('escalation_reason')}")
         return str(final["status"])
@@ -268,11 +279,13 @@ def cmd_pedir(args: argparse.Namespace) -> int:
 
 
 def cmd_cola(args: argparse.Namespace) -> int:
+    import json
     import time
 
-    from factory.control_plane.queue import WorkQueue
+    from factory.agents.runner import UsageLimitReached
+    from factory.control_plane.queue import WorkQueue, resume_at, resume_text
     from factory.control_plane.registry import Registry
-    from factory.control_plane.release import run_with_release
+    from factory.control_plane.release import release_progress, run_with_release
 
     s, jira, product = _jira_for(args.product)
     s.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -282,8 +295,9 @@ def cmd_cola(args: argparse.Namespace) -> int:
         ns = argparse.Namespace(product=product, item=key, local=False, no_release=False, sources=None)
         session = _Session(ns, need_sources=False)
         status, history = run_with_release(
-            key, sources, run_slice=session.run_slice, release=session.releaser().release
-        )
+            key, sources, run_slice=session.run_slice, release=session.releaser().release,
+            progress=release_progress(registry, key),
+        )  # fmt: skip
         for r in history:
             print(f"{key} release: {r.status} {r.rule_id or ''}".rstrip())
         return status
@@ -292,6 +306,16 @@ def cmd_cola(args: argparse.Namespace) -> int:
         registry.log_event(item, kind, payload, payload.get("rule_id"))  # type: ignore[arg-type]
 
     queue = WorkQueue(jira, _runner(s), run_item, event=event)  # type: ignore[arg-type]
+    pause_file = s.home / "pausa.json"
+    paused_until = json.loads(pause_file.read_text())["hasta"] if pause_file.is_file() else 0.0
+    if time.time() < paused_until:
+        until = time.strftime("%d/%m %H:%M UTC", time.gmtime(paused_until))
+        print(f"En pausa por el cupo de Claude hasta {until}")
+        if args.hay_trabajo and args.github_output and (out := os.environ.get("GITHUB_OUTPUT")):
+            with open(out, "a", encoding="utf-8") as fh:
+                fh.write("trabajo=no\n")
+        return 0
+    pause_file.unlink(missing_ok=True)
     if args.hay_trabajo:
         busy = queue.has_work()
         print("hay trabajo" if busy else "cola vacía")
@@ -301,7 +325,13 @@ def cmd_cola(args: argparse.Namespace) -> int:
         return 0
     started = time.monotonic()
     while True:
-        result = queue.tick()
+        try:
+            result = queue.tick()
+        except UsageLimitReached as limit:
+            until_ts = resume_at(limit, time.time())
+            pause_file.write_text(json.dumps({"hasta": until_ts, "motivo": limit.detail}))
+            print(f"Cupo de Claude agotado: todo queda como está. {resume_text(limit)}")
+            return 0
         print(f"{result.action} {result.key or ''} {result.detail}".rstrip())
         if args.una or result.action in ("idle", "closed_parents"):
             return 0
