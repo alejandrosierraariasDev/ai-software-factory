@@ -13,6 +13,10 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.12.0 — Contador de tiempo de trabajo por historia
+- Cada rato de trabajo de la fábrica en un ticket (división y construcción) se apunta en el registro al acabar, también si se corta por cupo o porque GitHub termina la vuelta.
+- Al terminar una historia se comenta en Jira su tiempo de trabajo; al cerrar una petición dividida, el total (división y todas sus partes). Las pausas por cupo de Claude y las esperas entre vueltas no cuentan.
+
 ## 0.11.2 — Una petición se trocea una sola vez
 - El buscador de Jira tarda unos segundos en ver las etiquetas nuevas, y la cola volvía a trocear la misma petición en la misma vuelta (partes repetidas). Ahora un ticket ya tratado no se repite en esa vuelta, y antes de trocear se lee el ticket directamente para ver sus etiquetas reales.
 

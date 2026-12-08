@@ -278,8 +278,13 @@ def cmd_pedir(args: argparse.Namespace) -> int:
     return 0
 
 
+def _interrupt(signum: int, frame: object) -> None:
+    raise KeyboardInterrupt
+
+
 def cmd_cola(args: argparse.Namespace) -> int:
     import json
+    import signal
     import time
 
     from factory.agents.runner import UsageLimitReached
@@ -305,7 +310,9 @@ def cmd_cola(args: argparse.Namespace) -> int:
     def event(item: str, kind: str, payload: dict[str, object]) -> None:
         registry.log_event(item, kind, payload, payload.get("rule_id"))  # type: ignore[arg-type]
 
-    queue = WorkQueue(jira, _runner(s), run_item, event=event)  # type: ignore[arg-type]
+    queue = WorkQueue(jira, _runner(s), run_item, event=event, worked=registry.worked_seconds)  # type: ignore[arg-type]
+    # GitHub corta la vuelta con SIGTERM: se convierte en interrupción para apuntar el rato trabajado.
+    signal.signal(signal.SIGTERM, _interrupt)
     pause_file = s.home / "pausa.json"
     paused_until = json.loads(pause_file.read_text())["hasta"] if pause_file.is_file() else 0.0
     if time.time() < paused_until:
