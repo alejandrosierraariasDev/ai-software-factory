@@ -60,6 +60,24 @@ class AgentRunner(Protocol):
     def run(self, call: AgentCall) -> AgentResult: ...
 
 
+# Palabras propias de la fábrica que viajan en el esquema de Pydantic (p. ej. la clase de cada campo
+# para el cortafuegos de contexto). Claude Code valida el esquema en modo estricto y no las admite.
+_FACTORY_KEYWORDS = frozenset({"field_class"})
+
+
+def cli_schema(model: type[BaseModel]) -> dict[str, Any]:
+    """Esquema JSON de la salida, sin las anotaciones internas de la fábrica."""
+
+    def clean(node: Any) -> Any:
+        if isinstance(node, dict):
+            return {k: clean(v) for k, v in node.items() if k not in _FACTORY_KEYWORDS}
+        if isinstance(node, list):
+            return [clean(v) for v in node]
+        return node
+
+    return clean(model.model_json_schema())  # type: ignore[no-any-return]
+
+
 # ---------------------------------------------------------------------------- Claude Code
 class ClaudeCodeRunner:
     def __init__(self, executable: str = "claude", python: str = sys.executable) -> None:
@@ -67,7 +85,7 @@ class ClaudeCodeRunner:
         self.python = python
 
     def build_command(self, call: AgentCall) -> list[str]:
-        schema = json.dumps(call.output_model.model_json_schema())
+        schema = json.dumps(cli_schema(call.output_model))
         cmd = [
             self.executable,
             "-p",

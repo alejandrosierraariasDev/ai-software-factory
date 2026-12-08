@@ -13,6 +13,9 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.9.1 — Arreglo: los agentes reales arrancan
+- El esquema de salida que se envía a Claude Code ya no lleva la anotación interna de la fábrica (`field_class`); Claude Code lo valida en modo estricto y rechazaba todos los agentes. Comprobados los 12 esquemas con Claude Code real y los tres modelos dentro de la imagen de agentes.
+
 ## 0.9.0 — Preparada para cualquier stack y para producción
 - **Tests ocultos del QE para cualquier stack:** caja negra contra la app arrancada con `docker compose` (kit propio del QE: pytest, httpx, Playwright) y, si hace falta, nativos del stack en una copia desechable (pytest, Vitest, xUnit, JUnit/Maven/Gradle, Kotlin). Resultados por JUnit XML o TRX.
 - **Contrato de empaquetado** obligatorio para el Developer: `Dockerfile` + `compose.yaml` con el servicio `app` en el 8080 y `/health`.
