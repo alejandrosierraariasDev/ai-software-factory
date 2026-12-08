@@ -13,6 +13,9 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.11.1 — `factory nube configurar` ya no falla con el propietario de GitHub
+- GitHub no admite variables cuyo nombre empiece por `GITHUB_`: el propietario de los repositorios se guarda en la nube como `FACTORY_GITHUB_OWNER` (en tu `.env` sigue siendo `GITHUB_OWNER`).
+
 ## 0.11.0 — Pausa por cupo de Claude y reanudación exacta
 - Si se agota el cupo de la suscripción de Claude, la fábrica **no escala**: todo se queda como está, comenta en el ticket a qué hora sigue y se reanuda sola cuando se renueva el cupo (si Claude no lo dice, prueba cada 30 minutos).
 - **Reanudación en el paso exacto:** el avance de cada entrega se guarda paso a paso; también la rama del item en GitHub y los tests ocultos, cifrados en el estado. El paso a producción tampoco repite lo hecho ni abre arreglos de más.
