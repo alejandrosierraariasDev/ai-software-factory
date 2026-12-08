@@ -44,8 +44,13 @@ class SpecComparisonOutput(Strict):
 
 
 class HiddenTestFile(Strict):
-    path: str  # relativa al repositorio oculto del QE, p. ej. "test_tc_calc_001.py"
+    path: str  # relativa a su tipo de test, p. ej. "test_tc_calc_001.py"
     content: str
+    suite: Literal["blackbox", "native"] = Field(
+        "blackbox",
+        description="blackbox: kit del QE contra la app arrancada (cualquier stack). "
+        "native: framework del stack, inyectado solo en una copia desechable",
+    )
 
 
 class StrategyOutput(Strict):
@@ -117,3 +122,13 @@ class HarnessOutput(Strict):
 
     files_changed: list[FileChange]
     notes: str | None = argument(None, description="Opcional; nunca llega a otro agente")
+
+
+class ReleaseVerdictOutput(Strict):
+    """QE de release: ¿puede subir a producción? Lee el informe de gates y la entrega, sin ver el código."""
+
+    recommendation: Literal["PASS", "FAIL", "ESCALATE"]
+    findings: list[str] = Field(
+        default_factory=list, description="Hechos concretos del informe que lo impiden"
+    )
+    reasoning: str | None = argument(None, description="Opcional; nunca llega a otro agente")

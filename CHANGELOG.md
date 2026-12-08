@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.9.0 — Preparada para cualquier stack y para producción
+- **Tests ocultos del QE para cualquier stack:** caja negra contra la app arrancada con `docker compose` (kit propio del QE: pytest, httpx, Playwright) y, si hace falta, nativos del stack en una copia desechable (pytest, Vitest, xUnit, JUnit/Maven/Gradle, Kotlin). Resultados por JUnit XML o TRX.
+- **Contrato de empaquetado** obligatorio para el Developer: `Dockerfile` + `compose.yaml` con el servicio `app` en el 8080 y `/health`.
+- **Aceptación a ciegas del PO en cada item** (ACCEPT-1..3), comprobada contra la evidencia; rechazar vuelve al Developer.
+- **Paso a producción** (`factory release` y automático tras cada item): pruebas exhaustivas, QE de release con segundo QE en desacuerdo, merge y etiqueta; si falla, **vuelve a pre como `<item>-fixN`** automáticamente (y parada de línea si es rendimiento).
+- **Trinquetes reales:** la mejor medida aceptada se guarda tras cada merge y viaja a la CI en `qa/baseline.json`; una regresión de rendimiento congela `dev` y avisa al Architect hasta que entra el arreglo.
+- Nuevas imágenes: `make qe-image` (kit del QE) y `make images`.
+
 ## 0.8.0 — La fábrica trabaja sobre los repositorios de producto
 - **Registro de productos:** la fábrica (padre) gestiona varios productos (hijos) desde un solo sitio (`factory product add | list | set-jira`); la copia local de cada producto la gestiona la fábrica y siempre se iguala a GitHub.
 - **Entrega por GitHub:** rama, PR con historial, espera a la CI del producto y merge con el commit verificado. Si la CI falla, las gates suspensas vuelven al Developer como hallazgos; si el fallo no es suyo, se escala.

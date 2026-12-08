@@ -1,4 +1,4 @@
-.PHONY: install check test lint type demo doctor agent-image
+.PHONY: install check test lint type demo doctor agent-image qe-image images
 
 install:        ## Instala dependencias (uv)
 	uv sync
@@ -23,3 +23,8 @@ doctor:         ## Comprueba herramientas y configuración
 
 agent-image:    ## Construye la imagen Docker de los agentes
 	docker build -f docker/agent.Dockerfile -t factory-agent:latest .
+
+qe-image:       ## Construye la imagen del kit del QE (tests ocultos de caja negra)
+	docker build -f docker/qe-kit.Dockerfile -t factory-qe-kit:latest docker
+
+images: agent-image qe-image  ## Construye las dos imágenes

@@ -32,6 +32,7 @@ class DeliveryOutcome:
     pr: str | None = None
     sha: str | None = None
     product_problem: bool = False  # el fallo no es del código del Developer (p. ej. el plan o el gitflow)
+    metrics: Mapping[str, float] = field(default_factory=dict)  # medidas de la CI en verde (trinquetes)
 
 
 class Publisher(Protocol):
@@ -103,10 +104,11 @@ class GitHubPublisher:
                 pr=pr,
                 product_problem=product_problem,
             )
+        metrics = self.github.gate_metrics(checks)
         self.github.merge(pr, head, "dev", head_sha=head_sha, gate_allows=True)
         self._git("fetch", "--prune", "origin")
         self._git("checkout", "-B", "dev", "origin/dev")
-        return DeliveryOutcome("merged", pr=pr, sha=self._git("rev-parse", "HEAD"))
+        return DeliveryOutcome("merged", pr=pr, sha=self._git("rev-parse", "HEAD"), metrics=metrics)
 
 
 def read_gate_report(directory: Path) -> list[str]:
@@ -118,6 +120,18 @@ def read_gate_report(directory: Path) -> list[str]:
                 for r in data.get("results", []) if not r.get("passed")]  # fmt: skip
         out += [f"trinquete {r['metric']}: {r['value']} frente a {r['baseline']}"
                 for r in data.get("ratchets", []) if not r.get("passed")]  # fmt: skip
+    return out
+
+
+def read_gate_values(directory: Path) -> dict[str, float]:
+    """Valores medidos por la CI (informe del evaluador), para actualizar la referencia de los trinquetes."""
+    out: dict[str, float] = {}
+    for f in sorted(directory.rglob("gates-*.json")):
+        data = json.loads(f.read_text(encoding="utf-8"))
+        for r in [*data.get("results", []), *data.get("ratchets", [])]:
+            name, value = r.get("name") or r.get("metric"), r.get("value")
+            if name and isinstance(value, int | float):
+                out[str(name)] = float(value)
     return out
 
 

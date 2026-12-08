@@ -67,6 +67,32 @@ En el **primer item** de cada producto el Architect fija el stack, el QE y el Ar
 
 `factory product-init` crea `qa/` (del QE): `gates.json` con el plan, el suelo, las excepciones y los trinquetes; `evaluate_gates.py`, una copia exacta del evaluador de la fábrica sin dependencias; y el pipeline. El pipeline comprueba en cada PR que el plan no baja del suelo y, cuando el Architect declara el stack (`qa/stack.json`), exige todas las fases del preset.
 
+## Tests ocultos del QE: valen para cualquier stack
+
+El Architect puede elegir cualquier stack; los tests del QE no dependen de esa decisión.
+
+| Tipo | Cómo se escribe | Dónde se ejecuta |
+|---|---|---|
+| **Caja negra** (la base, siempre) | pytest con el kit del QE: `httpx` para la API, Playwright para la web, `jsonschema`, `hypothesis` | Contra la app **arrancada con su `compose.yaml`**, desde el contenedor del QE (`factory-qe-kit`) unido a la red de la app (`APP_URL=http://app:8080`) |
+| **Nativos** (solo si algo no se ve desde fuera) | En el framework del stack: pytest, Vitest, xUnit/TRX, JUnit 6 (Maven o Gradle), Kotlin | En una **copia desechable** del repositorio, dentro de un contenedor con las herramientas del stack; se borra al acabar |
+
+**Contrato de empaquetado (obligatorio para el Developer):** `Dockerfile` y `compose.yaml` con un servicio `app` en el puerto 8080, `GET /health` y su `healthcheck`; las dependencias como otros servicios, sin secretos reales. Si la app no arranca, todos sus tests de caja negra cuentan como **error**. Los resultados salen de informes JUnit XML o TRX, nunca de lo que diga un agente. Las apps móviles se prueban por su backend aquí; su interfaz, con Appium en la CI.
+
+## Aceptación a ciegas del PO (en cada item)
+
+Después de que el QE y las reglas coincidan, una instancia nueva del PO, sin ver el código, revisa cada criterio de aceptación con la **evidencia de la app** (los tests de caja negra, cada uno con su ID). El orquestador lo comprueba: cada criterio necesita su revisión, solo se puede citar evidencia que existe y un "acepto" con evidencia en rojo o sin evidencia cuenta como **rechazo** (reglas ACCEPT-1..3). Si rechaza, vuelve al Developer con la misma escalera de intentos. La aceptación y la proporción de criterios verificados en la app viajan en la evidencia de la fábrica y se exigen al pasar a producción.
+
+## Paso a producción (dev → main)
+
+Se lanza solo al terminar cada item (`factory run`), o a mano con `factory release --product <p> --item <clave>`:
+1. Condiciones (RELEASE-1..3): el item está en `dev` y la línea no está parada.
+2. PR `dev → main`: la CI ejecuta las pruebas **exhaustivas** y evalúa las gates de `main`, con la evidencia de la fábrica de todos los items de `dev` (de cada métrica, el peor valor).
+3. **QE de release** (sin ver el código) lee el informe; si las gates están en verde y él no, decide un **segundo QE con otro modelo** (RELEASE-6/7/8).
+4. Todo de acuerdo: merge en `main` y etiqueta `release-<item>`.
+5. **Algo en rojo: no se sube.** La fábrica abre sola el item de arreglo `<item>-fix1` con los fallos como fuente, lo pasa por todo el flujo y vuelve a intentar la release (hasta dos arreglos; después, una persona). Si el fallo es de rendimiento, además **se congela `dev`** y **se avisa al Architect** hasta que entra el arreglo.
+
+La referencia de los trinquetes (mejor medida aceptada) la guarda la fábrica tras cada merge en verde y la escribe en `qa/baseline.json` al empezar cada item, firmada por el orquestador.
+
 ## Informe de delivery (código, sin IA)
 
 `quality/delivery.py`: tiempo de entrega, intentos del Developer, llamadas a agentes, escalados, ciclos de arreglo, número de tests, vulnerabilidades y **riesgo de no llegar a la fecha** (reglas DELIVERY-1..5 con la fecha de Jira y lo que tardan las rebanadas).

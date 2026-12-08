@@ -1,4 +1,4 @@
-"""Línea de órdenes: `factory version | doctor | demo | product | run | audit | gates | presets`."""
+"""Línea de órdenes: `factory version | doctor | demo | product | run | release | audit | gates | presets`."""
 
 from __future__ import annotations
 
@@ -8,8 +8,12 @@ import subprocess
 import sys
 from importlib.metadata import version as pkg_version
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from factory.settings import Settings
+
+if TYPE_CHECKING:
+    from factory.control_plane.release import Releaser, ReleaseResult
 
 
 def _methodology_version() -> str:
@@ -46,6 +50,12 @@ def cmd_doctor(_: argparse.Namespace) -> int:
                 f"imagen {s.agent_image}",
                 img.returncode == 0,
                 "" if img.returncode == 0 else "constrúyela con: make agent-image",
+            )
+            qe = subprocess.run(["docker", "image", "inspect", s.qe_image], capture_output=True, check=False)
+            ok &= _check(
+                f"imagen {s.qe_image} (tests ocultos de caja negra)",
+                qe.returncode == 0,
+                "" if qe.returncode == 0 else "constrúyela con: make qe-image",
             )
         cred = Path.home() / ".claude" / ".credentials.json"
         ok &= _check(
@@ -103,51 +113,109 @@ def _sources(
     return issue_sources(jira.get_issue("po", args.item)), jira
 
 
+class _Session:
+    """Todo lo necesario para trabajar sobre un producto (lo comparten `run` y `release`)."""
+
+    def __init__(self, args: argparse.Namespace, *, need_sources: bool) -> None:
+        from factory.control_plane.registry import Registry
+        from factory.integrations.github import GitHubGateway
+        from factory.products import ProductStore, sync_clone
+
+        self.args = args
+        self.settings = s = Settings.load()
+        self.store = ProductStore(s.home)
+        self.product = self.store.get(args.product)
+        self.sources: dict[str, str] = {}
+        self.jira: object = None
+        if need_sources:
+            self.sources, self.jira = _sources(args, s, self.product.jira_project)
+            if not self.sources or not any(v.strip() for v in self.sources.values()):
+                raise SystemExit("Las fuentes están vacías: no hay nada que construir")
+        elif s.jira_ready() and self.product.jira_project:
+            from factory.integrations.jira import JiraGateway
+
+            self.jira = JiraGateway(s.jira_site, s.jira_email, s.jira_api_token, self.product.jira_project)
+        self.repo = sync_clone(self.store, self.product)
+        s.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.registry = Registry(s.db_path)
+        self.github = GitHubGateway(self.product.github_repo)
+
+    def notify(self, text: str) -> None:
+        if self.jira is not None:
+            self.jira.comment("po", self.args.item, text, item=self.args.item)  # type: ignore[attr-defined]
+
+    def run_slice(self, item: str, sources: dict[str, str]) -> str:
+        from factory.control_plane.publisher import GitHubPublisher, LocalPublisher, Publisher
+        from factory.control_plane.workflow import Factory, SliceConfig
+        from factory.products import sync_clone
+        from factory.quality.container_harness import ContainerHarness
+        from factory.workspace import GitWorkspace
+
+        product = self.store.get(self.product.name)  # el stack puede haberse fijado en el item anterior
+        sync_clone(self.store, product)
+        harness = ContainerHarness(qe_image=self.settings.qe_image)
+        ws = GitWorkspace(self.repo, self.store.hidden_dir(product.name, item), sources, harness=harness)
+        publisher: Publisher = LocalPublisher(ws) if self.args.local else GitHubPublisher(ws, self.github)
+
+        def on_stack(stacks: list[str], paths: list[str]) -> None:
+            self.store.update(product.name, stacks=stacks, allowed_paths=paths)
+
+        config = SliceConfig(
+            item=item,
+            product=product.name,
+            allowed_paths=tuple(product.allowed_paths),
+            needs_stack=not product.has_stack,
+        )
+        final = Factory(
+            _runner(self.settings), self.registry, ws, config,
+            publisher=publisher, on_stack=on_stack, notify=self.notify,
+        ).run()  # fmt: skip
+        if final["status"] == "escalated":
+            print(f"{item}: escalado — {final.get('escalation_reason')}")
+        return str(final["status"])
+
+    def releaser(self) -> Releaser:
+        from factory.control_plane.release import Releaser
+
+        def git(*a: str) -> str:
+            return subprocess.run(
+                ["git", "-C", str(self.repo), *a], capture_output=True, text=True, check=True
+            ).stdout.strip()
+
+        return Releaser(
+            self.registry, self.github, _runner(self.settings), self.product.name, git, notify=self.notify
+        )
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     from factory.control_plane.identity import audit_table
-    from factory.control_plane.publisher import GitHubPublisher, LocalPublisher, Publisher
-    from factory.control_plane.registry import Registry
-    from factory.control_plane.workflow import Factory, SliceConfig
-    from factory.integrations.github import GitHubGateway
-    from factory.products import ProductStore, sync_clone
-    from factory.workspace import GitWorkspace
+    from factory.control_plane.release import run_with_release
 
-    s = Settings.load()
-    store = ProductStore(s.home)
-    product = store.get(args.product)
-    sources, jira = _sources(args, s, product.jira_project)
-    if not sources or not any(v.strip() for v in sources.values()):
-        raise SystemExit("Las fuentes están vacías: no hay nada que construir")
-    repo = sync_clone(store, product)
-    s.db_path.parent.mkdir(parents=True, exist_ok=True)
-    registry = Registry(s.db_path)
-    ws = GitWorkspace(repo, store.hidden_dir(product.name, args.item), sources)
-    publisher: Publisher = (
-        LocalPublisher(ws) if args.local else GitHubPublisher(ws, GitHubGateway(product.github_repo))
-    )
+    session = _Session(args, need_sources=True)
+    if args.local or args.no_release:
+        status = session.run_slice(args.item, session.sources)
+        history: list[ReleaseResult] = []
+    else:
+        status, history = run_with_release(
+            args.item, session.sources, run_slice=session.run_slice, release=session.releaser().release
+        )
+    print(audit_table(session.registry.events(args.item)))
+    for r in history:
+        print(f"release: {r.status} {r.detail} {r.fix_item or ''}".rstrip())
+    print(f"\nResultado: {status}")
+    return 0 if status in ("released", "merged") else 2
 
-    def on_stack(stacks: list[str], paths: list[str]) -> None:
-        store.update(product.name, stacks=stacks, allowed_paths=paths)
 
-    def notify(text: str) -> None:
-        if jira is not None:
-            jira.comment("po", args.item, text, item=args.item)  # type: ignore[attr-defined]
-
-    config = SliceConfig(
-        item=args.item,
-        product=product.name,
-        allowed_paths=tuple(product.allowed_paths),
-        needs_stack=not product.has_stack,
-    )
-    final = Factory(
-        _runner(s), registry, ws, config, publisher=publisher, on_stack=on_stack, notify=notify
-    ).run()
-    print(audit_table(registry.events(args.item)))
-    print(
-        f"\nResultado: {final['status']}"
-        + (f" — {final.get('escalation_reason')}" if final["status"] == "escalated" else "")
-    )
-    return 0 if final["status"] == "merged" else 2
+def cmd_release(args: argparse.Namespace) -> int:
+    session = _Session(args, need_sources=False)
+    result = session.releaser().release(args.item)
+    print(f"Release de {args.item}: {result.status} {result.detail}".rstrip())
+    for f in result.failures:
+        print(f"  - {f}")
+    if result.fix_item:
+        fix = f"factory run --product {args.product} --item {result.fix_item}"
+        print(f"Vuelve a pre: lanza el arreglo con `{fix}`")
+    return 0 if result.status == "released" else 2
 
 
 def cmd_product(args: argparse.Namespace) -> int:
@@ -247,7 +315,13 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--item", required=True, help="Clave del item (el ticket de Jira)")
     r.add_argument("--sources", help="Carpeta con las fuentes (texto). Sin ella, se lee el ticket de Jira")
     r.add_argument("--local", action="store_true", help="Mergea en la copia local, sin GitHub (pruebas)")
+    r.add_argument("--no-release", action="store_true", help="Se queda en pre (dev): no sube a producción")
     r.set_defaults(fn=cmd_run)
+    rl = sub.add_parser("release", help="Pasa un item de pre (dev) a pro (main)")
+    rl.add_argument("--product", required=True)
+    rl.add_argument("--item", required=True)
+    rl.add_argument("--local", action="store_true", help=argparse.SUPPRESS)
+    rl.set_defaults(fn=cmd_release)
     pd = sub.add_parser("product", help="Productos de la fábrica: alta, lista y Jira")
     pd.add_argument("action", choices=["add", "list", "set-jira"])
     pd.add_argument("name", nargs="?")
