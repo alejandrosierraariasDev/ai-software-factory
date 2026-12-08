@@ -375,7 +375,7 @@ def cmd_nube(args: argparse.Namespace) -> int:
     for name, value in secrets.items():
         cloud.set_secret(name, value, repo)
         print(f"  ✔ secreto {name}")
-    for name, value in {"JIRA_SITE": s.jira_site, "GITHUB_OWNER": s.github_owner}.items():
+    for name, value in {"JIRA_SITE": s.jira_site, "FACTORY_GITHUB_OWNER": s.github_owner}.items():
         if value:
             cloud.set_variable(name, value, repo)
             print(f"  ✔ variable {name}")
