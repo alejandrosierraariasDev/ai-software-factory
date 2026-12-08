@@ -90,7 +90,10 @@ class FakeCI:
     def deliver(self, item: str, *, head_sha: str, events: Iterable[Mapping[str, Any]]) -> DeliveryOutcome:
         self.delivered.append(head_sha)
         out = self.outcomes.pop(0)
-        return self.local.deliver(item, head_sha=head_sha, events=events) if out.status == "merged" else out
+        if out.status != "merged":
+            return out
+        merged = self.local.deliver(item, head_sha=head_sha, events=events)
+        return DeliveryOutcome("merged", sha=merged.sha, metrics=out.metrics)
 
 
 def _factory(repo: Path, tmp_path: Path, script: dict[str, list[Any]], ci: list[DeliveryOutcome], **kw: Any):  # type: ignore[no-untyped-def]
@@ -181,7 +184,10 @@ def test_first_item_fixes_stack_gates_and_harness(repo: Path, tmp_path: Path) ->
     plan = json.loads((repo / "qa" / "gates.json").read_text())
     assert plan["stacks"] == ["python"] and plan["floor"]
     assert (repo / "qa" / "evaluate_gates.py").is_file() and (repo / "qa" / "run-phases.sh").is_file()
-    assert saved == {"stacks": ["python"], "paths": ["src/*", "tests/*", "pyproject.toml"]}
+    assert saved == {
+        "stacks": ["python"],
+        "paths": ["src/*", "tests/*", "pyproject.toml", "Dockerfile", "compose.yaml", ".dockerignore"],
+    }
     authors = git(repo, "log", "--format=%an", "-n", "30")
     assert "Factory Architect" in authors and "Factory QE (harness)" in authors
     rules_used = {e["rule_id"] for e in f.registry.events("CALC-1")}
@@ -302,6 +308,9 @@ class FakeGitHub:
 
     def failed_gates(self, failed: list[dict[str, str]]) -> list[str]:
         return ["lint_errors: no alcanza el umbral (valor 3, umbral 0)"]
+
+    def gate_metrics(self, checks: list[dict[str, str]]) -> dict[str, float]:
+        return {"mutation_score_global": 0.91, "load_p95_ms": 900.0}
 
     def merge(self, pr: str, head: str, base: str, *, head_sha: str, gate_allows: bool) -> None:
         assert self.ws.head() == head_sha  # --match-head-commit

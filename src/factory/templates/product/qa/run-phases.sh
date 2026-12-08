@@ -19,5 +19,22 @@ for stack in $stacks; do
     echo "::endgroup::"
   done
 done
-# Lo que mide la fábrica (negocio e integridad) para este item, firmado por el orquestador en la rama.
-if [[ -f "qa/evidence/${ITEM}.json" ]]; then cp "qa/evidence/${ITEM}.json" "metrics/factory-evidence.json"; fi
+# Lo que mide la fábrica (negocio e integridad), firmado por el orquestador en la rama.
+if [[ "$ITEM" == "dev" ]]; then
+  # Release (dev -> main): la evidencia de TODOS los items de dev; de cada métrica, el peor valor.
+  python3 - <<'PY'
+import glob, json
+plan = json.load(open("qa/gates.json"))
+direction = {g["name"]: g["direction"] for g in plan["gates"]}
+worst = {}
+for path in sorted(glob.glob("qa/evidence/*.json")):
+    for k, v in json.load(open(path)).items():
+        if k not in worst:
+            worst[k] = v
+        else:
+            worst[k] = min(worst[k], v) if direction.get(k, "min") == "min" else max(worst[k], v)
+json.dump(worst, open("metrics/factory-evidence.json", "w"), indent=2)
+PY
+elif [[ -f "qa/evidence/${ITEM}.json" ]]; then
+  cp "qa/evidence/${ITEM}.json" "metrics/factory-evidence.json"
+fi

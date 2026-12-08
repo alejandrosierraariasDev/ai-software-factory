@@ -48,6 +48,7 @@ from factory.control_plane.verifiers import verify_evidence, verify_spec, verify
 from factory.control_plane.verifiers.common import VerificationResult, Violation
 from factory.control_plane.verifiers.evidence import derive_requirement_results
 from factory.quality.metrics import factory_metrics
+from factory.quality.ratchet import updated_baseline
 from factory.workspace import GitWorkspace
 
 if TYPE_CHECKING:
@@ -83,6 +84,9 @@ class SliceState(TypedDict, total=False):
     stacks: list[str]
     stack_attempts: int
     previous_ci: list[str]
+    po_accepted: bool
+    app_ratio: float
+    previous_rejections: list[str]
 
 
 @dataclass
@@ -116,6 +120,47 @@ class Factory:
 
     def _allowed(self, state: SliceState) -> tuple[str, ...]:
         return tuple(state.get("allowed_paths") or self.config.allowed_paths)
+
+    def _start_branch(self) -> str:
+        """Crea feature/<item> y le pone la referencia vigente de los trinquetes (mejor medida aceptada)."""
+        head = self.pub.prepare(self.config.item)
+        baseline = self.registry.baseline(self.config.product)
+        target = self.workspace.repo / "qa" / "baseline.json"
+        content = json.dumps(baseline, indent=2, sort_keys=True) + "\n"
+        if baseline and (not target.is_file() or target.read_text() != content):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content)
+            head = self.workspace.commit_all(
+                role="orchestrator",
+                item=self.config.item,
+                message=f"{self.config.item}: referencia de los trinquetes",
+                session_id="orchestrator",
+                model=None,
+            )
+        return head
+
+    def _app_facts(self) -> dict[str, Any]:
+        """Lo que el QE necesita saber del producto para escribir tests válidos con cualquier stack."""
+        from factory.quality.container_harness import (
+            APP_HEALTH,
+            APP_PORT,
+            APP_SERVICE,
+            native_dir,
+            read_stacks,
+        )
+
+        stacks = read_stacks(self.workspace.repo)
+        return {
+            "stacks": stacks or "aún sin fijar",
+            "contrato_de_la_app": {
+                "arranque": "docker compose up",
+                "servicio": APP_SERVICE,
+                "url_en_tus_tests": f"variable APP_URL (http://{APP_SERVICE}:{APP_PORT})",
+                "salud": APP_HEALTH,
+            },
+            "carpeta_de_tests_nativos": {s: native_dir(s) for s in stacks if native_dir(s)}
+            or "solo caja negra",
+        }
 
     def _notify(self, text: str) -> None:
         if self.notify:
@@ -216,7 +261,7 @@ class Factory:
         from factory.quality.presets import PHASES, PRESETS, missing_test_types, phases_for, validate_stacks
 
         n = state.get("stack_attempts", 0) + 1
-        base = state.get("base_sha") or self.pub.prepare(self.config.item)
+        base = state.get("base_sha") or self._start_branch()
         catalog = {k: sorted({t.name for t in v}) for k, v in PRESETS.items()}
         prompt = (
             f"# Fuentes autorizadas del producto\n{self._dump(self.workspace.sources())}\n\n"
@@ -227,7 +272,13 @@ class Factory:
         except AgentError as exc:
             return {"stack_attempts": n, "base_sha": base, **self._agent_failure(state, exc, "bootstrap")}
         assert isinstance(res.output, outputs.StackDecisionOutput)
-        stacks, paths = res.output.stacks, res.output.developer_paths
+        stacks = res.output.stacks
+        packaging = [
+            "Dockerfile",
+            "compose.yaml",
+            ".dockerignore",
+        ]  # contrato de la app: siempre del Developer
+        paths = [*res.output.developer_paths, *(p for p in packaging if p not in res.output.developer_paths)]
         problems = [f"stack desconocido: {x}" for x in stacks if x not in PRESETS]
         if not problems:
             problems += validate_stacks(stacks)  # type: ignore[arg-type]
@@ -404,7 +455,10 @@ class Factory:
     def strategy(self, state: SliceState) -> SliceState:
         spec = self._spec()
         n = state.get("strategy_attempts", 0) + 1
-        prompt = f"# Especificación aprobada (solo hechos)\n{self._dump(evaluator_view(spec))}"
+        prompt = (
+            f"# Especificación aprobada (solo hechos)\n{self._dump(evaluator_view(spec))}\n\n"
+            f"# Producto\n{self._dump(self._app_facts())}"
+        )
         try:
             res = self._call("qe_strategy", prompt)
         except AgentError as exc:
@@ -436,7 +490,7 @@ class Factory:
         self.workspace.write_hidden_tests(res.output.test_files)
         if state.get("fixing_tests"):  # se corrigió un test: el código no cambia, se vuelve a verificar
             return {"strategy_attempts": 0, "fixing_tests": False, "next": "verify"}
-        base = state.get("base_sha") or self.pub.prepare(self.config.item)
+        base = state.get("base_sha") or self._start_branch()
         return {
             "strategy_attempts": 0,
             "next": "implement",
@@ -625,15 +679,21 @@ class Factory:
             case _:  # activate_architect (no existe en la primera versión) o escalate
                 return {"next": "escalate", "escalation_reason": f"{d.rule_id}: {d.action}"}
 
-    def _factory_evidence(self, allowed: tuple[str, ...]) -> dict[str, float]:
+    def _factory_evidence(self, allowed: tuple[str, ...], state: SliceState) -> dict[str, float]:
         """Métricas que mide la fábrica (negocio e integridad), recalculadas desde los contratos."""
         spec, strat = self._spec(), self._strategy()
         report = self.registry.get_typed(QualityEvidenceReport, f"C10-{self.config.item}")
         sub = self.registry.get_typed(ImplementationSubmission, f"C09-{self.config.item}")
         sub_check = verify_submission(sub, self.workspace.repo, allowed_paths=allowed)
-        return factory_metrics(
-            evidence=report, submission_check=sub_check, strategy_check=verify_strategy(strat, spec)
+        metrics = factory_metrics(
+            evidence=report,
+            submission_check=sub_check,
+            strategy_check=verify_strategy(strat, spec),
+            po_acceptance=state.get("po_accepted"),
         )
+        if "app_ratio" in state:
+            metrics["item_acceptance_criteria_verified_on_app_ratio"] = state["app_ratio"]
+        return metrics
 
     def merge(self, state: SliceState) -> SliceState:
         freeze = self.registry.active_freeze(self.config.product)
@@ -655,7 +715,7 @@ class Factory:
         evidence = self.workspace.repo / "qa" / "evidence" / f"{self.config.item}.json"
         evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text(
-            json.dumps(self._factory_evidence(self._allowed(state)), indent=2, sort_keys=True) + "\n"
+            json.dumps(self._factory_evidence(self._allowed(state), state), indent=2, sort_keys=True) + "\n"
         )
         head = self.workspace.commit_all(
             role="orchestrator",
@@ -667,34 +727,104 @@ class Factory:
         out = self.pub.deliver(self.config.item, head_sha=head, events=self.registry.events(self.config.item))
         if out.status == "merged":
             self._event("merged", "orchestrator", sha=out.sha, pr=out.pr)
+            if out.metrics:
+                old = self.registry.baseline(self.config.product)
+                self.registry.save_baseline(self.config.product, updated_baseline(old, out.metrics))
+            if freeze and freeze.get("fix_item") == self.config.item:
+                self.registry.close_freeze(self.config.product, closed_by=self.config.item)
+                self._event("line_resumed", "orchestrator", fix_item=self.config.item)
+                self._notify("Línea reanudada: el arreglo de rendimiento ya está en dev.")
             self._notify(f"Entregado en dev (preproducción).{f' PR: {out.pr}' if out.pr else ''}")
             return {"status": "merged", "next": "end", "head_sha": head}
         return self._after_ci_failure(state, out, head)
 
-    def _after_ci_failure(self, state: SliceState, out: DeliveryOutcome, head: str) -> SliceState:
-        failures = sorted(out.failures)
-        self._event("ci_failed", "orchestrator", pr=out.pr, failures=failures[:50], detail=out.detail)
-        if out.status == "blocked" or out.product_problem:
-            return {"next": "escalate", "head_sha": head, "escalation_reason": out.detail}
+    def _ladder(
+        self, state: SliceState, behaviors: list[dict[str, Any]], *, source: str, key: str, reason: str
+    ) -> SliceState:
+        """Misma escalera para cualquier fallo que deba arreglar el Developer (QE, CI o PO)."""
+        found = sorted(b["input"] for b in behaviors)
         d = rules.remediation_step(
             attempt=state.get("attempt", 1),
             max_attempts=self.config.max_attempts,
             model_tier=state.get("model_tier", 0),
             has_design=self.config.has_design,
             root_causes=frozenset(),
-            repeated_finding=failures == state.get("previous_ci"),
+            repeated_finding=found == state.get(key),
         )
-        self._event("remediation", "orchestrator", d, source="ci")
-        behaviors = [
-            Behavior(requirement_id="quality-gate", input=f, expected="gate en verde", actual=f).model_dump()
-            for f in failures
-        ]
-        common: SliceState = {"head_sha": head, "previous_ci": failures, "behaviors": behaviors}
+        self._event("remediation", "orchestrator", d, source=source)
+        common: SliceState = {key: found, "behaviors": behaviors}  # type: ignore[misc]
         if d.action == "remediate":
             return {**common, "next": "implement"}
         if d.action == "upgrade_model":
             return {**common, "next": "implement", "attempt": 0, "model_tier": state.get("model_tier", 0) + 1}
-        return {**common, "next": "escalate", "escalation_reason": f"{d.rule_id}: {out.detail}"}
+        return {**common, "next": "escalate", "escalation_reason": f"{d.rule_id}: {reason}"}
+
+    def _after_ci_failure(self, state: SliceState, out: DeliveryOutcome, head: str) -> SliceState:
+        failures = sorted(out.failures)
+        self._event("ci_failed", "orchestrator", pr=out.pr, failures=failures[:50], detail=out.detail)
+        if out.status == "blocked" or out.product_problem:
+            return {"next": "escalate", "head_sha": head, "escalation_reason": out.detail}
+        perf = [f for f in failures if f.startswith(("trinquete load_", "load_p95_ms", "load_error_rate"))]
+        if perf:  # rendimiento peor: se rompe la build, se congela dev y se avisa al Architect
+            self.registry.open_freeze(
+                self.config.product, rule_id="RATCHET-1", reason="; ".join(perf), fix_item=self.config.item
+            )
+            self._event("stop_the_line", "orchestrator", reason=perf, fix_item=self.config.item)
+            self._event("architect_notified", "orchestrator", reason=perf)
+            self._notify(
+                f"Parada de línea: el rendimiento empeora ({'; '.join(perf)}). Se avisa al Architect."
+            )
+        behaviors = [
+            Behavior(requirement_id="quality-gate", input=f, expected="gate en verde", actual=f).model_dump()
+            for f in failures
+        ]
+        return {
+            "head_sha": head,
+            **self._ladder(state, behaviors, source="ci", key="previous_ci", reason=out.detail),
+        }
+
+    # ================================================================== aceptación a ciegas del PO
+    def acceptance(self, state: SliceState) -> SliceState:
+        from factory.control_plane.acceptance import app_evidence, verify_acceptance
+
+        spec, strat = self._spec(), self._strategy()
+        report = self.registry.get_typed(QualityEvidenceReport, f"C10-{self.config.item}")
+        evidence = app_evidence(spec, strat, report.payload.test_results, self.workspace.hidden_dir)
+        criteria = [
+            {"id": ac.id, "criterio": ac.statement, "escenarios": [sc.model_dump() for sc in ac.scenarios]}
+            for ac in spec.acceptance_criteria().values()
+        ]
+        prompt = (
+            f"# Fuentes (lo que pidió el negocio)\n{self._dump(self.workspace.sources())}\n\n"
+            f"# Criterios de aceptación\n{self._dump(criteria)}\n\n"
+            f"# Evidencia de la app (IDs)\n{self._dump(evidence)}"
+        )
+        try:
+            res = self._call("po_acceptance", prompt)
+        except AgentError as exc:
+            return self._agent_failure(state, exc, "acceptance")
+        assert isinstance(res.output, outputs.AcceptanceOutput)
+        v = verify_acceptance(spec, evidence, res.output)
+        d = (
+            rules.Decision("allow", "merge", "ACCEPT-1")
+            if v.accepted
+            else rules.Decision("deny", "remediate", "ACCEPT-2", tuple(f"{a}: {o}" for a, o in v.rejected))
+        )
+        self._event("po_acceptance", "po_acceptance", d, issues=v.issues, app_ratio=v.app_ratio)
+        if v.issues:
+            self._event(
+                "exception", "orchestrator", rules.Decision("deny", "log", "ACCEPT-3", tuple(v.issues))
+            )
+        if v.accepted:
+            return {"next": "merge", "po_accepted": True, "app_ratio": v.app_ratio}
+        behaviors = [
+            Behavior(
+                requirement_id=ac, input=obs, expected="aceptado por el PO en la app", actual=obs
+            ).model_dump()
+            for ac, obs in v.rejected
+        ]
+        out = self._ladder(state, behaviors, source="po", key="previous_rejections", reason="el PO no acepta")
+        return {**out, "po_accepted": False, "app_ratio": v.app_ratio}
 
     def escalate(self, state: SliceState) -> SliceState:
         reason = state.get("escalation_reason") or "sin motivo registrado"
@@ -731,6 +861,7 @@ class Factory:
             "gate": self.gate,
             "second_verification": self.second_verification,
             "remediate": self.remediate,
+            "acceptance": self.acceptance,
             "merge": self.merge,
             "escalate": self.escalate,
         }
@@ -781,7 +912,7 @@ class Factory:
             "gate",
             lambda s: s["next"],
             {
-                "merge": "merge",
+                "merge": "acceptance",
                 "remediate": "remediate",
                 "second_verification": "second_verification",
                 "escalate": "escalate",
@@ -796,6 +927,11 @@ class Factory:
             "remediate",
             lambda s: s["next"],
             {"implement": "implement", "specify": "specify", "strategy": "strategy", "escalate": "escalate"},
+        )
+        g.add_conditional_edges(
+            "acceptance",
+            lambda s: s["next"],
+            {"merge": "merge", "implement": "implement", "acceptance": "acceptance", "escalate": "escalate"},
         )
         g.add_conditional_edges(
             "merge", lambda s: s["next"], {"end": END, "implement": "implement", "escalate": "escalate"}

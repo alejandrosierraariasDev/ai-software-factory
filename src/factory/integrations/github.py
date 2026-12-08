@@ -11,6 +11,7 @@ import re
 import subprocess
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from factory.control_plane import gitflow
@@ -110,20 +111,42 @@ class GitHubGateway:
         buckets = [c["bucket"] for c in self.checks(pr)]
         return bool(buckets) and all(b in ("pass", "skipping") for b in buckets)
 
-    def failed_gates(self, failed_checks: list[dict[str, str]]) -> list[str]:
-        """Descarga la evidencia de la CI y devuelve qué gates fallaron (lista vacía si no hay informe)."""
-        from factory.control_plane.publisher import download_dir, read_gate_report
+    def _download(self, checks: list[dict[str, str]]) -> list[Path]:
+        from factory.control_plane.publisher import download_dir
 
-        runs = {m.group(1) for c in failed_checks if (m := re.search(r"/runs/(\d+)", c.get("link", "")))}
-        out: list[str] = []
+        runs = {m.group(1) for c in checks if (m := re.search(r"/runs/(\d+)", c.get("link", "")))}
+        dirs = []
         for run in sorted(runs):
             target = download_dir()
             try:
                 self.exec(["gh", "run", "download", run, "--repo", self.repo, "--dir", str(target)])
             except GitHubError:
                 continue
-            out += read_gate_report(target)
+            dirs.append(target)
+        return dirs
+
+    def gate_metrics(self, checks: list[dict[str, str]]) -> dict[str, float]:
+        """Medidas de la CI en verde (para la referencia de los trinquetes)."""
+        from factory.control_plane.publisher import read_gate_values
+
+        out: dict[str, float] = {}
+        for d in self._download([c for c in checks if c["bucket"] == "pass"]):
+            out |= read_gate_values(d)
         return out
+
+    def failed_gates(self, failed_checks: list[dict[str, str]]) -> list[str]:
+        """Descarga la evidencia de la CI y devuelve qué gates fallaron (lista vacía si no hay informe)."""
+        from factory.control_plane.publisher import read_gate_report
+
+        return [line for d in self._download(failed_checks) for line in read_gate_report(d)]
+
+    def branch_sha(self, branch: str) -> str:
+        return self.exec(["gh", "api", f"repos/{self.repo}/branches/{branch}", "--jq", ".commit.sha"])
+
+    def tag(self, name: str, sha: str) -> None:
+        """Etiqueta ligera en GitHub (las etiquetas no están protegidas; solo las crea el orquestador)."""
+        self.exec(["gh", "api", "-X", "POST", f"repos/{self.repo}/git/refs",
+                   "-f", f"ref=refs/tags/{name}", "-f", f"sha={sha}"])  # fmt: skip
 
     def comment(self, pr: str, role: str, text: str) -> None:
         self.exec(["gh", "pr", "comment", pr, "--repo", self.repo, "--body", f"**[{role}]** {text}"])

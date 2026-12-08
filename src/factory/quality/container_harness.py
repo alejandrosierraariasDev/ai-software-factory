@@ -1,0 +1,204 @@
+"""Harness del QE para CUALQUIER stack: los tests ocultos nunca dependen de lo que elija el Architect.
+
+Dos tipos de tests ocultos (el QE elige; la caja negra es la base):
+
+- **Caja negra** (`blackbox/`): siempre en el kit del QE (pytest + httpx + Playwright), contra la app
+  arrancada con el `compose.yaml` del producto. Se ejecutan en un contenedor del QE unido a la red de
+  la app (`APP_URL=http://app:8080`). Sirven igual para Python, .NET, Java, Kotlin o TypeScript.
+- **Nativos** (`native/`): en el framework del stack (pytest, Vitest, xUnit, JUnit…). Se copian a una copia
+  DESECHABLE del repositorio, dentro de un contenedor con las herramientas del stack, y se borran al acabar.
+
+El Developer nunca ve ninguno: viven fuera de su repositorio y su copia de trabajo no se toca.
+Los resultados salen de informes JUnit XML o TRX, no de lo que diga nadie.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import tempfile
+import uuid
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from factory.contracts.models import QualityStrategy, TestResult
+from factory.quality.harness import map_to_test_cases, parse_junit, parse_trx
+
+# Contrato de empaquetado que todo producto cumple (lo exige el Developer y lo comprueba este harness).
+APP_SERVICE = "app"
+APP_PORT = 8080
+APP_HEALTH = "/health"
+COMPOSE_FILES = ("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml")
+
+Exec = Callable[[Sequence[str], Path | None, int], int]
+
+
+@dataclass(frozen=True)
+class NativeRunner:
+    image: str
+    test_dir: str  # dónde se inyectan los tests ocultos dentro de la copia desechable
+    command: str  # deja los informes en /out
+    report_globs: tuple[str, ...] = ("/out/*.xml",)
+
+
+_JVM_REPORTS = (
+    "mkdir -p /out; cp target/surefire-reports/*.xml build/test-results/test/*.xml /out/ 2>/dev/null; true"
+)
+NATIVE: dict[str, NativeRunner] = {
+    "python": NativeRunner(
+        "python:3.12-slim",
+        "tests/_qe_hidden",
+        "pip install -q -e '.[dev]' 2>/dev/null || pip install -q -e . 2>/dev/null || true; "
+        "pip install -q pytest hypothesis; "
+        "PYTHONPATH=src:. python -m pytest tests/_qe_hidden -q -p no:cacheprovider "
+        "--junitxml=/out/native.xml",
+    ),
+    "typescript": NativeRunner(
+        "node:22",
+        "tests/_qe_hidden",
+        "npm ci --no-audit --no-fund && npx vitest run tests/_qe_hidden --reporter=junit "
+        "--outputFile=/out/native.xml",
+    ),
+    "dotnet": NativeRunner(
+        "mcr.microsoft.com/dotnet/sdk:10.0",
+        "tests/QeHidden",
+        "dotnet test tests/QeHidden --logger 'trx;LogFileName=/out/native.trx'",
+        ("/out/*.trx",),
+    ),
+    "java": NativeRunner(
+        "eclipse-temurin:25-jdk",
+        "src/test/java/qehidden",
+        "if [ -x ./gradlew ]; then ./gradlew test --tests 'qehidden.*'; "
+        "else ./mvnw -q test -Dtest='qehidden.**' -Dsurefire.failIfNoSpecifiedTests=false; fi; "
+        + _JVM_REPORTS,
+    ),
+    "kotlin": NativeRunner(
+        "eclipse-temurin:25-jdk",
+        "src/test/kotlin/qehidden",
+        "./gradlew test --tests 'qehidden.*'; " + _JVM_REPORTS,
+    ),
+}
+
+
+def native_dir(stack: str) -> str | None:
+    """Dónde debe escribir el QE sus tests nativos para ese stack (None: solo caja negra)."""
+    runner = NATIVE.get(stack)
+    return runner.test_dir if runner else None
+
+
+def _run(cmd: Sequence[str], cwd: Path | None, timeout_s: int) -> int:
+    try:
+        return subprocess.run(
+            list(cmd), cwd=cwd, capture_output=True, timeout=timeout_s, check=False
+        ).returncode
+    except subprocess.TimeoutExpired:
+        return 124
+
+
+def read_stacks(repo: Path) -> list[str]:
+    f = repo / "qa" / "stack.json"
+    return list(json.loads(f.read_text(encoding="utf-8")).get("stacks", [])) if f.is_file() else []
+
+
+@dataclass
+class ContainerHarness:
+    qe_image: str = "factory-qe-kit:latest"
+    docker: str = "docker"
+    exec: Exec = field(default=_run)
+    timeout_s: int = 1800
+    log: Callable[[str], None] | None = None
+
+    def _say(self, msg: str) -> None:
+        if self.log:
+            self.log(msg)
+
+    def run(self, repo: Path, hidden_dir: Path, strategy: QualityStrategy) -> list[TestResult]:
+        cases: dict[str, str] = {}
+        failed_files: set[str] = set()  # tests que no pudieron ni ejecutarse (cuentan como error)
+        blackbox, native = hidden_dir / "blackbox", hidden_dir / "native"
+        with tempfile.TemporaryDirectory(prefix="factory-qe-") as tmp:
+            work = Path(tmp) / "repo"
+            shutil.copytree(repo, work, ignore=shutil.ignore_patterns(".git"))
+            if _has_files(native):
+                ok = self._native(work, native, Path(tmp) / "out-native", cases)
+                if not ok:
+                    failed_files |= _files(native)
+            if _has_files(blackbox):
+                ok = self._blackbox(work, blackbox, Path(tmp) / "out-blackbox", cases)
+                if not ok:
+                    failed_files |= _files(blackbox)
+        results = {r.test_id: r for r in map_to_test_cases(cases, strategy)}
+        for tc in strategy.payload.test_cases:
+            if tc.id not in results and tc.path in failed_files:
+                results[tc.id] = TestResult(test_id=tc.id, outcome="error")
+        return [results[tc.id] for tc in strategy.payload.test_cases if tc.id in results]
+
+    # ------------------------------------------------------------------ nativos
+    def _native(self, work: Path, native: Path, out: Path, cases: dict[str, str]) -> bool:
+        stack = next((s for s in read_stacks(work) if s in NATIVE), None)
+        if stack is None:
+            self._say("tests nativos sin runner para el stack: se marcan como error")
+            return False
+        runner = NATIVE[stack]
+        target = work / runner.test_dir
+        if target.exists():
+            shutil.rmtree(target)
+        shutil.copytree(native, target)
+        out.mkdir(parents=True)
+        cmd = [self.docker, "run", "--rm", "-v", f"{work}:/work", "-v", f"{out}:/out", "-w", "/work",
+               "--memory", "4g", "--pids-limit", "1024",
+               runner.image, "sh", "-c", runner.command]  # fmt: skip
+        self.exec(cmd, None, self.timeout_s)
+        return _collect(out, cases)
+
+    # ------------------------------------------------------------------ caja negra
+    def _blackbox(self, work: Path, blackbox: Path, out: Path, cases: dict[str, str]) -> bool:
+        compose = next((work / f for f in COMPOSE_FILES if (work / f).is_file()), None)
+        if compose is None:
+            self._say("el producto no tiene compose.yaml: la app no se puede arrancar")
+            return False
+        project = f"qe-{uuid.uuid4().hex[:10]}"
+        base = [self.docker, "compose", "-p", project, "-f", str(compose)]
+        try:
+            if self.exec([*base, "up", "-d", "--build", "--wait"], work, self.timeout_s) != 0:
+                self._say("la app no arranca o no pasa su healthcheck")
+                return False
+            out.mkdir(parents=True)
+            cmd = [self.docker, "run", "--rm", "--network", f"{project}_default",
+                   "-e", f"APP_URL=http://{APP_SERVICE}:{APP_PORT}", "-e", f"APP_HEALTH={APP_HEALTH}",
+                   "-v", f"{blackbox}:/qe:ro", "-v", f"{out}:/out", self.qe_image,
+                   "python", "-m", "pytest", "/qe", "-q", "-p", "no:cacheprovider", "--rootdir", "/qe",
+                   "--junitxml=/out/blackbox.xml"]  # fmt: skip
+            self.exec(cmd, None, self.timeout_s)
+            return _collect(out, cases)
+        finally:
+            self.exec([*base, "down", "-v", "--remove-orphans"], work, 300)
+
+
+def _has_files(d: Path) -> bool:
+    return d.is_dir() and any(p.is_file() for p in d.rglob("*"))
+
+
+def _files(d: Path) -> set[str]:
+    return {str(p.relative_to(d)) for p in d.rglob("*") if p.is_file()}
+
+
+def _collect(out: Path, cases: dict[str, str]) -> bool:
+    found = False
+    for f in sorted(out.rglob("*")):
+        if f.suffix == ".xml":
+            parsed = parse_junit(f)
+        elif f.suffix == ".trx":
+            parsed = parse_trx(f)
+        else:
+            continue
+        found = True
+        for name, outcome in parsed.items():
+            cases[name] = outcome if name not in cases else max(cases[name], outcome, key=_rank)
+    return found
+
+
+def _rank(o: str) -> int:
+    return {"error": 3, "failed": 2, "skipped": 1, "passed": 0}[o]
