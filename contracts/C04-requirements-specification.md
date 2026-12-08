@@ -1,0 +1,76 @@
+# C04 — RequirementsSpecification
+
+| Campo | Valor |
+|---|---|
+| Productor | A1 PO / BA |
+| Consumidores | QE-A4a (read), Architect (read), Developer (read, implement), QE-A4b (read: **baseline**), Núcleo (validate) |
+| Niveles | L1–L4 |
+| Estado del workflow | `SPECIFYING` → `SPEC_REVIEW` |
+| Inmutable | Sí, una vez `APPROVED`. Es la **fuente de verdad independiente** |
+
+## Propósito
+Definir **qué** hay que construir y **cómo se sabrá** que está bien, con IDs estables y trazables. Es la baseline contra la que verifica el QE.
+
+## Payload
+```yaml
+specification:
+  spec_version: "1.2.0"
+  user_stories:
+    - id: US-AUTH-001
+      as_a: string
+      i_want: string
+      so_that: string
+  functional_requirements:
+    - id: REQ-AUTH-001
+      description: string
+      priority: must | should | could
+      criticality: low | medium | high | critical    # lo usa POL-012
+      source_ref:                                      # obligatorio (POL-016)
+        uri: string                                    # transcripción, nota o documento
+        quote: string                                  # cita LITERAL; un script comprueba que existe en la fuente
+        locator: string | null                         # p.ej. timestamp o párrafo
+      acceptance_criteria:
+        - id: AC-AUTH-001-1
+          statement: string                            # medible y objetivo
+  non_functional_requirements:                         # L2+
+    - id: NFR-AUTH-001
+      category: performance | security | privacy | availability | accessibility | observability | ...
+      metric: string                                   # p.ej. "p95 < 300ms"
+      threshold: string
+  gherkin:
+    - feature_file: specifications/features/auth/login.feature
+      scenarios: [ { id: SC-AUTH-001, type: happy | negative | edge | boundary | exception | concurrency | recovery, covers: [AC-...] } ]
+  business_invariants:                                 # L3+
+    - id: INV-PAY-004
+      statement: "El saldo nunca es negativo"
+      formalization: string | null                     # p.ej. predicado verificable
+  business_rules: [ { id: BR-..., statement: string } ]
+  constraints: [string]
+  dependencies: [ { ref: string, kind: blocking | informative } ]
+  data_classification: [PII | PAYMENT | CREDENTIALS | NONE]
+  assumptions: [ { id: ASM-..., statement: string, business: bool } ]   # business=true ⇒ requiere C05
+  out_of_scope: [string]
+  slices:                                              # rebanadas verticales (P3: no es una cascada)
+    - id: SL-1
+      stories: [US-AUTH-001]
+      acceptance_criteria: [AC-AUTH-001-1, AC-AUTH-001-2]
+      depends_on: []                                   # el grafo debe ser acíclico (Contract Verifier)
+    - id: SL-2
+      stories: [US-AUTH-002]
+      acceptance_criteria: [AC-AUTH-002-1]
+      depends_on: [SL-1]
+  jira_links: [ { req: REQ-..., issue: PROJ-... } ]
+```
+
+## Validación
+- POL-001: cada `REQ` tiene al menos un AC; cada AC es medible (checklist de QE-A4a).
+- POL-016: cada `REQ` tiene `source_ref.quote` y **la cita existe literalmente en la fuente** (lo comprueba un script, no un LLM).
+- La spec la aprueba el orquestador cuando pasan las comprobaciones automáticas y coincide con la lectura independiente del QE; una persona solo si no coinciden tras 3 rondas.
+- Ninguna `assumption` con `business: true` sin un C05 resuelto.
+- Secciones obligatorias según `C02.derived.required_artifacts`.
+- Rebanadas: cada AC pertenece a una sola rebanada, el grafo `depends_on` es acíclico y QE-A4a confirma que cada rebanada es verificable por separado.
+- Cualquier `rationale` o justificación del PO es `argument`: no llega a QE-A4a (POL-021).
+
+## Relaciones
+- **Depende de:** C03, C05 resueltos.
+- **Nueva versión:** obligatorio `change_summary` por ID. **Invalida solo** lo que referencia los IDs con cambio semántico ([invalidación por ID](README.md#invalidación-por-id)).
