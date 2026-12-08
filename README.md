@@ -1,6 +1,6 @@
 # AI-Native Software Factory — Adaptive SDD
 
-**Versión de la metodología: 0.10.0** · ver [CHANGELOG.md](CHANGELOG.md) (todo cambio de metodología cambia la versión).
+**Versión de la metodología: 0.10.1** · ver [CHANGELOG.md](CHANGELOG.md) (todo cambio de metodología cambia la versión).
 
 Fábrica de software con agentes de IA en la que un **orquestador sin IA** decide con reglas, **no se confía en ningún agente**, cada agente trabaja **sin el contexto de los demás** y el **QE vigila cada paso**. Una persona interviene solo como **última opción**.
 
@@ -10,8 +10,8 @@ Fábrica de software con agentes de IA en la que un **orquestador sin IA** decid
 
 | Lo que tienes | Qué haces |
 |---|---|
-| Una idea, escrita de corrido | `uv run factory pedir "Quiero una página que…"` |
-| Un documento funcional o una transcripción (texto, Markdown, subtítulos, Word o PDF) | `uv run factory pedir --archivo reunion.vtt --archivo funcional.docx` |
+| Una idea, escrita de corrido | `factory pedir "Quiero una página que…"` |
+| Un documento funcional o una transcripción (texto, Markdown, subtítulos, Word o PDF) | `factory pedir --archivo reunion.vtt --archivo funcional.docx` |
 | Un ticket que ya está en Jira | Nada: la fábrica lo recoge sola |
 
 Después, **sin hacer nada más**: un PO trocea la petición en entregas pequeñas (las crea en Jira), y la fábrica las construye de una en una, por prioridad, hasta producción. Comenta en cada ticket lo que va pasando y lo mueve a «En curso» y a «Finalizada».
@@ -24,21 +24,19 @@ Después, **sin hacer nada más**: un PO trocea la petición en entregas pequeñ
 
 | Paso | Orden |
 |---|---|
-| 1. Comprobar herramientas | `uv run factory doctor` |
-| 2. Dar de alta el producto | `uv run factory product add <nombre> --create` y `uv run factory product set-jira <nombre> --jira <CLAVE>` |
+| 0. Instalar la orden `factory` (desde la carpeta de la fábrica) | `make install` |
+| 1. Comprobar herramientas | `factory doctor` |
+| 2. Dar de alta el producto | `factory product add <nombre> --create` y `factory product set-jira <nombre> --jira <CLAVE>` |
 | 3. Token de Claude de tu suscripción | `claude setup-token` |
-| 4. Llevar la fábrica a la nube | `uv run factory nube configurar` (pide el token de Claude y uno de GitHub; ver [gitflow](control-plane/gitflow.md#la-fábrica-en-la-nube)) |
+| 4. Llevar la fábrica a la nube | `factory nube configurar` (pide el token de Claude y uno de GitHub; ver [gitflow](control-plane/gitflow.md#la-fábrica-en-la-nube)) |
 
 **Otras órdenes** (normalmente no hacen falta):
 
 | Para | Orden |
 |---|---|
-| Trabajar la cola desde tu equipo | `uv run factory cola` |
-| Construir un ticket concreto a mano | `uv run factory run --product <p> --item <CLAVE-1>` |
-| Subir a producción a mano | `uv run factory release --product <p> --item <CLAVE-1>` |
-| Ver quién hizo qué en un ticket | `uv run factory audit --item <CLAVE-1>` (antes, `uv run factory nube bajar` para traer el registro de la nube) |
-| Productos registrados | `uv run factory product list` |
-| Ver todas las órdenes | `uv run factory --help` |
+| Ver quién hizo qué en un ticket | `factory audit --item <CLAVE-1>` (antes, `factory nube bajar` para traer el registro de la nube) |
+| Productos registrados | `factory product list` |
+| Ver todas las órdenes | `factory --help` |
 
 ## Índice
 | Fichero / directorio | Contenido |
@@ -49,7 +47,7 @@ Después, **sin hacer nada más**: un PO trocea la petición en entregas pequeñ
 | [control-plane/](control-plane/README.md) | El orquestador (código, sin IA): flujo, reglas, comprobadores, cortafuegos de contexto, excepciones, nivel de exigencia, métricas. En `futuro/`: concurrencia, seguridad y despliegue |
 | [control-plane/quality-gates.md](control-plane/quality-gates.md) | Quality gates, estándar greenfield, presets de calidad por tecnología, trinquetes y parada de línea |
 | [control-plane/gitflow.md](control-plane/gitflow.md) | Ramas (feature → dev → main), reglas de merge, identidad por rol, trazabilidad y Jira solo para el PO |
-| `src/factory/` | Implementación (Python): `factory version · doctor · demo · pedir · cola · nube · product · run · release · audit · gates · presets · product-init` (ver [Cómo se usa](#cómo-se-usa)) |
+| `src/factory/` | Implementación (Python): `factory version · doctor · demo · pedir · nube · product · audit · gates · presets · product-init` (ver [Cómo se usa](#cómo-se-usa)) |
 | [agents/](agents/README.md) | Agentes con IA: PO, Investigador de fuentes, Architect, Developer y QE (5 especialistas) |
 | [contracts/](contracts/README.md) | Los 16 contratos, su flujo, la invalidación por ID y la matriz productor × consumidor |
 
