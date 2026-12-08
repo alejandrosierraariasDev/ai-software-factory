@@ -84,7 +84,7 @@ Después de que el QE y las reglas coincidan, una instancia nueva del PO, sin ve
 
 ## Paso a producción (dev → main)
 
-Se lanza solo al terminar cada item (`factory run`), o a mano con `factory release --product <p> --item <clave>`:
+Se lanza sola al terminar cada entrega:
 1. Condiciones (RELEASE-1..3): el item está en `dev` y la línea no está parada.
 2. PR `dev → main`: la CI ejecuta las pruebas **exhaustivas** y evalúa las gates de `main`, con la evidencia de la fábrica de todos los items de `dev` (de cada métrica, el peor valor).
 3. **QE de release** (sin ver el código) lee el informe; si las gates están en verde y él no, decide un **segundo QE con otro modelo** (RELEASE-6/7/8).

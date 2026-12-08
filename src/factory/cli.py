@@ -11,7 +11,7 @@ from importlib.metadata import version as pkg_version
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from factory.settings import Settings, load_dotenv
+from factory.settings import Settings, config_file, load_dotenv
 
 if TYPE_CHECKING:
     from factory.control_plane.release import Releaser, ReleaseResult
@@ -238,6 +238,7 @@ def _jira_for(product_name: str | None) -> tuple[Settings, object, str]:
 
 
 def cmd_pedir(args: argparse.Namespace) -> int:
+    from factory import cloud
     from factory.control_plane.intake import IntakeError, submit
 
     _, jira, product = _jira_for(args.product)
@@ -257,7 +258,9 @@ def cmd_pedir(args: argparse.Namespace) -> int:
     print(f"Petición {key} en la cola de {product}. El PO la troceará y la fábrica la construirá sola.")
     if not args.no_lanzar:
         started = subprocess.run(
-            ["gh", "workflow", "run", "fabrica.yml", "--ref", "main"], capture_output=True, check=False
+            ["gh", "workflow", "run", "fabrica.yml", "--ref", "main", "--repo", cloud.factory_repo()],
+            capture_output=True,
+            check=False,
         )
         print("La fábrica en la nube se pone con ella ahora." if started.returncode == 0
               else "La fábrica en la nube la recogerá en su próxima vuelta (cada 15 minutos).")  # fmt: skip
@@ -314,7 +317,7 @@ def cmd_nube(args: argparse.Namespace) -> int:
 
     s = Settings.load()
     repo = cloud.factory_repo()
-    key = os.environ.get(cloud.KEY_ENV) or load_dotenv(Path(".env")).get(cloud.KEY_ENV, "")
+    key = os.environ.get(cloud.KEY_ENV) or load_dotenv(config_file()).get(cloud.KEY_ENV, "")
     if args.accion == "bajar":
         restored = cloud.download_state(s.home, key, repo)
         print(f"Estado recuperado: {', '.join(restored)}" if restored else "Aún no hay estado guardado")
@@ -326,7 +329,7 @@ def cmd_nube(args: argparse.Namespace) -> int:
     # configurar: una sola vez desde tu equipo
     if not s.jira_ready():
         raise SystemExit("Primero configura Jira en .env")
-    env_file = Path(".env")
+    env_file = config_file()
     if not key:
         key = cloud.new_key()
         with env_file.open("a", encoding="utf-8") as fh:
@@ -438,20 +441,22 @@ def cmd_product_init(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="factory", description="Fábrica de software con agentes")
-    sub = p.add_subparsers(dest="cmd", required=True)
+    # `run`, `release` y `cola` son internas (las usa la fábrica en la nube): no salen en la ayuda.
+    public = "version,doctor,demo,pedir,nube,product,audit,gates,presets,product-init"
+    sub = p.add_subparsers(dest="cmd", required=True, metavar=f"{{{public}}}")
     sub.add_parser("version", help="Versión de la herramienta y de la metodología").set_defaults(
         fn=cmd_version
     )
     sub.add_parser("doctor", help="Comprueba herramientas y configuración").set_defaults(fn=cmd_doctor)
     sub.add_parser("demo", help="Flujo completo con agentes simulados (sin IA)").set_defaults(fn=cmd_demo)
-    r = sub.add_parser("run", help="Ejecuta un item de un producto con agentes reales")
+    r = sub.add_parser("run", description="Interna: ejecuta un item con agentes reales")
     r.add_argument("--product", required=True, help="Producto registrado (factory product list)")
     r.add_argument("--item", required=True, help="Clave del item (el ticket de Jira)")
     r.add_argument("--sources", help="Carpeta con las fuentes (texto). Sin ella, se lee el ticket de Jira")
     r.add_argument("--local", action="store_true", help="Mergea en la copia local, sin GitHub (pruebas)")
     r.add_argument("--no-release", action="store_true", help="Se queda en pre (dev): no sube a producción")
     r.set_defaults(fn=cmd_run)
-    rl = sub.add_parser("release", help="Pasa un item de pre (dev) a pro (main)")
+    rl = sub.add_parser("release", description="Interna: pasa un item de pre (dev) a pro (main)")
     rl.add_argument("--product", required=True)
     rl.add_argument("--item", required=True)
     rl.add_argument("--local", action="store_true", help=argparse.SUPPRESS)
@@ -466,7 +471,7 @@ def main(argv: list[str] | None = None) -> int:
     pe.add_argument("--product")
     pe.add_argument("--no-lanzar", action="store_true", help="No despertar ahora a la fábrica en la nube")
     pe.set_defaults(fn=cmd_pedir)
-    co = sub.add_parser("cola", help="Trabaja la cola de Jira: trocea, construye y sube a producción")
+    co = sub.add_parser("cola", description="Interna: trabaja la cola de Jira (la usa la nube)")
     co.add_argument("--product")
     co.add_argument("--una", action="store_true", help="Solo una vuelta")
     co.add_argument("--hay-trabajo", action="store_true", help="Solo dice si hay algo que hacer")

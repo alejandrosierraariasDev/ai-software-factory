@@ -9,6 +9,17 @@ from typing import Literal
 
 RunnerKind = Literal["docker", "local", "fake"]
 
+# Carpeta de la fábrica (donde está su pyproject.toml): la orden `factory` funciona desde cualquier sitio.
+FACTORY_ROOT = Path(__file__).resolve().parents[2]
+
+
+def config_file() -> Path:
+    """El `.env` de la fábrica: el de la carpeta actual si existe; si no, el de la carpeta de la fábrica."""
+    here = Path.cwd() / ".env"
+    if here.is_file() or not (FACTORY_ROOT / "pyproject.toml").is_file():
+        return here
+    return FACTORY_ROOT / ".env"
+
 
 def load_dotenv(path: Path) -> dict[str, str]:
     """Lector mínimo de `.env` (CLAVE=valor). No pisa variables ya definidas en el entorno."""
@@ -39,8 +50,8 @@ class Settings:
     jira_api_token: str
 
     @classmethod
-    def load(cls, env_file: Path | None = Path(".env")) -> Settings:
-        env = {**(load_dotenv(env_file) if env_file else {}), **os.environ}
+    def load(cls, env_file: Path | None = None) -> Settings:
+        env = {**load_dotenv(env_file or config_file()), **os.environ}
 
         def get(key: str, default: str = "") -> str:
             return env.get(key, default)

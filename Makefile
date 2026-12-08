@@ -1,7 +1,8 @@
 .PHONY: install check test lint type demo doctor agent-image qe-image images
 
-install:        ## Instala dependencias (uv)
+install:        ## Instala dependencias y la orden `factory` para usarla desde cualquier carpeta
 	uv sync
+	uv tool install --editable --force .
 
 lint:           ## Estilo y defectos
 	uv run ruff check src tests
