@@ -14,7 +14,7 @@
 3. **Fable 5.2 solo en L3–L4.** Es el modelo más caro y se reserva para donde un error es más grave.
 4. **La independencia de modelo (POL-011) es una *hipótesis*, no un dogma.** Los modelos de la misma familia comparten datos de entrenamiento y sus errores pueden estar correlacionados. La independencia real viene de verificar contra la spec y de **ejecutar** tests. POL-011 se mantiene mientras el benchmark (A4d) no demuestre que no aporta; si no aporta, se elimina y se ahorra coste.
 5. **Lo determinista no usa LLM.**
-6. **Configuración versionada.** Un cambio en `routing.yaml` requiere un C23 sin degradación y un C18 (POL-015).
+6. **Configuración versionada.** Un cambio en `routing.yaml` requiere un C16 sin degradación y un C13 (POL-015).
 7. **Empezar con dos modelos.** En el MVP: Sonnet (PO, Developer) y Opus (QE). Haiku, Fable y el proveedor secundario se añaden cuando las mediciones lo justifiquen.
 
 ## Catálogo
@@ -48,10 +48,10 @@
 
 | Optimización | Dónde | Efecto |
 |---|---|---|
-| **Prompt caching** de C04, C09 y la `developer_view` de C08 (prefijo estable: instrucciones de sistema → spec → diseño → contenido variable) | PO→QE, Developer, Verifier y remediaciones | La spec se envía muchas veces por item; con caché, cada lectura cuesta una fracción de la entrada. Atención: la caché es **por modelo**, así que el routing heterogéneo reduce la reutilización entre agentes |
+| **Prompt caching** de C04, C07 y la `developer_view` de C08 (prefijo estable: instrucciones de sistema → spec → diseño → contenido variable) | PO→QE, Developer, Verifier y remediaciones | La spec se envía muchas veces por item; con caché, cada lectura cuesta una fracción de la entrada. Atención: la caché es **por modelo**, así que el routing heterogéneo reduce la reutilización entre agentes |
 | **Batch API** | A4d (benchmarks y regresión de agentes), informes de tendencias de A4c | Alrededor de un 50 % menos en trabajo no urgente |
 | **Esfuerzo antes que modelo** | Todas las rutas | Antes de subir de modelo, probar el mismo modelo con más esfuerzo; un mismo modelo además conserva la caché |
-| **Control plane sin LLM** | Todo el control plane | Las peticiones, los diagnósticos y los C17 se generan con plantillas y tablas: coste de LLM cero en la orquestación |
+| **Control plane sin LLM** | Todo el control plane | Las peticiones, los diagnósticos y los C13 se generan con plantillas y tablas: coste de LLM cero en la orquestación |
 | **Sesiones nuevas + caché** | Todos los agentes (P2) | Cada invocación arranca de cero, pero el prefijo estable (instrucciones de sistema + spec + diseño) se cachea, así que el aislamiento no multiplica el coste de entrada |
 | **Sub-workers baratos para leer** | Exploración del código, impact probe, cribado de logs | Evitan llenar el contexto caro con lecturas |
 

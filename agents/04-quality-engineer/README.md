@@ -15,17 +15,17 @@ Cada traspaso tiene tres filtros: **(1) verificador determinista** (afirmaciones
 |---|---|---|---|---|---|
 | 1 | Fuente → **PO** (C04) | Citas literales, IDs, linter de AC, PII | **Derivación ciega dual:** el QE lee la fuente, escribe sus propias expectativas y **después** compara con la spec del PO | A4a | Antes de que nadie construya |
 | 2 | PO → **plan de rebanadas** | Dependencias acíclicas, cada AC en una sola rebanada | Cada rebanada se puede verificar por separado | A4a | Ídem |
-| 3 | **Architect** → (C09) | `evidence_refs` existen en el repo | **Revisión de diseño a ciegas:** primero lista los riesgos y RNF que el diseño **debe** cubrir y después comprueba | A4a | Antes de la estrategia |
+| 3 | **Architect** → (C07) | `evidence_refs` existen en el repo | **Revisión de diseño a ciegas:** primero lista los riesgos y RNF que el diseño **debe** cubrir y después comprueba | A4a | Antes de la estrategia |
 | 4 | QE → **estrategia** (C08) | Cobertura AC/INV/NFR (conjuntos), tests reservados | — (es salida del propio QE: la vigilan el verificador y A4d, ver abajo) | — | — |
 | 5 | **Developer**, cada push | Diff continuo: rutas prohibidas, tests tocados | **Modo watch (sin LLM):** subconjunto rápido de los tests ocultos de la rebanada y los fallos trampa | A4b | **Durante** la implementación |
-| 6 | Developer → **entrega** (C11) | `files_changed` = git diff, skips, dependencias, migraciones, firma de la CI | **Verificación independiente** (ejecuta primero y lee el código después; sin los argumentos del Developer) | A4b | Al cerrar la rebanada |
+| 6 | Developer → **entrega** (C09) | `files_changed` = git diff, skips, dependencias, migraciones, firma de la CI | **Verificación independiente** (ejecuta primero y lee el código después; sin los argumentos del Developer) | A4b | Al cerrar la rebanada |
 | 7 | Remediación → nueva entrega | Ídem | Re-verificación por impacto, **sesión nueva** | A4b | Cada intento |
 | 8 | Cola de merge (rebase) | SHA | Re-verificación por impacto | A4b | Antes del merge |
 | 9 | Merge → **release** | Recálculo de agregados | Calidad de la release | A4c | Por release |
 | 10 | Deploy → **producción** | — | Validación post-deploy, defectos escapados | A4c | Después del deploy |
 | 11 | **Cambios de la fábrica** (modelo, prompt, harness, política) | — | Regresión con el benchmark | A4d | Antes de promover |
 
-### Decisiones confirmadas (entrevista 2026-12-08)
+### Reglas de vigilancia y decisión
 | Tema | Decisión |
 |---|---|
 | Forma | **5 agentes QE separados**, cada uno con su sesión y su modelo, sin compartir contexto |
@@ -38,7 +38,7 @@ Cada traspaso tiene tres filtros: **(1) verificador determinista** (afirmaciones
 ### ¿Quién vigila al QE? (P0 también se aplica al QE)
 | Riesgo | Control |
 |---|---|
-| El QE da PASS a algo defectuoso | **Defectos canario:** el control plane inyecta, al azar y **sin que el QE lo sepa**, defectos conocidos (en una copia en sombra del código o en una spec señuelo). Un canario no detectado **invalida** ese C13 (POL-026) y se escala |
+| El QE da PASS a algo defectuoso | **Defectos canario:** el control plane inyecta, al azar y **sin que el QE lo sepa**, defectos conocidos (en una copia en sombra del código o en una spec señuelo). Un canario no detectado **invalida** ese C10 (POL-026) y se escala |
 | El QE inventa cifras | Las cifras las genera el harness (POL-019); el Contract Verifier las recalcula desde los resultados brutos |
 | La estrategia del QE deja huecos | Verificación determinista de cobertura (POL-002) + muestreo de A4d contra la suite humana del benchmark |
 | El QE se equivoca en la causa raíz | El Contract Verifier comprueba la coherencia `root_cause_phase` ↔ evidencia; el Developer puede abrir una disputa (`dispute: test_defect`) como dato |
@@ -46,108 +46,24 @@ Cada traspaso tiene tres filtros: **(1) verificador determinista** (afirmaciones
 | Las instancias del QE se ponen de acuerdo entre sí | No comparten contexto: cada una es una sesión aislada y solo intercambian contratos verificados |
 | El catálogo de canarios se vuelve predecible | El catálogo lo mantiene **el humano** (no A4e), y la selección es aleatoria en el control plane |
 
-## 1. Definición
+## Qué es
+Responsable de la ingeniería de calidad de la fábrica: valida specs y diseños **a ciegas**, escribe la estrategia y los tests (ocultos al Developer), verifica cada entrega de forma independiente, vigila la release y producción, y evalúa a los propios agentes.
 
-El Quality Engineer es el responsable de la ingeniería de calidad de la fábrica. Su trabajo es:
-- diseñar y mantener las estrategias de verificación,
-- validar las especificaciones,
-- evaluar los riesgos,
-- construir los harnesses,
-- verificar de forma independiente las implementaciones,
-- evaluar a los agentes,
-- generar evidencias,
-- y proporcionar los controles que el **Policy Engine** necesita para decidir si el software puede avanzar con seguridad por el ciclo de delivery.
+**No decide:** aporta evidencia y una recomendación. Decide el orquestador por reglas, y el merge o la release solo avanzan si **coinciden el QE y las reglas**.
 
-**Core responsibility:** *Independent Quality Assurance & Verification.*
-**Misión:** transformar requisitos, riesgos y políticas de calidad en controles verificables que permitan a la fábrica entregar software confiable de forma autónoma y controlada.
+**Independencia:** responsabilidades separadas (nunca implementa lo que verifica), fuente de verdad separada (la spec aprobada), evidencia producida por código, criterios escritos antes del código, sesión nueva sin argumentos ajenos y, como capa adicional que se mide, un modelo distinto al del agente evaluado.
 
-### Tres objetivos
+## Instancias
 
-| Objetivo | Pregunta | Instancias principales |
-|---|---|---|
-| **Software Quality** | ¿El software satisface los requisitos? | Spec Reviewer, Verifier, Production Quality |
-| **AI Agent Quality** | ¿Los agentes trabajan de forma fiable y cumplen sus contratos? | Agent Evaluator |
-| **Factory Quality** | ¿La fábrica opera bajo controles, evidencias y políticas consistentes? | Platform Steward, Agent Evaluator |
+| ID | Instancia | Activación | Contexto que **no** ve |
+|---|---|---|---|
+| A4a | Spec Reviewer & Strategist | ≥ L1, por item | Código, conversaciones del PO |
+| A4b | Independent Verifier | Todos (L0 = CI determinista), por item | Razonamiento del Developer, el otro verificador en L4 |
+| A4c | Release & Production Quality | Por release y post-deploy | Contexto de desarrollo |
+| A4d | Agent Evaluator | Continuo + ante cambios de modelo, prompt, tool, MCP o política | El contexto de las ejecuciones evaluadas (solo sus trazas y artefactos) |
+| A4e | Quality Platform Steward | Asíncrono, por iteración | Items individuales en curso |
 
-## 2. Por qué existe: cinco problemas del desarrollo agéntico
-
-1. **Los agentes interpretan mal los requisitos.** Un Developer puede implementar perfectamente algo que no resuelve el problema de negocio.
-2. **Los tests validan la interpretación incorrecta.** Si el código y los tests salen del mismo contexto, comparten el error.
-3. **Generar código es más rápido que verificarlo.** La capacidad de producir supera la de comprobar.
-4. **Un agente puede afirmar que ha terminado sin evidencia.** Un mensaje de éxito no demuestra nada.
-5. **La autonomía amplifica los errores.** Un fallo se propaga a integraciones y a producción sin que nadie lo vea.
-
-### El problema de la falsa confianza
-
-```
-PO interpreta mal ─▶ Dev implementa bien lo mal interpretado ─▶ Tests del Dev lo confirman ─▶ Pipeline verde
-                                                                                               │
-                                                                        FALSA CONFIANZA ◀──────┘
-                                                                               │
-                         QE independiente: compara contra la spec APROBADA ─▶ detecta la discrepancia
-```
-
-## 3. Posición en la arquitectura y límites de autoridad
-
-- **Plano:** Execution. Sus evidencias **alimentan** el Control Plane.
-- **Separación de poderes:**
-
-| Función | Quién |
-|---|---|
-| Evaluación técnica de la calidad | **QE** |
-| Autorización de transiciones | Workflow Engine + Policy Engine |
-| Resolución de excepciones de alto riesgo | Humano autorizado (vía Human Gateway) |
-
-```
-Quality Evidence (QE) ──▶ Policy Engine ──▶ PASS / FAIL / ESCALATE ──▶ Workflow Engine
-```
-
-El QE **recomienda** un veredicto; el Policy Engine **decide**. El QE puede dar PASS a su evaluación y que la release siga bloqueada por otra política (seguridad, error budget, dependencia).
-
-### La independencia no es solo cuestión de modelo
-
-La diversidad de modelos ayuda, pero no garantiza independencia. La independencia del QE descansa, en este orden, sobre:
-1. **Responsabilidades separadas:** el QE nunca implementa lo que verifica.
-2. **Fuente de verdad separada:** la spec **APROBADA** (C04 en su versión concreta), no la interpretación del Developer.
-3. **Fuentes de evidencia separadas:** tests propios del QE y evidencias firmadas por la CI, no afirmaciones de agentes.
-4. **Criterios definidos antes del código:** la `QualityStrategy` se escribe antes de implementar.
-5. **Mecanismo de decisión separado:** el Policy Engine.
-6. **Contextos aislados (P2):** cada invocación es una sesión nueva; el QE no recibe los argumentos de otros agentes y forma su criterio **antes** de leer el artefacto que evalúa (*blind-first*).
-7. **Diversidad de modelos (POL-011):** una capa adicional, **no demostrada**. Los modelos de la misma familia pueden compartir puntos ciegos; se mide con el benchmark antes de asumir que aporta.
-
-## 4. Principios operativos del QE
-
-| Principio | Qué significa | Por qué |
-|---|---|---|
-| **El código produce la evidencia; el LLM produce el juicio** | El harness genera el **esqueleto** de C13: cifras, resultados, estado por requisito derivado del mapeo test → requisito, SHA y versiones. El LLM **solo añade** hallazgos, severidad, diagnóstico y recomendación. Cada campo lleva `provenance` | Un LLM puede inventar o sumar mal un "125 ejecutados, 120 pasados". Además, rellenar YAML largos falla a menudo. Así se resuelven las dos cosas (POL-019) |
-| **Todos los tests del QE ocultos** | El Developer no ve ningún test del QE; escribe sus propios unitarios y de integración. Los fallos se le comunican por comportamiento | Así no programa para pasar tests: el código y los tests son dos lecturas independientes de la spec. Coste: más rondas de arreglo |
-| **Materialización en paralelo** | Como C08 existe antes del código, el test-generator del QE **escribe los tests mientras el Developer implementa** | Reduce el tiempo total del item; la verificación arranca al llegar el C11 |
-| **Coste proporcional al cambio** | Mutation testing **solo sobre las líneas del diff**; regresión **seleccionada por impacto**; re-verificación **por impacto** | Pasa de horas a minutos sin perder lo que importa |
-
-## 5. Relación con el Rigor Engine (dominio 2, Risk-Based QE)
-
-Los dos evalúan riesgo, pero a **escalas distintas**. Este reparto evita que se solapen:
-
-| | **Rigor Engine** (Control Plane, reglas) | **QE · Risk Engine** (dominio 2) |
-|---|---|---|
-| Granularidad | Work item completo | Cada requisito, AC, invariante y componente |
-| Decide | El **nivel de ingeniería L0–L4**: qué agentes, qué gates y qué intervención humana | La **profundidad de verificación dentro del nivel**: qué técnicas, qué casos, qué regresión y qué datasets |
-| Cuándo | Al entrar el trabajo y al reclasificar | Al definir la estrategia y al recibir cada cambio |
-| Salida | `C02 RigorAssessment` | Sección `risk_assessment` de `C08 QualityStrategy` |
-| Relación | Fija el **suelo** de verificación | Puede **ampliar** la verificación por encima del suelo, nunca recortarla. Si detecta más riesgo del que implica el nivel, emite `C16 ReclassificationRequest` |
-
-Además, **el QE es el dueño de la taxonomía de riesgo** (dimensiones, escalas y ejemplos) que usa el Classifier, como capacidad de la Quality Platform. Los cambios en los **suelos** de rigor siguen siendo decisión humana.
-
-Mapeo de los niveles de riesgo del QE a los niveles de rigor:
-
-| Riesgo QE | Nivel de rigor habitual | Verificación mínima |
-|---|---|---|
-| Low | L0–L1 | Unit, component, smoke |
-| Medium | L1–L2 | + integration, API, regresión, escenarios negativos, contract |
-| High | L3 | + seguridad, rendimiento, resiliencia, concurrencia, recuperación, mutation |
-| Critical | L4 | + evidencias adicionales, segundo verificador, aprobación humana |
-
-## 6. Los 10 dominios y cómo se reparten
+## Los 10 dominios del QE y quién los cubre
 
 Los dominios son **capacidades**, no agentes. Se ejecutan en **5 instancias** (sesiones con contexto aislado) del mismo rol:
 
@@ -164,56 +80,24 @@ Los dominios son **capacidades**, no agentes. Se ejecutan en **5 instancias** (s
 | 9 | Continuous Reliability & Production Quality | [A4c Release & Production Quality](c-release-production-quality.md) | Release y post-deploy |
 | 10 | Quality Intelligence & Metrics | A4e (definiciones e informes de calidad) | Por iteración |
 
-### Instancias
-
-| ID | Instancia | Activación | Contexto que **no** ve |
-|---|---|---|---|
-| A4a | Spec Reviewer & Strategist | ≥ L1, por item | Código, conversaciones del PO |
-| A4b | Independent Verifier | Todos (L0 = CI determinista), por item | Razonamiento del Developer, el otro verificador en L4 |
-| A4c | Release & Production Quality | Por release y post-deploy | Contexto de desarrollo |
-| A4d | Agent Evaluator | Continuo + ante cambios de modelo, prompt, tool, MCP o política | El contexto de las ejecuciones evaluadas (solo sus trazas y artefactos) |
-| A4e | Quality Platform Steward | Asíncrono, por iteración | Items individuales en curso |
-
-## 7. Ciclo de vida del QE
-
-```mermaid
-flowchart LR
-    A["1 Requirements intake"] --> B["2 Specification validation<br/>(A4a)"]
-    B --> C["3 Risk assessment<br/>(A4a)"]
-    C --> D["4 Quality strategy<br/>(A4a)"]
-    D --> E["5 Development monitoring<br/>(A4b)"]
-    E --> F["6 Independent verification<br/>(A4b)"]
-    F --> G["7 Evidence validation<br/>(A4b + Policy Engine)"]
-    G --> H["8 Quality assessment<br/>PASS/FAIL/ESCALATE"]
-    H -->|FAIL| I["9 Remediation /<br/>re-verification (A4b)"]
-    I --> F
-    H -->|PASS| J["10 Release & production<br/>validation (A4c)"]
-    J --> K["11 Continuous improvement<br/>(A4d, A4e)"]
-    K -.-> B
-```
-
-La intervención del QE empieza **antes** del desarrollo y continúa **después** del despliegue.
-
-## 8. Contratos del QE
+## Contratos del QE
 
 | Contrato | Instancia | Dirección |
 |---|---|---|
-| [C06 SpecificationValidationRequest](../../contracts/C06-specification-validation-request.md) | A4a | consume |
-| [C07 SpecificationQualityReport](../../contracts/C07-specification-quality-report.md) | A4a | produce |
+| [C03 AgentRequest (revisión)](../../contracts/C03-agent-request.md) | A4a | consume |
+| [C06 ReviewReport](../../contracts/C06-review-report.md) | A4a | produce |
 | [C08 QualityStrategy](../../contracts/C08-quality-strategy.md) | A4a | produce |
-| [C12 IndependentVerificationRequest](../../contracts/C12-independent-verification-request.md) | A4b | consume |
-| [C13 QualityEvidenceReport](../../contracts/C13-quality-evidence-report.md) | A4b | produce |
-| [C14 RemediationRequest](../../contracts/C14-remediation-request.md) | A4b | redacta los hallazgos; lo emite el núcleo |
-| [C15 ReverificationReport](../../contracts/C15-reverification-report.md) | A4b | produce |
-| [C19 ReleaseQualityAssessment](../../contracts/C19-release-quality-assessment.md) | A4c | produce |
-| [C21 ProductionQualityReport](../../contracts/C21-production-quality-report.md) | A4c | produce |
-| [C22 DefectReport](../../contracts/C22-defect-report.md) | A4b, A4c | produce |
-| [C23 AgentEvaluationReport](../../contracts/C23-agent-evaluation-report.md) | A4d | produce |
-| [C16 ReclassificationRequest](../../contracts/C16-reclassification-request.md) | todas | produce |
+| [C03 AgentRequest (verificación)](../../contracts/C03-agent-request.md) | A4b | consume |
+| [C10 QualityEvidenceReport](../../contracts/C10-quality-evidence-report.md) | A4b | produce |
+| [C11 RemediationRequest](../../contracts/C11-remediation-request.md) | A4b | redacta los hallazgos; lo emite el núcleo |
+| [C14 ReleaseAndProductionReport](../../contracts/C14-release-production-report.md) | A4c | produce |
+| [C15 DefectReport](../../contracts/C15-defect-report.md) | A4b, A4c | produce |
+| [C16 AgentEvaluationReport](../../contracts/C16-agent-evaluation-report.md) | A4d | produce |
+| [C12 ReclassificationRequest](../../contracts/C12-reclassification-request.md) | todas | produce |
 
-> **Comunicación:** el material de origen habla de "QE → Developer" para la remediación. En esta arquitectura el QE **redacta** los hallazgos y el **núcleo emite** el `C14` hacia el Developer, añadiendo el contador de intentos y los límites. Así se conserva el hub-and-spoke y el QE no tiene un canal directo con el Developer.
+> **Comunicación:** el QE **redacta** los hallazgos y el **núcleo emite** el `C11` hacia el Developer, añadiendo el contador de intentos y los límites. Así se conserva el hub-and-spoke y el QE no tiene un canal directo con el Developer.
 
-## 9. Permisos del rol
+## Permisos del rol
 
 | Recurso | Permiso | Justificación |
 |---|---|---|
@@ -231,15 +115,15 @@ La intervención del QE empieza **antes** del desarrollo y continúa **después*
 | Producción | **Read-only** por defecto | Monitorizar sin alterar |
 | Deployment | **Sin** autorización directa | No se aprueba a sí mismo |
 
-## 10. PASS, FAIL y ESCALATE
+## PASS, FAIL y ESCALATE
 
 El LLM interpreta, investiga, propone escenarios y explica riesgos. **Las reglas obligatorias las evalúa código determinista.**
 
 | Veredicto | Significado | Consecuencia |
 |---|---|---|
 | **PASS** | Evidencias suficientes; se cumplen todos los controles obligatorios del alcance evaluado | El Policy Engine permite avanzar si las demás condiciones también se cumplen |
-| **FAIL** | Incumplimiento confirmado: requisito, control obligatorio o condición de calidad bloqueante | El núcleo genera un `C14 RemediationRequest` |
-| **ESCALATE** | Requisitos contradictorios, evidencia insuficiente, riesgo crítico, límites superados o excepción que necesita autorización | El núcleo genera un `C17 DecisionRequest` |
+| **FAIL** | Incumplimiento confirmado: requisito, control obligatorio o condición de calidad bloqueante | El núcleo genera un `C11 RemediationRequest` |
+| **ESCALATE** | Requisitos contradictorios, evidencia insuficiente, riesgo crítico, límites superados o excepción que necesita autorización | El núcleo genera un `C13 DecisionRequest` |
 
 ### Regla imprescindible (POL-012)
 > **La ausencia de evidencia nunca se interpreta como evidencia de éxito.**
@@ -257,15 +141,15 @@ Por eso cada requisito tiene un estado explícito. **Una tasa de aprobación glo
 ### Severidad y alcance del bloqueo
 Cada hallazgo tiene una **severidad** (`blocker` · `critical` · `high` · `medium` · `low`) y un **alcance de bloqueo** (`development` · `merge` · `release` · `production`). Un test no crítico fallido no bloquea siempre la release. Una vulnerabilidad crítica bloquea siempre, y solo el humano puede eximirla.
 
-## 11. Qué NO hace el QE
+## Qué NO hace el QE
 
 | No debe | Quién debe hacerlo |
 |---|---|
 | Inventar requisitos de negocio | PO / BA |
-| Aprobar modificaciones de las políticas que lo gobiernan | Humano (policy governance) |
+| Aprobar cambios en las reglas que lo gobiernan | Persona (siempre) |
 | Implementar la funcionalidad que verifica | Developer |
 | Modificar silenciosamente la spec aprobada | PO (nueva versión) |
-| Declarar una release aprobada por decisión propia | Policy Engine + humano (L3+) |
+| Declarar una release aprobada por decisión propia | Orquestador por reglas (con la recomendación del QE) |
 | Cambiar resultados fallidos para conseguir un PASS | **Nadie** |
 | Ocultar tests omitidos o flaky | El QE debe reportarlos |
 | Resolver por su cuenta excepciones críticas | Humano autorizado |
@@ -274,7 +158,7 @@ Cada hallazgo tiene una **severidad** (`blocker` · `critical` · `high` · `med
 
 Ante una excepción, el QE puede preparar una evaluación de riesgo y proponer medidas compensatorias, pero la autorización la da la autoridad que corresponde.
 
-## 12. Modelos por instancia
+## Modelos por instancia
 
 | Instancia | L1 | L2 | L3 | L4 |
 |---|---|---|---|---|
@@ -287,7 +171,7 @@ Ante una excepción, el QE puede preparar una evaluación de riesgo y proponer m
 
 Restricciones: A4a ≠ modelo del PO; A4b ≠ modelo del Developer (POL-011, **hipótesis en medición**: si el benchmark demuestra que no aporta, se elimina). Fable solo en L3–L4.
 
-## 13. Herramientas
+## Herramientas
 
 | Ámbito | Herramienta |
 |---|---|
@@ -301,11 +185,11 @@ Restricciones: A4a ≠ modelo del PO; A4b ≠ modelo del Developer (POL-011, **h
 | Reporting | Allure Report |
 | Evaluación de LLM y agentes | DeepEval, Ragas (RAG), Promptfoo (prompts y seguridad) |
 | Observabilidad | OpenTelemetry |
-| Gates | Open Policy Agent (el QE **propone** las reglas, el humano las aprueba) |
+| Gates | Reglas del orquestador (el QE **propone** cambios, una persona los aprueba) |
 
 Se adoptan de forma incremental, según los casos de uso que vayan apareciendo.
 
-## 14. Cómo se mide el valor del QE
+## Cómo se mide el valor del QE
 
 | Perspectiva | Pregunta | Indicadores |
 |---|---|---|
@@ -318,30 +202,3 @@ Que un QE encuentre más defectos no lo hace mejor: puede estar verificando soft
 
 **¿Quién evalúa al QE?** No puede auto-evaluarse. Se usan benchmarks con **ground truth determinista** (defectos sembrados y golden datasets), A4d con un modelo distinto, y revisión humana periódica de los resultados.
 
-## 15. Estructura interna recomendada (código)
-
-```
-quality-engineer/
-├── agent/              instructions/ context/ tools/ runtime/
-├── specification-engineering/   requirements-validator/ acceptance-criteria/ business-invariants/ specification-reports/
-├── risk-engine/        risk-assessment/ risk-classification/ test-prioritization/
-├── test-engineering/   test-strategy/ test-design/ test-generation/ regression-selection/ exploratory-testing/
-├── quality-harness/    execution/ datasets/ environments/ fixtures/ evidence-collection/
-├── independent-verification/   requirement-/ code-/ api-/ security-/ non-functional-verification/
-├── agent-evaluation/   benchmarks/ evaluation-datasets/ model-evaluation/ agent-regression/
-├── guardrails/         quality-gates/ policy-validation/ remediation/
-├── quality-platform/   api/ services/ integrations/
-├── reliability/        production-validation/ observability/ incident-feedback/
-├── metrics/            quality-metrics/ agent-metrics/ reporting/
-└── contracts/          → enlaza con /contracts (fuente única, sin duplicar esquemas)
-```
-
-## 16. Roadmap del QE (alineado con el de la fábrica)
-
-| Fase | Capacidades | Resultado |
-|---|---|---|
-| 1 Core Quality Agent | Contratos Pydantic, spec validation, trazabilidad, riesgo básico, estrategia de tests, generación de casos, C13, PASS/FAIL/ESCALATE | Recibe una historia, evalúa su calidad y verifica una implementación |
-| 2 Independent Verification | GitHub, análisis de PR, Pytest/Playwright, API y contract testing, regresión, evidencias por commit, C14 | Comprueba de forma independiente lo que hace el Developer |
-| 3 Quality Harness | Datasets, entornos, ejecución reproducible, flaky detection, mutation, property-based, evidence repository | Verificación reproducible y escalable |
-| 4 Agent Evaluation & Governance | Benchmarks de agentes, LLM eval, regresión de prompts, uso de tools, quality gates en OPA, remediación acotada | La fábrica se evalúa a sí misma |
-| 5 Platform & Reliability | Quality APIs, self-service, validación en producción, SLI/SLO, feedback de incidentes | El QE se convierte en plataforma transversal |

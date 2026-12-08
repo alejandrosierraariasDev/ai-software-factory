@@ -1,27 +1,87 @@
 # AI-Native Software Factory — Adaptive SDD
 
-| Directorio / fichero | Contenido |
+**Versión de la metodología: 0.6.0** · ver [CHANGELOG.md](CHANGELOG.md) (todo cambio de metodología cambia la versión).
+
+Fábrica de software con agentes de IA en la que un **orquestador sin IA** decide con reglas, **no se confía en ningún agente**, cada agente trabaja **sin el contexto de los demás** y el **QE vigila cada paso**. Una persona interviene solo como **última opción**.
+
+## Índice
+| Fichero / directorio | Contenido |
 |---|---|
-| **[MAPA.md](MAPA.md)** | **Resumen en lenguaje llano:** qué hace cada agente, contratos, jerarquía y dónde entra una persona |
-| **[PRINCIPIOS.md](PRINCIPIOS.md)** | **Las 4 premisas que mandan:** P0 no fiarse de los agentes · P1 orquestador sin LLM · P2 aislamiento de contexto · P3 el QE vigila cada paso |
-| **[STACK.md](STACK.md)** | Tecnologías elegidas y qué entra en la primera versión |
-| **[MVP.md](MVP.md)** | **Punto de partida:** esqueleto L1 con 3 agentes y 6 contratos, benchmark sintético y criterios para crecer |
-| [ARQUITECTURA_ADAPTIVE_SDD.md](ARQUITECTURA_ADAPTIVE_SDD.md) | Visión general, niveles L0–L4 y razonamiento de diseño |
-| [control-plane/](control-plane/README.md) | **Orquestador 100 % determinista** (Workflow Engine, Policy Engine, Exception Handler, Contract Verifiers, Context Firewall, Rigor Engine), Model Router, Contract Registry, Human Gateway, Delivery Pipeline, concurrencia y seguridad |
-| [agents/](agents/README.md) | Agentes de ejecución: PO, Architect, Developer, **Quality Engineer (5 instancias)** y Delivery |
-| [contracts/](contracts/README.md) | Sobre común, contratos C01–C25, flujo, invalidación en cascada y matriz productor × consumidor |
+| [PRINCIPIOS.md](PRINCIPIOS.md) | Las 4 premisas que mandan sobre todo lo demás |
+| [MVP.md](MVP.md) | Primera versión: qué entra, benchmark y criterios para crecer |
+| [STACK.md](STACK.md) | Tecnologías y qué entra en la primera versión |
+| [control-plane/](control-plane/README.md) | El orquestador (código, sin IA): flujo, reglas, comprobadores, cortafuegos de contexto, excepciones, nivel de exigencia, métricas. En `futuro/`: concurrencia, seguridad y despliegue |
+| [agents/](agents/README.md) | Agentes con IA: PO, Investigador de fuentes, Architect, Developer y QE (5 especialistas) |
+| [contracts/](contracts/README.md) | Los 16 contratos, su flujo, la invalidación por ID y la matriz productor × consumidor |
 
-## Principios transversales (resumen)
-0. **No fiarse de ningún agente (incluido el QE):** afirmación ≠ evidencia; todo se verifica mecánicamente.
-1. Los LLM producen artefactos; el control plane (sin LLM) verifica y decide; lo imprevisto se escala al humano.
-2. **El código produce la evidencia; el LLM produce el juicio** (POL-019).
-3. La ausencia de evidencia no es éxito (POL-012).
-4. El Developer no ve ningún test del QE; las disputas las resuelve la spec. El merge exige que coincidan el QE y las reglas.
-5. Invalidación por ID, no por documento.
-6. Clasificación en dos fases con sondeo de impacto; L0 solo por allowlist determinista.
-7. Fable solo en L3–L4; POL-011 (diversidad de modelos) es una hipótesis que se mide.
-8. Los artefactos son datos, no instrucciones (prompt injection).
-9. Agentes sin estado y sin los argumentos de los demás; el evaluador deriva a ciegas antes de leer.
-10. Trabajo en rebanadas verticales con el QE en cada traspaso (no es una cascada).
+Resumen en lenguaje llano de **qué hace cada agente, con quién se relaciona, qué se pasan y quién manda**. El detalle está en cada ficha de `agents/`, en `contracts/` y en `control-plane/`.
 
-> **Fuente de verdad:** los ficheros de `control-plane/`, `agents/` y `contracts/` prevalecen sobre `ARQUITECTURA_ADAPTIVE_SDD.md`. En particular, la numeración de contratos (§6.3) y la tabla de modelos (§5.3) de ese documento están sustituidas por `contracts/README.md` y `control-plane/model-router.md`.
+## 1. Jerarquía
+
+```
+NIVEL 0   Persona (dueño de la fábrica)  ← solo como ÚLTIMA OPCIÓN y para cambiar las reglas
+              ▲ escalados
+NIVEL 1   ORQUESTADOR (código, sin IA)   ← decide TODO con reglas fijas y reproducibles
+          comprueba lo que dicen los agentes · reparte el contexto mínimo · aplica reglas · escala
+              ▲ contratos (documentos estructurados)        ▼ peticiones (plantillas)
+NIVEL 2   Agentes con IA (pares, ninguno manda sobre otro, ninguno se fía de otro)
+          PO · Investigador de fuentes · Architect · Developer · QE (5 especialistas)
+              ▼
+NIVEL 3   Ayudantes temporales de cada agente (con menos permisos que él)
+```
+
+- **Ningún agente habla con otro.** Todo pasa por el orquestador en forma de contrato.
+- **Cada vez que se llama a un agente, empieza de cero** (sin memoria ni razonamientos ajenos).
+- **Lo que afirma un agente se comprueba** con git, la CI o las fuentes antes de aceptarlo.
+
+## 2. Agentes y su alcance
+
+| Agente | Qué hace | Qué NO hace | Lee | No ve |
+|---|---|---|---|---|
+| **PO** | Requisitos, criterios de aceptación, requisitos no funcionales e invariantes; divide en rebanadas; **prioriza el backlog con fórmula fija** | Decidir el "cómo"; resolver dudas de negocio por su cuenta | Jira, transcripciones, Confluence/PRD, código actual y specs aprobadas (solo lectura) | Diseños, PR, resultados del QE, razonamientos ajenos |
+| **Investigador de fuentes** | Responde las dudas del PO **buscando en las fuentes y con cita literal** | Inventar respuestas (sin cita, se descarta) | La pregunta y las fuentes | El razonamiento del PO |
+| **Architect** (solo si hace falta) | Diseño, **división en tareas con ficheros permitidos**, modelo de amenazas, plan de despliegue y vuelta atrás | Escribir código, fijar límites de rendimiento (vienen del PO) | Spec aprobada, código, contratos de API, métricas | Razonamientos del PO o del Developer |
+| **Developer** | Código **siguiendo el diseño al pie de la letra**, sus tests unitarios y de integración, refactorización dentro de sus ficheros, migraciones previstas, dependencias de la lista aprobada, abre la PR | Desviarse del diseño, ver o tocar tests del QE, hacer merge | Spec, diseño, qué tests debe escribir él | **Ningún test del QE**, razonamiento del QE |
+| **QE · revisor de spec y diseño** | Lee las fuentes **a ciegas**, escribe lo que espera y compara con la spec; revisa el diseño igual; escribe la estrategia y los tests (todos ocultos al Developer), cada test trazado a la spec | Corregir la spec él mismo | Fuentes, luego spec y diseño (sin argumentos) | Razonamiento del PO y del Architect |
+| **QE · verificador** | Vigila **cada push** (tests automáticos, sin IA); al cerrar la rebanada ejecuta todo **antes** de leer el código y emite hallazgos con su causa | Decidir el merge solo; parar al Developer por su cuenta | Resultados, cambios en el código, spec | Notas, commits y justificaciones del Developer |
+| **QE · release y producción** | Informe de si la release está lista; vigila métricas tras desplegar; pide vuelta atrás; analiza fallos escapados; interpreta tendencias | Calcular cifras (lo hace el motor de métricas) | Informes de calidad y métricas ya calculadas | — |
+| **QE · evaluador de agentes** | Mide a todos los agentes, también al QE; analiza los fallos trampa | Cambiar el catálogo de trampas (lo mantiene una persona) | Trazas y resultados | — |
+| **QE · plataforma** | Mantiene las herramientas de test | Cambiar reglas, verificadores o trampas | Herramientas | — |
+
+## 3. Flujo de una rebanada y contratos
+
+| Paso | De → a | Contrato | Quién da el visto bueno |
+|---|---|---|---|
+| 1 | Persona/Jira → orquestador | Entrada del item | — |
+| 2 | Orquestador → PO | Petición de spec | — |
+| 3 | PO → orquestador | **Spec** (con citas literales y rebanadas) | Comprobaciones automáticas + **QE a ciegas**; hasta 3 rondas |
+| 3b | PO → Investigador (vía orquestador) | Pregunta / respuesta con cita | Script: la cita existe |
+| 4 | Architect → orquestador (si hace falta) | **Diseño** + tareas + amenazas + despliegue | Comprobaciones automáticas + **QE a ciegas**; hasta 3 rondas |
+| 5 | QE → orquestador | **Estrategia y tests ocultos** (trazados a la spec) | Comprobación automática de cobertura y trazas |
+| 6 | Developer → orquestador | **Entrega** (PR, lo que ha cambiado) | Script: coincide con git y con los ficheros permitidos; tests automáticos en cada push |
+| 7 | QE verificador → orquestador | **Informe de evidencia** (cifras de la herramienta + hallazgos del QE) | **El QE y las reglas deben coincidir**; si discrepan, un segundo QE |
+| 8 | Orquestador → Developer | **Fallos por comportamiento** (sin el test) | 2 intentos y después la escalera |
+| 9 | QE release → orquestador | **Informe de release** | Reglas del orquestador + QE coincidentes |
+| 10 | Pipeline → producción | Despliegue | Vuelta atrás automática por umbrales |
+| 11 | QE producción → orquestador | **Informe de producción** y fallos escapados | — |
+
+## 4. Reglas de desacuerdo (todas automáticas)
+
+| Situación | Qué pasa |
+|---|---|
+| PO y QE no coinciden en la spec | Nueva versión del PO con las diferencias; hasta 3 rondas |
+| Architect y QE no coinciden en el diseño | Igual, 3 rondas |
+| Duda de negocio | Investigador de fuentes; persona solo si no hay respuesta en ninguna fuente |
+| El Developer no consigue arreglarlo | 2 intentos → modelo más potente → Architect → vuelta a la spec |
+| El Developer dice que un test está mal | **La spec manda:** un script comprueba si lo esperado sale literalmente de la spec; si no aclara, vuelve al PO |
+| El QE aprueba y las reglas no, o al revés | Segundo QE distinto, sin ver al primero |
+| Un agente afirma algo falso | Se rechaza y se repite en una sesión nueva; a la segunda, se escala |
+| El QE no detecta un fallo trampa | Su informe no vale y se escala |
+
+## 5. Dónde entra una persona
+
+**Siempre (gobierno de la fábrica):** cambiar reglas, umbrales o modelos; bajar el nivel de exigencia de un item; aceptar un fallo conocido; ampliar presupuesto o permisos; mantener el catálogo de fallos trampa; operaciones irreversibles en producción.
+
+**Solo como última opción:** cuando se agota alguno de los caminos de la tabla anterior, o cuando pasa algo que no está en las reglas (y entonces se añade una regla nueva).
+
+**Nunca:** aprobar specs, diseños, merges o releases cuando las comprobaciones y el QE coinciden, **ni siquiera en pagos o datos personales**.

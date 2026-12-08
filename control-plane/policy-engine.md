@@ -18,32 +18,31 @@
 
 | ID | Política | Condición |
 |---|---|---|
-| POL-001 | Requirement completeness | No se aprueba una historia sin requisitos ni AC (C07 PASS) |
+| POL-001 | Requirement completeness | No se aprueba una historia sin requisitos ni AC (C06 PASS) |
 | POL-002 | Test traceability | Toda historia desarrollable tiene una `C08 QualityStrategy` que cubre cada AC |
 | POL-003 | PR validation | No hay merge sin los quality gates obligatorios del nivel |
-| POL-004 | Independent QA | No se acepta una implementación solo con tests del Developer; C13 debe incluir evidencias `produced_by: qe-*` |
+| POL-004 | Independent QA | No se acepta una implementación solo con tests del Developer; C10 debe incluir evidencias `produced_by: qe-*` |
 | POL-005 | Jira traceability | Cada PR está vinculada a su issue y a sus requisitos |
-| POL-006 | Version integrity | Cada evidencia identifica commit, spec, dataset y harness; un push nuevo invalida C13 |
-| POL-007 | Defect management | Todo defecto confirmado genera o actualiza un C22 / issue de Jira |
-| POL-008 | Release readiness | No hay release sin C19 PASS y C20 con todas las evidencias |
+| POL-006 | Version integrity | Cada evidencia identifica commit, spec, dataset y harness; un push nuevo invalida C10 |
+| POL-007 | Defect management | Todo defecto confirmado genera o actualiza un C15 / issue de Jira |
+| POL-008 | Release readiness | No hay release sin C14 PASS y C14 con todas las evidencias |
 | POL-009 | Security | Una vulnerabilidad `critical` implica ESCALATE; nunca se ignora automáticamente |
-| POL-010 | Human escalation | Las excepciones de alto riesgo y los waivers exigen C18 |
+| POL-010 | Human escalation | Las excepciones de alto riesgo y los waivers exigen C13 |
 | **POL-011** | **Model independence** *(hipótesis en medición)* | `verifier_model ≠ developer_model`; `spec_reviewer_model ≠ po_model`; `judge_model ≠ evaluated_model`. Se mantiene mientras el benchmark no demuestre que no aporta (ver `model-router.md`). La regla del juez es permanente |
 | **POL-012** | **Absence of evidence** | Un requisito `NOT_VERIFIED` o `BLOCKED` nunca cuenta como superado; uno `critical` sin verificar bloquea el merge |
 | **POL-013** | **Rigor floor** | `nivel ≥ suelo`; solo el humano puede bajar un nivel |
-| **POL-014** | **Self-governance** | Ningún agente puede modificar `policies/`, `routing.yaml`, los límites de autonomía ni los datasets de evaluación sin C18 |
-| **POL-015** | **Agent change promotion** | Un cambio de modelo, prompt, tool o harness requiere un C23 sin degradación y un C18 |
+| **POL-014** | **Self-governance** | Ningún agente puede modificar `policies/`, `routing.yaml`, los límites de autonomía ni los datasets de evaluación sin C13 |
+| **POL-015** | **Agent change promotion** | Un cambio de modelo, prompt, tool o harness requiere un C16 sin degradación y un C13 |
 | **POL-016** | **Source grounding** | Cada `REQ` de C04 tiene un `source_ref` con una **cita literal** que existe en la fuente (lo comprueba un script, no un LLM). Si la cita no aparece, el requisito se rechaza |
-| ~~POL-017~~ | ~~Spec sampling~~ *(retirada 2026-12-08)* | Sustituida por la lectura independiente del QE (POL-022). El humano solo ve la spec si PO y QE no coinciden tras 3 rondas |
-| **POL-018** | **Scope isolation** | No se pasa a `IMPLEMENTING` si hay una reserva de escritura incompatible sobre los mismos componentes ([concurrency.md](concurrency.md)) |
-| **POL-019** | **Evidence provenance** | Los campos de C13/C15 con `provenance: harness` (cifras, estados por requisito, resultados) deben venir firmados por el harness o la CI. Si los escribe un LLM, deny |
+| **POL-018** | **Scope isolation** | No se pasa a `IMPLEMENTING` si hay una reserva de escritura incompatible sobre los mismos componentes ([concurrency.md](futuro/concurrency.md)) |
+| **POL-019** | **Evidence provenance** | Los campos de C10 con `provenance: harness` (cifras, estados por requisito, resultados) deben venir firmados por el harness o la CI. Si los escribe un LLM, deny |
 | **POL-020** | **L0 allowlist** | L0 solo si el diff real cumple la allowlist determinista (rutas y tamaño). Si no, pasa a L1 y se cancela el auto-merge |
 | **POL-021** | **Context isolation** (P2) | El Registry nunca entrega campos `argument` a un consumidor con permiso `verify` o `validate` |
-| **POL-022** | **Blind-first** (P2) | C07 y C13 sin una derivación o ejecución ciega previa registrada ⇒ rechazados |
+| **POL-022** | **Blind-first** (P2) | C06 y C10 sin una derivación o ejecución ciega previa registrada ⇒ rechazados |
 | **POL-023** | **Stateless agents** (P2) | Cada invocación tiene un `session_id` nuevo; no se reutilizan sesiones ni historial |
 | **POL-024** | **Verified claims** (P0) | Ningún contrato se acepta sin pasar su Contract Verifier; un `false_claim` ⇒ rechazo |
 | **POL-025** | **QE on every handoff** (P3) | Ninguna transición entre agentes sin el control del QE que corresponde a ese tipo de artefacto |
-| **POL-026** | **Canary integrity** (P0) | Un C13 de un item con canarios no detectados es inválido |
+| **POL-026** | **Canary integrity** (P0) | Un C10 de un item con canarios no detectados es inválido |
 | **POL-027** | **No reputation** (P0) | La profundidad de verificación depende solo del nivel y del riesgo, nunca del historial del agente |
 | **POL-028** | **Deterministic control plane** (P1) | Ningún componente del control plane invoca un LLM; el *replay test* de decisiones debe pasar en la CI |
 
@@ -52,12 +51,12 @@
 ```yaml
 # policies/data/levels.yaml (lo consume Rego)
 levels:
-  L0: { required_contracts: [C11, C13],                    qe_checks: [lint, unit, sast],                                    human: [] }
-  L1: { required_contracts: [C04, C07, C08, C11, C13],     qe_checks: [acceptance, targeted_regression],                     human: [] }
-  L2: { required_contracts: [C04, C07, C08, C09, C11, C13], qe_checks: [acceptance, regression, contract, property, invariant], human: [] }
-  L3: { required_contracts: [C04, C07, C08, C09, C11, C13, C19], qe_checks: [..., mutation, performance, security, exploratory],
+  L0: { required_contracts: [C09, C10],                    qe_checks: [lint, unit, sast],                                    human: [] }
+  L1: { required_contracts: [C04, C06, C08, C09, C10],     qe_checks: [acceptance, targeted_regression],                     human: [] }
+  L2: { required_contracts: [C04, C06, C08, C07, C09, C10], qe_checks: [acceptance, regression, contract, property, invariant], human: [] }
+  L3: { required_contracts: [C04, C06, C08, C07, C09, C10, C14], qe_checks: [..., mutation, performance, security, exploratory],
         human: [spec_approval, release_approval] }
-  L4: { required_contracts: [..., C21],                     qe_checks: [..., second_independent_verifier],
+  L4: { required_contracts: [..., C14],                     qe_checks: [..., second_independent_verifier],
         human: [spec_approval, design_approval, release_approval, rollout_approval] }
 ```
 

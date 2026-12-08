@@ -1,4 +1,4 @@
-# Rigor Engine (antes Rigor Classifier) — determinista
+# Rigor Engine — determinista
 
 ## Identidad
 | Campo | Valor |
@@ -6,13 +6,13 @@
 | ID | `rigor-engine` |
 | Plano | Control |
 | Tipo | **Código**: reglas (Rego; Python en el MVP) + **análisis estático** del repositorio. **Sin LLM** (P1) |
-| Activación | Al entrar el item (provisional), tras C04 y C08 (refuerzo), tras C09 o el primer C11 (vinculante) y ante cada C16 |
+| Activación | Al entrar el item (provisional), tras C04 y C08 (refuerzo), tras C07 o el primer C09 (vinculante) y ante cada C12 |
 
 ## Misión
 Decidir **cuánta ingeniería necesita cada work item** (L0–L4) con reglas reproducibles. Con la misma entrada, siempre el mismo nivel.
 
 ## Por qué sin LLM
-La versión anterior combinaba una propuesta LLM con un suelo de reglas. Eso violaba P1: el nivel decide qué controles se aplican, y que un LLM pueda proponerlo convierte a un agente no verificado en el que decide cuánto se verifica. Ahora:
+El nivel decide qué controles se aplican. Si un LLM pudiera proponerlo, un agente no verificado decidiría cuánto se le verifica (contra P1). Por eso:
 - los **hechos** salen del **análisis estático** (no de un LLM que lee el repo);
 - el **juicio de riesgo** lo hace el QE en el Execution Plane (C08) y **solo puede subir** el nivel;
 - la duda se resuelve **por defecto hacia arriba** y lo imprevisto se escala.
@@ -21,11 +21,11 @@ La versión anterior combinaba una propuesta LLM con un suelo de reglas. Eso vio
 | Hecho | Fuente determinista |
 |---|---|
 | Rutas y módulos afectados (estimación) | Ticket → búsqueda léxica de símbolos y rutas mencionadas + **grafo de dependencias** (imports) para calcular el radio de impacto |
-| Rutas y módulos reales | `git diff` (fase vinculante) o `C09.components_affected` verificado |
+| Rutas y módulos reales | `git diff` (fase vinculante) o `C07.components_affected` verificado |
 | Criticidad de cada ruta | `criticality-map.yaml` versionado (por ejemplo: `payments/** = critical`, `auth/** = high`, `docs/** = low`) + CODEOWNERS |
 | Migraciones, auth, API pública | Patrones de ruta (`migrations/**`, `auth/**`) + diff del contrato OpenAPI |
 | Clases de datos | `C04.data_classification` **cruzado con un escaneo** de patrones (PII, IBAN…) en la fuente y en el diff |
-| Historial de defectos | C22 por ruta (consulta) + churn de git |
+| Historial de defectos | C15 por ruta (consulta) + churn de git |
 | Ambigüedad | Número de C05 abiertos y `assumptions` con `business: true` en C04 (recuento) |
 | Riesgo por requisito | `C08.risk_assessment` del QE: **dato de entrada que solo sube** |
 | Error budget | Observabilidad (valor numérico) |
@@ -36,9 +36,9 @@ La versión anterior combinaba una propuesta LLM con un suelo de reglas. Eso vio
 |---|---|---|---|
 | **Provisional** | Al entrar (C01) | Ticket, análisis estático estimado, metadatos | `nivel = max(suelo(hechos_estimados), 1)`. **L0 solo si se cumple la allowlist**; ante la duda, L1 |
 | **Refuerzo** | Tras C04 y C08 | Clases de datos, ambigüedad, riesgo del QE | `nivel = max(nivel, suelo(hechos_spec), map(riesgo_QE))` |
-| **Vinculante** | Tras C09 (L2+) o el primer C11 (L0–L1) | Hechos reales (diff o diseño verificado) | `nivel = max(nivel, suelo(hechos_reales))` |
+| **Vinculante** | Tras C07 (L2+) o el primer C09 (L0–L1) | Hechos reales (diff o diseño verificado) | `nivel = max(nivel, suelo(hechos_reales))` |
 
-**El nivel solo sube** entre fases. Bajarlo requiere un C18 humano (POL-013).
+**El nivel solo sube** entre fases. Bajarlo requiere un C13 humano (POL-013).
 
 Mapeo del riesgo del QE: `low → 1`, `medium → 2`, `high → 3`, `critical → 4`, aplicado al **máximo** de los requisitos.
 
@@ -64,13 +64,13 @@ floor := max(floors)
 L0 solo si **todas** se cumplen: rutas en la allowlist, diff de 50 líneas o menos y sin dependencias, salvo un bump *patch* en la allowlist. En la fase vinculante se comprueba con el diff real; si no cumple, el item pasa a L1 y se cancela el auto-merge.
 
 ## Calibración (sin LLM, con el humano)
-- El motor de métricas y A4d miden los **defectos escapados por nivel**. Si los items de un nivel escapan defectos, se **propone** una regla de suelo nueva (C24 → C17).
+- El motor de métricas y A4d miden los **defectos escapados por nivel**. Si los items de un nivel escapan defectos, se **propone** una regla de suelo nueva (informe de métricas → C13).
 - El humano aprueba los cambios en `criticality-map.yaml` y en las reglas (POL-014).
 
 ## Contratos
 | Consume | Produce |
 |---|---|
-| `C01` · `C04` · `C08` · `C09` / `C11` · `C16` | `C02 RigorAssessment` (`phase: provisional | reinforced | binding`) |
+| `C01` · `C04` · `C08` · `C07` / `C09` · `C12` | `C02 RigorAssessment` (`phase: provisional | reinforced | binding`) |
 
 ## Métricas
 - Tasa de infra-clasificación (defectos escapados que indican que hacía falta un nivel más alto).

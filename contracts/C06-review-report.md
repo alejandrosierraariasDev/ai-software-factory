@@ -1,4 +1,4 @@
-# C07 — SpecificationQualityReport
+# C06 — SpecificationQualityReport
 
 | Campo | Valor |
 |---|---|
@@ -15,9 +15,9 @@ Informar de si la spec es **completa, consistente, no ambigua y verificable**, c
 spec_quality_report:
   subject: spec | design              # el mismo contrato cubre la revisión de spec y la de diseño
   spec_ref: C04@version
-  design_ref: C09@version | null
-  blind_derivation:                   # se publica ANTES de recibir C04/C09 (POL-022)
-    published_at: datetime            # el Registry comprueba que es anterior al acceso a C04/C09
+  design_ref: C07@version | null
+  blind_derivation:                   # se publica ANTES de recibir C04/C07 (POL-022)
+    published_at: datetime            # el Registry comprueba que es anterior al acceso a C04/C07
     source_refs: [uri]
     expected_requirements: [ { id: BD-1, statement: string, quote: string } ]
     expected_invariants: [string]
@@ -52,7 +52,7 @@ spec_quality_report:
   risks_identified: [ { ref: REQ-..., risk: string, level: low | medium | high | critical } ]
   open_questions: [string]          # se convierten en C05
   recommendations: [string]
-  reclassification_suggested: bool  # si es true, también emite C16
+  reclassification_suggested: bool  # si es true, también emite C12
 ```
 
 ## Validación
@@ -61,6 +61,6 @@ spec_quality_report:
 - Cada hallazgo referencia al menos un ID de C04.
 
 ## Relaciones
-- **Depende de:** C06 (→ C04).
+- **Depende de:** C03 (→ C04).
 - Si es FAIL, vuelve a C03 (nueva ronda) con `prior_feedback_ref`.
 - Las `open_questions` generan C05.

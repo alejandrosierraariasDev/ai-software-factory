@@ -1,6 +1,6 @@
 # Stack tecnológico
 
-Decisiones del 2026-12-08, partiendo de la propuesta del usuario y ajustadas a [PRINCIPIOS.md](PRINCIPIOS.md): orquestador sin IA, no fiarse de los agentes, aislamiento de contexto y QE en cada paso.
+Tecnologías elegidas, ajustadas a [PRINCIPIOS.md](PRINCIPIOS.md): orquestador sin IA, no fiarse de los agentes, aislamiento de contexto y QE en cada paso.
 
 > **Claude es la capa de inteligencia, no la arquitectura.** El orquestador (código) controla el flujo; Claude solo trabaja dentro de los pasos que necesitan juicio, y su resultado se comprueba antes de aceptarlo.
 
@@ -10,9 +10,9 @@ Decisiones del 2026-12-08, partiendo de la propuesta del usuario y ajustadas a [
 |---|---|---|---|
 | Lenguaje | **Python 3.12+** | Sí | Todo el ecosistema (Agent SDK, LangGraph, Pydantic, herramientas de test) |
 | IA | **Claude** (Sonnet, Opus y Fable según agente y riesgo) | Sonnet + Opus | La variedad de modelos queda dentro de Claude; un segundo proveedor solo si se mide que aporta |
-| Ejecución de agentes | **Claude Agent SDK para todos los agentes** | Sí | Permisos y bloqueos por código (hooks que impiden escribir fuera de los ficheros permitidos), sesión nueva por llamada. PO, Investigador y Architect solo con herramientas de lectura |
+| Ejecución de agentes | **Claude Code en modo no interactivo (`claude -p`) con tu suscripción**, un proceso por llamada | Sí | Mismas capacidades que el Agent SDK: herramientas permitidas por agente, hooks que impiden escribir fuera de los ficheros permitidos, salida en JSON y sesión nueva en cada llamada. PO, Investigador y Architect solo con herramientas de lectura. Se envuelve en una interfaz propia para poder pasar al Agent SDK con clave de API sin tocar el resto |
 | Orquestación | **LangGraph, sin ningún paso con IA dentro** | Sí | Estado guardado, reintentos y pausas. Los agentes son llamadas externas cuyo resultado se comprueba |
-| Reglas del orquestador | **OPA (Rego) desde el inicio** | Sí | Reglas en un lenguaje declarativo, separadas del código y testeadas con `opa test`. Se ejecuta como binario local (`opa eval`) o servidor en Docker |
+| Reglas del orquestador | **Python primero** (funciones puras con tests) → OPA cuando haya muchas reglas estables | Python | Un solo lenguaje al empezar. Las reglas son funciones puras `(datos) → decisión`, sin acceso a red ni a LLM, para que pasarlas a OPA sea traducirlas una a una |
 | Contratos | **Pydantic + JSON Schema** | Sí | Contratos tipados y versionados; cada campo marcado como hecho, afirmación o argumento |
 | Comprobación de afirmaciones | **Python + git** | Sí | Scripts que comparan lo que dice cada agente con `git diff`, la CI y las fuentes |
 | Persistencia | **SQLite** → PostgreSQL más adelante | SQLite | Un fichero, sin instalación. Estado de LangGraph, contratos, eventos y métricas. Se migra cuando haya concurrencia real |
@@ -29,7 +29,15 @@ Decisiones del 2026-12-08, partiendo de la propuesta del usuario y ajustadas a [
 Kubernetes, Kafka, Redis, microservicios y Next.js. Primero hay que demostrar que el flujo funciona y que sus decisiones son fiables.
 
 ## Acceso a Claude
-La aplicación necesita una **clave de API de Anthropic** con facturación. Una suscripción Pro o Max sirve para usar Claude Code, pero no para que tu propia aplicación llame a Claude.
+**Decisión: usar la suscripción (Pro/Max) a través de Claude Code en modo no interactivo**, para desarrollar y probar en local sin facturación por uso.
+
+Riesgos que hay que vigilar:
+| Riesgo | Mitigación |
+|---|---|
+| **Términos de uso:** la suscripción está pensada para uso personal de Claude Code; automatizar una fábrica puede quedar fuera de lo permitido | Revisar los términos vigentes antes de construir encima; mantener el uso personal y local |
+| **Límites de uso** de la suscripción (por ventana de tiempo) | El orquestador cuenta las llamadas y pausa al acercarse al límite; benchmark pequeño |
+| **Elegir modelo y esfuerzo** por agente | Se pasa en cada llamada (`--model`); comprobar qué modelos incluye tu plan |
+| Cambiar a clave de API más adelante | Todos los agentes se llaman a través de una sola interfaz (`AgentRunner`); cambiar de Claude Code a Agent SDK es cambiar esa pieza |
 
 ## Correspondencia con la arquitectura
 
@@ -39,11 +47,11 @@ La aplicación necesita una **clave de API de Anthropic** con facturación. Una 
                     ▼
 ORQUESTADOR (Python, sin IA) ──────────────────────────────┐
   LangGraph (flujo, estado en SQLite)                       │
-  OPA (reglas)          Pydantic (contratos)                │
+  Reglas (Python)       Pydantic (contratos)                │
   Comprobadores (git, CI, fuentes)   Motor de métricas (SQL)│
                     │ peticiones / contratos                 │
                     ▼                                        │
-AGENTES (Claude Agent SDK, un contenedor Docker cada uno)   │
+AGENTES (Claude Code `claude -p` con tu suscripción, un contenedor Docker cada uno)   │
   PO · Investigador · Architect   → solo lectura             │
   Developer                       → escribe en su rama       │
   QE (5)                          → repositorio de tests propio, oculto al Developer

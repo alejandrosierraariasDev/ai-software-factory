@@ -1,9 +1,9 @@
-# C22 — DefectReport
+# C15 — DefectReport
 
 | Campo | Valor |
 |---|---|
 | Productor | QE-A4b (verificación) · QE-A4c (producción) |
-| Consumidores | Núcleo (validate: ¿bloquea?), Jira (sync), Motor de métricas (read), Developer (vía C14), QE-A4d (read) |
+| Consumidores | Núcleo (validate: ¿bloquea?), Jira (sync), Motor de métricas (read), Developer (vía C11), QE-A4d (read) |
 | Niveles | Todos |
 
 ## Propósito
@@ -28,7 +28,7 @@ defect:
     release: "2.4.0" | null
   reproduction: { steps: [string], evidence_ref: uri }
   status: open | in_remediation | fixed_pending_verification | verified_closed | reopened | deferred
-  closure_evidence_ref: C15@v | null    # solo se cierra con evidencia de re-verificación
+  closure_evidence_ref: C10@v | null    # solo se cierra con evidencia de re-verificación
 ```
 
 ## Flujo
@@ -38,10 +38,10 @@ defect:
 4. El Policy Engine decide si bloquea, según `blocking_scope`.
 5. Se vincula a historia, PR, commit y release.
 6. Se crea la tarea de corrección.
-7. Se emite C14.
+7. Se emite C11.
 8. El Developer implementa la corrección.
-9. QE-A4b verifica y ejecuta la regresión por riesgo (C15).
+9. QE-A4b verifica y ejecuta la regresión por riesgo (C10).
 10. Se actualiza Jira.
 11. Se recalculan las métricas.
 
-**Solo se cierra con evidencia** (`closure_evidence_ref`). Un defecto `deferred` necesita un C18 si su `blocking_scope` es `release` o `production`.
+**Solo se cierra con evidencia** (`closure_evidence_ref`). Un defecto `deferred` necesita un C13 si su `blocking_scope` es `release` o `production`.

@@ -1,9 +1,9 @@
-# C23 — AgentEvaluationReport
+# C16 — AgentEvaluationReport
 
 | Campo | Valor |
 |---|---|
 | Productor | QE-A4d Agent Evaluator |
-| Consumidores | Núcleo (validate: POL-015), Humano (approve una promoción vía C18), QE-A4e (read), Motor de métricas (read) |
+| Consumidores | Núcleo (validate: POL-015), Humano (approve una promoción vía C13), QE-A4e (read), Motor de métricas (read) |
 | Disparador | Evaluación continua por muestreo · **obligatorio** antes de promover un cambio de modelo, prompt, agente, tool, MCP, harness, política o routing |
 
 ## Propósito
@@ -38,5 +38,5 @@ agent_evaluation:
 
 ## Reglas
 - POL-015: `verdict == degrades` en una métrica crítica ⇒ deny de la promoción.
-- La promoción **siempre** requiere C18, porque es un cambio de configuración de la fábrica.
+- La promoción **siempre** requiere C13, porque es un cambio de configuración de la fábrica.
 - A4d no se evalúa a sí mismo; su evaluación usa ground truth y revisión humana.

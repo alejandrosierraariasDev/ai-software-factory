@@ -13,7 +13,7 @@ Fijar el **nivel de ingeniería** L0–L4 del item y, con él, los agentes que p
 ## Payload
 ```yaml
 assessment:
-  phase: provisional | reinforced | binding   # al entrar · tras C04+C08 · tras C09 o el primer C11
+  phase: provisional | reinforced | binding   # al entrar · tras C04+C08 · tras C07 o el primer C09
   static_impact:                        # análisis estático (grafo de dependencias, criticality-map, CODEOWNERS)
     estimated_paths: [string]
     estimated_modules: [string]
@@ -29,9 +29,9 @@ assessment:
   input_hash: string               # para el replay test (POL-028)
   previous_level: 0-4 | null       # en reclasificación
   trigger: intake | reclassification
-  trigger_ref: C16-id | null
+  trigger_ref: C12-id | null
 derived:                           # lo rellena el núcleo desde policies/data/levels.yaml
-  required_contracts: [C04, C07, ...]
+  required_contracts: [C04, C06, ...]
   qe_checks: [acceptance, regression, ...]
   human_gates: [spec_approval, ...]
   budget_usd: number | null
@@ -39,12 +39,12 @@ derived:                           # lo rellena el núcleo desde policies/data/l
 ```
 
 ## Validación (Policy Engine)
-- POL-013: `level_final ≥ level_floor`; si el item está en curso, `level_final ≥ previous_level` salvo que haya un C18.
+- POL-013: `level_final ≥ level_floor`; si el item está en curso, `level_final ≥ previous_level` salvo que haya un C13.
 - Si faltan hechos (análisis estático incompleto) ⇒ `level_final ≥ 1` y nunca L0.
 - Cada fase ⇒ `level_final ≥` el nivel de la fase anterior (nunca baja).
 - `level_final == 0` exige `l0_allowlist.eligible` (POL-020).
 - *Replay*: con el mismo `input_hash` y `rules_version`, el mismo `level_final` (POL-028).
 
 ## Relaciones
-- **Depende de:** C01, o C16 en reclasificación.
+- **Depende de:** C01, o C12 en reclasificación.
 - **Invalida:** nada. Una subida de nivel **añade** los contratos que exige el nuevo nivel y reutiliza los existentes.

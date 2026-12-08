@@ -15,7 +15,7 @@ Convertir requisitos, riesgos y políticas en una **estrategia de verificación 
 quality_strategy:
   id: QS-101
   spec_ref: C04@version
-  design_ref: C09@version | null
+  design_ref: C07@version | null
   rigor_ref: C02@version
 
   risk_assessment:                  # dominio 2: granularidad por requisito o componente
@@ -25,13 +25,13 @@ quality_strategy:
         dimensions: { business_impact: 4, failure_probability: 2, data_exposure: 3, security: 3,
                       technical_complexity: 2, dependencies: 1, reversibility: 4, operational_impact: 3 }
         level: low | medium | high | critical
-    aggregate_exceeds_rigor_level: bool    # true ⇒ C16
+    aggregate_exceeds_rigor_level: bool    # true ⇒ C12
 
   test_levels: [static, unit, component, integration, api, contract, e2e, regression,
                 smoke, exploratory, performance, security, resilience]
   techniques: [property_based, mutation, fuzz, metamorphic, differential, invariant]
 
-  visibility: hidden                # TODOS los tests del QE están ocultos al Developer (decisión 2026-12-08)
+  visibility: hidden                # TODOS los tests del QE están ocultos al Developer
   test_cases:
     - id: TC-AUTH-014
       requirement_ids: [REQ-AUTH-001]
@@ -99,6 +99,6 @@ developer_view:
 - L3+: `mutation` se aplica **solo a las líneas del diff**.
 
 ## Relaciones
-- **Depende de:** C04, C09 (L2+) y C02.
-- **Nueva versión:** invalida **solo** los resultados de C13/C15 de los `TC-*` modificados ([invalidación por ID](README.md#invalidación-por-id)).
-- Si `aggregate_exceeds_rigor_level` es true ⇒ C16.
+- **Depende de:** C04, C07 (L2+) y C02.
+- **Nueva versión:** invalida **solo** los resultados de C10 de los `TC-*` modificados ([invalidación por ID](README.md#invalidación-por-id)).
+- Si `aggregate_exceeds_rigor_level` es true ⇒ C12.

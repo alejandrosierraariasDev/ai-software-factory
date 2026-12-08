@@ -33,10 +33,10 @@ Los argumentos **no se pierden**: quedan en el Registry para el humano y para au
 Ejemplos aplicados:
 | Productor → evaluador | Lo que se elimina |
 |---|---|
-| Developer (C11) → QE-A4b | `technical_deviations[].reason`, `tests_skipped_or_modified[].reason`, `notes` |
+| Developer (C09) → QE-A4b | `technical_deviations[].reason`, `tests_skipped_or_modified[].reason`, `notes` |
 | PO (C04) → QE-A4a | `assumptions[].statement` se queda (es un hecho declarado); cualquier `rationale` se elimina |
-| Architect (C09) → QE-A4a/A4b | `key_decisions[].rationale`, `alternatives` |
-| QE-A4b (C13) → Developer (C14) | Razonamiento del QE, `risk_reassessment.reason`; solo esperado/obtenido/evidencia |
+| Architect (C07) → QE-A4a/A4b | `key_decisions[].rationale`, `alternatives` |
+| QE-A4b (C10) → Developer (C11) | Razonamiento del QE, `risk_reassessment.reason`; solo esperado/obtenido/evidencia |
 | QE-A4a (C08) → Developer | **Todos** los tests y datos de prueba del QE, `pyramid_rationale` |
 
 ### 3. Derivación ciega (*blind-first*)
@@ -44,8 +44,8 @@ El evaluador forma su criterio **antes** de ver el artefacto que evalúa. El Reg
 
 | Evaluador | Paso 1 (ciego) | Paso 2 | Paso 3 |
 |---|---|---|---|
-| QE-A4a (spec) | Lee **solo la fuente** (transcripción, ticket) y publica `blind_derivation`: sus propios requisitos, AC e invariantes esperados | Recibe C04 | Compara: lo que falta, lo que sobra, lo que se interpreta distinto (los hallazgos van a C07) |
-| QE-A4a (diseño) | Con C04 aprobada, lista los riesgos técnicos y RNF que el diseño **debe** abordar | Recibe C09 | Comprueba la cobertura |
+| QE-A4a (spec) | Lee **solo la fuente** (transcripción, ticket) y publica `blind_derivation`: sus propios requisitos, AC e invariantes esperados | Recibe C04 | Compara: lo que falta, lo que sobra, lo que se interpreta distinto (los hallazgos van a C06) |
+| QE-A4a (diseño) | Con C04 aprobada, lista los riesgos técnicos y RNF que el diseño **debe** abordar | Recibe C07 | Comprueba la cobertura |
 | QE-A4b (implementación) | El harness ejecuta todos los tests (ocultos del QE, del Developer, fallos trampa) | Recibe resultados + diff | Lee el código **después** de tener los resultados |
 
 ### 4. Sin canales laterales
@@ -58,5 +58,5 @@ La diversidad de modelos (POL-011) es una capa adicional que **se mide**. El ais
 
 ## Política
 - `POL-021 Context isolation`: el Registry rechaza cualquier petición de contexto que incluya campos `argument` hacia un consumidor con permiso `verify` o `validate`.
-- `POL-022 Blind-first`: C07 y C13 sin una derivación o ejecución previa registrada (por marca de tiempo de acceso) ⇒ rechazados.
+- `POL-022 Blind-first`: C06 y C10 sin una derivación o ejecución previa registrada (por marca de tiempo de acceso) ⇒ rechazados.
 - `POL-023 Stateless agents`: cada invocación tiene un `session_id` nuevo; reutilizarlo ⇒ error del runtime.

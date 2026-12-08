@@ -1,9 +1,9 @@
-# C09 — TechnicalDesign
+# C07 — TechnicalDesign
 
 | Campo | Valor |
 |---|---|
 | Productor | A2 Solution Architect |
-| Consumidores | Developer (read, implement), QE-A4a (read), QE-A4b (read), Humano (L4: approve vía C18), Núcleo (validate) |
+| Consumidores | Developer (read, implement), QE-A4a (read), QE-A4b (read), Humano (L4: approve vía C13), Núcleo (validate) |
 | Niveles | L2–L4 |
 | Estado del workflow | `DESIGNING` → `DESIGN_CHECK` → `STRATEGY` · `ESCALATED` (3 rondas sin coincidir) |
 
@@ -38,9 +38,9 @@ technical_design:
 ## Validación
 - Secciones obligatorias según el nivel (el esquema impide sobre-ingeniería en L2 y omisiones en L3+).
 - `evidence_refs` no vacío.
-- `data_migration.reversible: false` ⇒ el suelo pasa a L4 (C16 automático).
+- `data_migration.reversible: false` ⇒ el suelo pasa a L4 (C12 automático).
 - `compatibility: breaking` ⇒ ESCALATE.
 
 ## Relaciones
-- **Depende de:** C04 APPROVED, C07 PASS.
+- **Depende de:** C04 APPROVED, C06 PASS.
 - **Nueva versión:** invalida **solo** los `TC-*` de C08 que referencian las secciones cambiadas, y la implementación solo si cambian `components_affected` o `constraints_for_developer` ([invalidación por ID](README.md#invalidación-por-id)).

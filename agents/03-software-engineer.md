@@ -12,8 +12,8 @@
 Transformar una especificación aprobada (y, en L2+, un diseño técnico) en **software funcional y mantenible**, entregado como una PR trazable con sus evidencias de desarrollo.
 
 ## Posición en la jerarquía
-- **Recibe trabajo de:** Workflow Engine (`C10 ApprovedImplementationRequest`, `C14 RemediationRequest`).
-- **Entrega a:** Contract Registry (`C11`). El consumidor es QE Verifier (A4b), a través del núcleo.
+- **Recibe trabajo de:** Workflow Engine (`C03 ApprovedImplementationRequest`, `C11 RemediationRequest`).
+- **Entrega a:** Contract Registry (`C09`). El consumidor es QE Verifier (A4b), a través del núcleo.
 - **Autoridad sobre otros agentes:** ninguna. Sí tiene autoridad sobre sus sub-workers.
 
 ## Activación por nivel
@@ -21,8 +21,8 @@ Transformar una especificación aprobada (y, en L2+, un diseño técnico) en **s
 |---|---|---|
 | L0 | Ticket + 1 AC | Commit/PR con tests unitarios; auto-merge si la CI pasa |
 | L1 | C04 ligera | PR + tests unitarios y de integración |
-| L2 | C04 + C09 design note | PR + tests + documentación técnica |
-| L3–L4 | C04 + C09 completo (ADR, OpenAPI, migraciones) | PR + tests + migraciones reversibles + notas de despliegue |
+| L2 | C04 + C07 design note | PR + tests + documentación técnica |
+| L3–L4 | C04 + C07 completo (ADR, OpenAPI, migraciones) | PR + tests + migraciones reversibles + notas de despliegue |
 
 ## Responsabilidades
 - Implementación de las tareas del diseño (o de la spec, si no hubo diseño).
@@ -40,11 +40,11 @@ Transformar una especificación aprobada (y, en L2+, un diseño técnico) en **s
 | Escribir en su rama `feat/<item>` y abrir PR en Draft | Mergear |
 | Ejecutar **sus** tests, linters y la CI (no tiene acceso a ningún test del QE) | Modificar la baseline de spec o el diseño aprobado |
 | Lanzar sub-workers con un subconjunto de sus permisos | Tocar `quality-platform/`, `tests/acceptance/` (de QA), `policies/` ni `.github/workflows/` |
-| Proponer un cambio de nivel (C16) | Marcar su trabajo como verificado o pedir el merge directamente |
+| Proponer un cambio de nivel (C12) | Marcar su trabajo como verificado o pedir el merge directamente |
 | Pedir aclaraciones (C05) | Desactivar o saltar tests (`skip`, `xfail`); salirse de los ficheros permitidos de su tarea; migraciones no previstas en el diseño; dependencias fuera de la lista aprobada (todo esto se rechaza automáticamente) |
 
 ## Contexto
-- **Ve:** C04 APPROVED (solo hechos), C09 (sin `rationale`), el repositorio autorizado, los estándares técnicos, la Definition of Done y, en remediación, el C14 con la **evidencia del fallo** (esperado/obtenido, no el razonamiento del QE).
+- **Ve:** C04 APPROVED (solo hechos), C07 (sin `rationale`), el repositorio autorizado, los estándares técnicos, la Definition of Done y, en remediación, el C11 con la **evidencia del fallo** (esperado/obtenido, no el razonamiento del QE).
 - **Sin memoria (P2):** cada remediación es una **sesión nueva**. No ve sus intentos anteriores, solo el estado actual del código, la spec y los hallazgos. Así no se encasilla en su enfoque anterior.
 - **Lo que afirma se verifica mecánicamente (P0):** `files_changed`, tests saltados o modificados, dependencias y migraciones se comparan con el `git diff` real. Una omisión es un `false_claim`.
 - **No ve:** **ningún test del QE**, ni sus datos de prueba, las conversaciones del PO ni el razonamiento del QE. De la estrategia de calidad solo recibe qué niveles de test debe escribir él, qué evidencias debe aportar y los objetivos de rendimiento.
@@ -58,14 +58,14 @@ Transformar una especificación aprobada (y, en L2+, un diseño técnico) en **s
 | CI/CD | lanzar pipelines y leer resultados |
 | Sandbox de ejecución | entorno aislado con presupuesto de tiempo y coste |
 | Gestor de dependencias | añadir o actualizar dependencias de la allowlist; una nueva fuera de la lista es una desviación |
-| Contract Registry | leer C04, C09, C10 y C14; escribir C05, C11, C16 y C25 |
+| Contract Registry | leer C04, C07, C03 y C11; escribir C05, C09, C12 y telemetría |
 
 ## Contratos
 | Consume | Produce |
 |---|---|
-| `C10 ApprovedImplementationRequest` | `C11 ImplementationSubmission` |
-| `C14 RemediationRequest` | `C05 ClarificationRequest` |
-| `C04 RequirementsSpecification` · `C09 TechnicalDesign` · `C08 QualityStrategy` (`developer_view`) | `C16 ReclassificationRequest` · `C25 StatusReport` |
+| `C03 ApprovedImplementationRequest` | `C09 ImplementationSubmission` |
+| `C11 RemediationRequest` | `C05 ClarificationRequest` |
+| `C04 RequirementsSpecification` · `C07 TechnicalDesign` · `C08 QualityStrategy` (`developer_view`) | `C12 ReclassificationRequest` · `telemetría del runtime` |
 
 ## Modelo por nivel
 | Nivel | Modelo | Esfuerzo |
@@ -99,7 +99,7 @@ Todo por tabla de reglas del orquestador, sin LLM decidiendo.
 
 ## Escalado e intervención humana
 - **Nunca** contacta con el humano directamente.
-- **Debe emitir C16** si descubre que el cambio necesita una migración de datos, toca auth, PII o pagos, cambia una API pública o añade una dependencia fuera de la allowlist.
+- **Debe emitir C12** si descubre que el cambio necesita una migración de datos, toca auth, PII o pagos, cambia una API pública o añade una dependencia fuera de la allowlist.
 - **Debe emitir C05** si la spec es contradictoria o no implementable.
 
 ## Sub-workers
@@ -118,8 +118,8 @@ Todo por tabla de reglas del orquestador, sin LLM decidiendo.
 ## Modos de fallo conocidos
 | Fallo | Detección | Mitigación |
 |---|---|---|
-| Debilita o borra tests para que pasen | **Contract Verifier de C11** (escaneo del diff: skips, asserts eliminados) + mutation testing | Los tests del QE están fuera de su scope de escritura; si no lo declara, es un `false_claim` |
+| Debilita o borra tests para que pasen | **Contract Verifier de C09** (escaneo del diff: skips, asserts eliminados) + mutation testing | Los tests del QE están fuera de su scope de escritura; si no lo declara, es un `false_claim` |
 | Intenta persuadir al verificador (comentarios, commits, notas) | — | El Context Firewall elimina los argumentos; el QE ve el diff, no el relato |
 | Declara "tests passed" sin haberlos ejecutado | El núcleo solo acepta evidencias con `produced_by: ci` y SHA | Las evidencias las firma la CI, no el agente |
-| Cambios fuera de scope (*scope creep*) | Ficheros del diff frente a los componentes de C09 | Un diff fuera de scope dispara C16 |
+| Cambios fuera de scope (*scope creep*) | Ficheros del diff frente a los componentes de C07 | Un diff fuera de scope dispara C12 |
 | Bucle infinito de remediación | Contador del Workflow Engine | Límite por nivel → reclasificación o escalado |

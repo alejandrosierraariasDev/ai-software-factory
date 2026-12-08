@@ -10,7 +10,7 @@
 
 ## Responsabilidades
 - La máquina de estados **por rebanada** (*slice*) y la coordinación entre rebanadas de un item.
-- Componer las peticiones (C03, C06, C10, C12, C14) con **plantillas**.
+- Componer las peticiones (C03, C11) con **plantillas**.
 - Invocar agentes **siempre con una sesión nueva** (P2), a través del Context Firewall y del Model Router.
 - Pasar cada contrato por **Contract Verifier → control del QE → Policy Engine** (P0, P3).
 - Contadores de autonomía, reservas de ámbito, cola de merge, órdenes al delivery pipeline.
@@ -28,7 +28,7 @@ on_contract(c):
     match decision:
         allow    → commit(next_state); dispatch(next_agent, template(next_request))     # sesión nueva
         deny     → exception_handler(deny_reason)
-        escalate → human_gateway(template_C17(reason))
+        escalate → human_gateway(template_C13(reason))
 ```
 
 ## No es una cascada: rebanadas verticales
@@ -50,10 +50,10 @@ stateDiagram-v2
         qe_blind --> qe_compare: luego recibe C04 y compara
         qe_compare --> [*]
     }
-    SPEC_CHECK --> SPECIFYING: FAIL (C07)
+    SPEC_CHECK --> SPECIFYING: FAIL (C06)
     SPEC_CHECK --> DESIGNING: PASS, L2+
     SPEC_CHECK --> STRATEGY: PASS, L1
-    DESIGNING --> DESIGN_CHECK: C09
+    DESIGNING --> DESIGN_CHECK: C07
     state DESIGN_CHECK {
         [*] --> verifier_c09: Contract Verifier
         verifier_c09 --> qe_design: QE-A4a revisión de diseño a ciegas
@@ -69,17 +69,17 @@ stateDiagram-v2
         fork_b --> TEST_MATERIALIZATION
         IMPLEMENTING --> QE_WATCH: cada push
         QE_WATCH --> IMPLEMENTING: señal temprana (no bloquea salvo deriva grave)
-        IMPLEMENTING --> join_b: C11
+        IMPLEMENTING --> join_b: C09
         TEST_MATERIALIZATION --> join_b
         state join_b <<join>>
         join_b --> [*]
     }
-    BUILD --> VERIFYING: Contract Verifier de C11 OK
-    VERIFYING --> GATE: C13 (verificado: procedencia, canarios, SHA)
+    BUILD --> VERIFYING: Contract Verifier de C09 OK
+    VERIFYING --> GATE: C10 (verificado: procedencia, canarios, SHA)
     GATE --> SECOND_VERIFY: QE y reglas discrepan
     SECOND_VERIFY --> GATE: otro QE (sesión y modelo distintos)
     GATE --> REMEDIATING: FAIL implementación
-    REMEDIATING --> VERIFYING: nuevo C11 (sesión nueva)
+    REMEDIATING --> VERIFYING: nuevo C09 (sesión nueva)
     GATE --> SPECIFYING: FAIL root_cause=specification → para las rebanadas dependientes
     GATE --> DESIGNING: FAIL root_cause=design
     GATE --> ESCALATED: ESCALATE (Exception Handler)
@@ -97,7 +97,7 @@ rebanada 3:              SPEC ▸ CHECK ▸ …
 ```
 - **Límite de WIP:** como máximo N rebanadas en `BUILD` a la vez (por ejemplo, 2), para no construir mucho sobre algo sin verificar.
 - **Parada temprana:** si una rebanada da FAIL con `root_cause_phase ∈ {specification, design}`, se **pausan** las rebanadas que dependen de los IDs afectados y se replanifican. Las independientes siguen.
-- **Release del item:** cuando todas sus rebanadas están en `MERGED`, se pasa a release (C19 → C20 → deploy → C21).
+- **Release del item:** cuando todas sus rebanadas están en `MERGED`, se pasa a release (C14 → C14 → deploy → C14).
 
 ### QE en modo *watch* (cada push)
 - En cada push del Developer, el harness ejecuta **sin LLM** un subconjunto rápido: los tests ocultos de la rebanada y los fallos trampa.

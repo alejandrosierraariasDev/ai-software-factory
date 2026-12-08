@@ -1,13 +1,13 @@
 # Envelope — Sobre común de todos los contratos
 
-Todos los contratos (C01–C25) comparten este sobre. El contenido específico va en `payload` y se valida contra el esquema de su `type`.
+Todos los contratos (C01–telemetría) comparten este sobre. El contenido específico va en `payload` y se valida contra el esquema de su `type`.
 
 ## Campos
 
 | Campo | Tipo | Obligatorio | Descripción |
 |---|---|---|---|
 | `id` | string | ✔ | ID estable del artefacto (`REQ-AUTH-101`, `QER-2026-001`…) |
-| `type` | enum | ✔ | Tipo de contrato (C01…C25) |
+| `type` | enum | ✔ | Tipo de contrato (C01…telemetría) |
 | `contract_version` | semver | ✔ | Versión del **esquema** del contrato |
 | `version` | semver | ✔ | Versión de **esta instancia** del artefacto |
 | `work_item` | string | ✔ | Clave de Jira |
@@ -25,7 +25,7 @@ Todos los contratos (C01–C25) comparten este sobre. El contenido específico v
 | `governance.policy_version` | string | lo rellena el núcleo | Versión de la política que lo aprobó |
 | `created_at` | datetime | ✔ | — |
 | `payload` | object | ✔ | Contenido específico del tipo |
-| `provenance` | map `campo → harness \| ci \| script \| llm \| human` | ✔ en C13, C15, C19, C20, C24 | Quién escribió cada campo. Los marcados como `harness`/`ci`/`script` en el esquema **no** los puede escribir un LLM (POL-019) |
+| `provenance` | map `campo → harness \| ci \| script \| llm \| human` | ✔ en C10, C14, informe de métricas | Quién escribió cada campo. Los marcados como `harness`/`ci`/`script` en el esquema **no** los puede escribir un LLM (POL-019) |
 | `change_summary` | `[{id, change: added \| removed \| modified, kind: editorial \| semantic}]` | ✔ si hay `supersedes` | Diff semántico por ID para la invalidación selectiva |
 
 ### Evidence
@@ -50,7 +50,7 @@ Cada campo de cada esquema declara su `field_class`. El Context Firewall y los C
 | `argument` | Justificación o persuasión (`reason`, `rationale`, `notes`, `justification`, `alternatives`) | **Nunca** (POL-021) | — (se guarda para el humano y la auditoría) |
 
 ```yaml
-# extracto del esquema de C11
+# extracto del esquema de C09
 technical_deviations[]:
   ref:         { field_class: fact }
   description: { field_class: fact }      # QUÉ se desvió, sin valoraciones
@@ -72,7 +72,7 @@ notes:            { field_class: argument }
 | Métricas (DORA, cobertura, mutation score) | Narrativa e interpretación de tendencias |
 | Validación de `source_ref` (la cita existe) | Requisitos, diseño, código, tests |
 
-Flujo típico (C13): el harness genera el **esqueleto** → el LLM completa sus campos mediante salida estructurada → el Registry comprueba `provenance` → el Policy Engine evalúa.
+Flujo típico (C10): el harness genera el **esqueleto** → el LLM completa sus campos mediante salida estructurada → el Registry comprueba `provenance` → el Policy Engine evalúa.
 
 ## Ciclo de vida
 

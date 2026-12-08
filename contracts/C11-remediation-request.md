@@ -1,8 +1,8 @@
-# C14 — RemediationRequest
+# C11 — RemediationRequest
 
 | Campo | Valor |
 |---|---|
-| Productor | **Workflow Engine**, con los hallazgos que redacta QE-A4b (`findings_view` de C13) |
+| Productor | **Workflow Engine**, con los hallazgos que redacta QE-A4b (`findings_view` de C10) |
 | Consumidores | Developer (read, implement) |
 | Niveles | Todos |
 | Estado del workflow | `GOVERNANCE_GATE` → `REMEDIATING` |
@@ -16,7 +16,7 @@ Devolver al Developer **evidencia estructurada** del fallo para que corrija, con
 ```yaml
 remediation_request:
   id: REM-2026-001
-  quality_report_ref: C13@version
+  quality_report_ref: C10@version
   attempt: 1
   max_attempts: 3                       # según el nivel
   failures:
@@ -43,12 +43,12 @@ remediation_request:
 ```
 
 ## Remediación limitada por ID
-Si el fallo viene de un cambio en C04 o C08, el C14 se limita a los IDs afectados ([invalidación por ID](README.md#invalidación-por-id)).
+Si el fallo viene de un cambio en C04 o C08, el C11 se limita a los IDs afectados ([invalidación por ID](README.md#invalidación-por-id)).
 
 ## Lo que **no** contiene
 El razonamiento del QE, los tests reservados ni los datasets reservados: solo la evidencia necesaria para reproducir y corregir el comportamiento.
 
 ## Relaciones
-- **Depende de:** C13 o C15 con FAIL.
-- **Respuesta esperada:** un nuevo C11 (con `attempt + 1`).
-- Si `attempt > max_attempts`, o no hay progreso ⇒ `RECLASSIFY` (C16) o ESCALATE (C17).
+- **Depende de:** C10 con FAIL.
+- **Respuesta esperada:** un nuevo C09 (con `attempt + 1`).
+- Si `attempt > max_attempts`, o no hay progreso ⇒ `RECLASSIFY` (C12) o ESCALATE (C13).

@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Productor | PO, Architect o Developer |
-| Consumidores | Núcleo → **Humano** (ambigüedad de negocio, vía C17) o **PO** (técnica/de spec) |
+| Consumidores | Núcleo → **Humano** (ambigüedad de negocio, vía C13) o **PO** (técnica/de spec) |
 | Niveles | L1–L4 |
 | Estado del workflow | Suspende el item en el estado actual hasta que se resuelve |
 
@@ -23,14 +23,14 @@ clarification:
 resolution:                       # lo rellena quien responde
   answered_by: human | product-owner
   answer: string
-  decision_record_ref: C18@version | null
+  decision_record_ref: C13@version | null
   spec_change_required: bool      # true ⇒ nueva versión de C04
 ```
 
 ## Enrutado (Workflow Engine)
 | `kind` | Destino |
 |---|---|
-| `business` | Humano (C17 → C18) |
+| `business` | Humano (C13 → C13) |
 | `specification` | PO (nueva versión de C04) |
 | `technical_feasibility` | PO + Architect; si cambia el alcance, al humano |
 

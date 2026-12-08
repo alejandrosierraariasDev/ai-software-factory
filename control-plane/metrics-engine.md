@@ -1,6 +1,6 @@
 # Motor de métricas (código, sin LLM)
 
-> Absorbe la parte de cálculo del antiguo agente **Delivery & Reliability (A5)**, eliminado el 2026-12-08. La parte de juicio (informe de release, interpretación de tendencias) pasa al **QE de release y producción** ([A4c](../agents/04-quality-engineer/c-release-production-quality.md)).
+> Calcula todas las cifras de la fábrica. La interpretación (informe de release, tendencias) la hace el **QE de release y producción** ([A4c](../agents/04-quality-engineer/c-release-production-quality.md)).
 
 ## Identidad
 | Campo | Valor |
@@ -30,5 +30,5 @@ El QE no puede calcular las cifras con las que se le evalúa (P0, no fiarse de l
 ## Contratos
 | Consume | Produce |
 |---|---|
-| Eventos de todos los contratos | Cifras de `C24 DeliveryPerformanceReport` (la interpretación la añade QE-A4c) |
-| | Datos operativos para `C20 ReleaseReadinessReport` |
+| Eventos de todos los contratos | Cifras de `informe de métricas de entrega` (la interpretación la añade QE-A4c) |
+| | Datos operativos para `C14 ReleaseReadinessReport` |

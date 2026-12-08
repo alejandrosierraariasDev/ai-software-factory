@@ -3,7 +3,7 @@
 > El resto de la documentación (`control-plane/`, `agents/`, `contracts/`) describe **el destino**. Este fichero describe **el punto de partida**. Todo lo que no aparece aquí está **aplazado**, no descartado.
 
 ## Premisas desde el día 1 ([PRINCIPIOS.md](PRINCIPIOS.md))
-El MVP ya cumple las cuatro: control plane en Python sin LLM, Contract Verifier de C11 (git diff), sesión nueva por invocación sin argumentos del Developer, verificación ciega (harness antes de leer el código), canarios en las katas y QE en modo watch en cada push.
+El MVP ya cumple las cuatro: control plane en Python sin LLM, Contract Verifier de C09 (git diff), sesión nueva por invocación sin argumentos del Developer, verificación ciega (harness antes de leer el código), canarios en las katas y QE en modo watch en cada push.
 
 ## Objetivo
 Demostrar con un ciclo completo y medible **una sola tesis**:
@@ -18,9 +18,9 @@ Si esa tesis no se sostiene con datos, añadir más agentes no la arreglará.
 |---|---|
 | Solo nivel **L1** (todo item entra como L1) | Rigor Engine, L0, L2–L4 → Etapa 2 |
 | 3 agentes: **PO**, **Developer**, **QE** (una instancia para revisar la spec y otra para verificar, en **sesiones separadas**) | Architect → Etapa 3 · QE A4c, A4d y A4e → Etapas 3–4 · Delivery → Etapa 4 |
-| 6 contratos: **C04, C08, C11, C13, C14, C18** + envelope | Resto de contratos → según la etapa |
-| Reglas en **OPA (Rego) desde el inicio**, con `opa test` | — |
-| Workflow en **LangGraph sin pasos con IA**, con estado en SQLite; agentes con **Claude Agent SDK** en Docker (ver [STACK.md](STACK.md)) | PostgreSQL, eventos → Etapa 2 |
+| 6 contratos: **C04, C08, C09, C10, C11, C13** + envelope | Resto de contratos → según la etapa |
+| Reglas en **Python** (funciones puras con `pytest`) | OPA → cuando haya muchas reglas estables |
+| Workflow en **LangGraph sin pasos con IA**, con estado en SQLite; agentes con **Claude Code (`claude -p`) y tu suscripción** en Docker (ver [STACK.md](STACK.md)) | PostgreSQL, eventos → Etapa 2 |
 | **Dos modelos:** `claude-sonnet-5-5` (PO, Developer) y `claude-opus-5-5` (QE) | Haiku, Fable, proveedor secundario → cuando las mediciones lo justifiquen |
 | Human Gateway = **CLI** | UI, Slack, resúmenes agrupados → Etapa 2 |
 | GitHub (rama + PR en Draft) y CI local | Jira → Etapa 2 · observabilidad → Etapa 4 |
@@ -39,19 +39,19 @@ ticket ─▶ PO ─▶ C04 ─▶ QE (revisión) ─▶ FAIL? ─▶ PO (máx. 
    Developer implementa             QE materializa los tests
    (+ sus unitarios/integración)    (ocultos al Developer)
           │                                │
-          └────────── C11 ──────────────▶ harness ejecuta TODO ─▶ esqueleto de C13 (código)
+          └────────── C09 ──────────────▶ harness ejecuta TODO ─▶ esqueleto de C10 (código)
                                                     │
-                                             QE añade el juicio ─▶ C13
+                                             QE añade el juicio ─▶ C10
                                                     │
-              QE recomienda + reglas OPA ─▶ coinciden PASS ─▶ merge
+              QE recomienda + reglas Python ─▶ coinciden PASS ─▶ merge
                                               └▶ discrepan ─▶ 2º QE
-                                              └▶ FAIL ─▶ C14 ─▶ Developer (máx. 2, luego sube de modelo)
-                                                  └▶ ESCALATE ─▶ CLI ─▶ C18
+                                              └▶ FAIL ─▶ C11 ─▶ Developer (máx. 2, luego sube de modelo)
+                                                  └▶ ESCALATE ─▶ CLI ─▶ C13
 ```
 
 ## Principios que se aplican desde el día 1
 Son baratos de incorporar ahora y caros de añadir después:
-1. **El código produce la evidencia; el LLM produce el juicio.** El harness genera las cifras de C13; el LLM solo añade los hallazgos.
+1. **El código produce la evidencia; el LLM produce el juicio.** El harness genera las cifras de C10; el LLM solo añade los hallazgos.
 2. **Todos los tests del QE ocultos:** el Developer escribe los suyos y recibe los fallos por comportamiento.
 3. **Invalidación por ID**, no de documentos completos.
 4. **`source_ref` verificable:** cada requisito cita un texto literal de la fuente, y un script comprueba que existe.

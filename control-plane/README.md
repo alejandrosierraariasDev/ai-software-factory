@@ -20,14 +20,14 @@
 | **Contract Verifiers** | Comprueban mecánicamente las **afirmaciones** de cada contrato (P0) | [contract-verifiers.md](contract-verifiers.md) |
 | **Context Firewall** | Agentes sin estado, eliminación de argumentos, orden de derivación ciega (P2) | [context-firewall.md](context-firewall.md) |
 | **Exception Handler** | Tabla de decisión ante fallos; lo no previsto se escala al humano | [exception-handler.md](exception-handler.md) |
-| Rigor Engine | Nivel L0–L4 por reglas + análisis estático; sin LLM | [rigor-classifier.md](rigor-classifier.md) |
+| Rigor Engine | Nivel L0–L4 por reglas + análisis estático; sin LLM | [rigor-classifier.md](rigor-engine.md) |
 | Contract Registry | Custodia, vistas por consumidor, invalidación por ID, procedencia | [contract-registry.md](contract-registry.md) |
 | Model Router | `(agente, nivel) → modelo`, solo para el Execution Plane | [model-router.md](model-router.md) |
 | Human Gateway | Canal único con el humano, decisiones firmadas, resumen agrupado | [human-gateway.md](human-gateway.md) |
-| Delivery Pipeline (CD) | Ejecuta merge, deploy y rollback | [delivery-pipeline.md](delivery-pipeline.md) |
+| Delivery Pipeline (CD) | Ejecuta merge, deploy y rollback | [delivery-pipeline.md](futuro/delivery-pipeline.md) |
 | **Motor de métricas** | Calcula todas las cifras (entrega, calidad, agentes); el QE solo las interpreta | [metrics-engine.md](metrics-engine.md) |
-| Concurrencia | Reservas de ámbito, cola de merge | [concurrency.md](concurrency.md) |
-| Modelo de seguridad | Prompt injection, mínimo privilegio, sandbox | [security-model.md](security-model.md) |
+| Concurrencia | Reservas de ámbito, cola de merge | [concurrency.md](futuro/concurrency.md) |
+| Modelo de seguridad | Prompt injection, mínimo privilegio, sandbox | [security-model.md](futuro/security-model.md) |
 
 ## Flujo de un artefacto por el control plane
 
@@ -45,7 +45,7 @@ Control del QE en el traspaso (P3) ─ el QE lo evalúa (sesión nueva, sin argu
         │
         ▼
 Policy Engine ─ allow / deny / escalate ─▶ Workflow Engine ─▶ siguiente paso (plantilla)
-                                       └─▶ Exception Handler (tabla) ─▶ remediación | C16 | C17 humano
+                                       └─▶ Exception Handler (tabla) ─▶ remediación | C12 | C13 humano
 ```
 
 ## ¿Dónde se usa juicio (LLM) entonces?

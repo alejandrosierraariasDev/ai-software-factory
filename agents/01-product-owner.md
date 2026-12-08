@@ -70,15 +70,15 @@ Cada requisito cita literalmente el fragmento de la fuente del que sale; un scri
 | Google Meet / Notes (MCP) | lectura |
 | Jira (MCP) | crear y editar en estados `Draft` y `Refinement`; **no** puede transicionar a `Ready for Dev` |
 | `specifications/` (Git) | escritura en su rama de spec; merge vía Registry |
-| Contract Registry | leer C01, C03 y C05 resueltos; escribir C04, C05, C16 y C25 |
+| Contract Registry | leer C01, C03 y C05 resueltos; escribir C04, C05, C12 y telemetría |
 
 ## Contratos
 | Consume | Produce |
 |---|---|
 | `C03 SpecificationRequest` | `C04 RequirementsSpecification` |
 | `C05` resueltos (respuestas del humano) | `C05 ClarificationRequest` |
-| `C07 SpecificationQualityReport` (cuando QE Spec Reviewer (A4a) le devuelve un FAIL) | `C16 ReclassificationRequest` |
-| | `C25 StatusReport` |
+| `C06 SpecificationQualityReport` (cuando QE Spec Reviewer (A4a) le devuelve un FAIL) | `C12 ReclassificationRequest` |
+| | `telemetría del runtime` |
 
 ## Modelo por nivel
 | Nivel | Modelo | Esfuerzo |

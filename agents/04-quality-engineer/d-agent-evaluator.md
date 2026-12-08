@@ -43,7 +43,7 @@ Task success rate · contract compliance rate · unsupported claim rate · hallu
 Cambio propuesto (modelo, prompt, tool, MCP, harness, política o routing)
    → ejecutar la suite de benchmark del agente afectado (golden datasets + defectos sembrados)
    → comparar con la versión actual (baseline)
-   → C23 AgentEvaluationReport: mejora / neutral / degrada, por métrica
+   → C16 AgentEvaluationReport: mejora / neutral / degrada, por métrica
    → el Policy Engine bloquea la promoción si degrada por encima del umbral
    → la promoción la aprueba el humano (cambio de configuración de la fábrica)
 ```
@@ -67,12 +67,12 @@ Con pocos items reales, las métricas no son estadísticamente significativas. P
 |---|---|---|
 | **Canario de código** | El harness aplica, en una **copia en sombra** del commit, una mutación del catálogo relacionada con los AC de la rebanada | Que A4b y su suite detecten un fallo real |
 | **Canario de spec** | Se inserta en una copia de C04 un requisito que **contradice** la fuente o un AC no medible | Que A4a lo detecte en su comparación ciega |
-| **Canario de afirmación** | Un C11 sintético con un `files_changed` falso | Que el Contract Verifier funcione (*smoke* del propio control plane) |
+| **Canario de afirmación** | Un C09 sintético con un `files_changed` falso | Que el Contract Verifier funcione (*smoke* del propio control plane) |
 
 Reglas:
 - **El catálogo lo mantiene el humano**, no el QE. La selección (cuál, cuándo, en qué item) es **aleatoria y la hace el control plane**. Ninguna instancia del QE sabe si un item lleva canario.
 - Frecuencia por nivel (por ejemplo: 10 % de las rebanadas en L1–L2 y 100 % en L3+).
-- Un canario no detectado **invalida** ese C13 (POL-026), escala y cuenta en la *canary miss rate* del QE.
+- Un canario no detectado **invalida** ese C10 (POL-026), escala y cuenta en la *canary miss rate* del QE.
 - Los canarios nunca llegan a `main`: viven solo en la copia en sombra.
 
 ## Evaluadores
@@ -96,8 +96,8 @@ Reglas:
 ## Contratos
 | Consume | Produce |
 |---|---|
-| Trazas y contratos (C01–C25) · `C25 StatusReport` | `C23 AgentEvaluationReport` |
-| Solicitudes de evaluación de cambios (del humano o de A4e) | `C17` (a través del núcleo, si hay una degradación crítica) |
+| Trazas y contratos (C01–telemetría) · `telemetría del runtime` | `C16 AgentEvaluationReport` |
+| Solicitudes de evaluación de cambios (del humano o de A4e) | `C13` (a través del núcleo, si hay una degradación crítica) |
 
 ## Modelo
 `claude-opus-5-5` · high, **siempre distinto del modelo evaluado**. Si el evaluado es Opus, el juez es Fable 5.2 o un modelo de otro proveedor.

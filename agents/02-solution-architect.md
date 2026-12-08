@@ -42,7 +42,7 @@ Si no se cumple ninguna, el cambio va directo del PO al Developer, sin diseño.
 
 Los límites de rendimiento **no** los fija el Architect: vienen de los requisitos no funcionales del PO, y el diseño solo indica cómo se van a cumplir.
 
-## Activación por nivel (detalle anterior)
+## Qué añade según el nivel
 | Nivel | Qué produce |
 |---|---|
 | L2 | *Design note*: componentes afectados, flujo, decisiones clave, impacto en APIs |
@@ -64,7 +64,7 @@ Los límites de rendimiento **no** los fija el Architect: vienen de los requisit
 |---|---|
 | Leer el repositorio completo (solo lectura) | Escribir código de producción |
 | Escribir en `specifications/architecture/` y `docs/decisions/` | Modificar requisitos (emite C05 hacia el PO) |
-| Proponer la subida de nivel (C16) | Aprobar su propio diseño (lo aprueba el orquestador tras las comprobaciones y la revisión del QE) |
+| Proponer la subida de nivel (C12) | Aprobar su propio diseño (lo aprueba el orquestador tras las comprobaciones y la revisión del QE) |
 | Definir restricciones que el Developer debe respetar | Aprobar o rechazar implementaciones |
 
 ## Contexto
@@ -78,14 +78,14 @@ Los límites de rendimiento **no** los fija el Architect: vienen de los requisit
 | GitHub (MCP) | lectura del repo; escritura solo en la rama `design/<item>` |
 | OpenAPI / Pact | lectura y escritura de borradores de contrato |
 | Observabilidad | lectura (SLO, latencias, errores del servicio) |
-| Contract Registry | leer C04 y C07; escribir C05, C09, C16 y C25 |
+| Contract Registry | leer C04 y C06; escribir C05, C07, C12 y telemetría |
 
 ## Contratos
 | Consume | Produce |
 |---|---|
-| `C04 RequirementsSpecification` (APPROVED) | `C09 TechnicalDesign` |
-| `C07 SpecificationQualityReport` | `C05 ClarificationRequest` |
-| `C18 HumanDecisionRecord` (L4: aprobación o rechazo del diseño) | `C16 ReclassificationRequest` · `C25 StatusReport` |
+| `C04 RequirementsSpecification` (APPROVED) | `C07 TechnicalDesign` |
+| `C06 SpecificationQualityReport` | `C05 ClarificationRequest` |
+| `C13 HumanDecisionRecord` (L4: aprobación o rechazo del diseño) | `C12 ReclassificationRequest` · `telemetría del runtime` |
 
 ## Modelo por nivel
 | Nivel | Modelo | Esfuerzo |
@@ -98,7 +98,7 @@ Los límites de rendimiento **no** los fija el Architect: vienen de los requisit
 
 ## Autonomía y límites
 - Máximo 3 rondas con el QE por diseño antes de escalar.
-- Si el diseño revela un riesgo que no estaba en el `RigorAssessment` (migración irreversible, PII, API pública), **debe** emitir C16.
+- Si el diseño revela un riesgo que no estaba en el `RigorAssessment` (migración irreversible, PII, API pública), **debe** emitir C12.
 
 ## Quién aprueba el diseño (el humano es la última opción)
 1. **Comprobaciones automáticas:** todo fichero o función que cita existe en el código; el contrato de API nuevo no rompe a los consumidores (comprobación de compatibilidad); cada criterio de la spec está cubierto por alguna tarea; las tareas no se pisan ficheros entre sí sin orden definido.
@@ -121,6 +121,6 @@ Los límites de rendimiento **no** los fija el Architect: vienen de los requisit
 ## Modos de fallo conocidos
 | Fallo | Mitigación |
 |---|---|
-| Sobre-ingeniería (diseña para L4 un cambio L2) | El esquema de C09 limita las secciones obligatorias según el nivel |
-| Diseña sin leer el código real | C09 exige `evidence_refs` a ficheros y símbolos concretos del repo |
-| Ignora un RNF | QE Spec Reviewer (A4a) cruza los RNF de C04 con las secciones de C09 |
+| Sobre-ingeniería (diseña para L4 un cambio L2) | El esquema de C07 limita las secciones obligatorias según el nivel |
+| Diseña sin leer el código real | C07 exige `evidence_refs` a ficheros y símbolos concretos del repo |
+| Ignora un RNF | QE Spec Reviewer (A4a) cruza los RNF de C04 con las secciones de C07 |

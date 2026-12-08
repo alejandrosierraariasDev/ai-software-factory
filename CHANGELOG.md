@@ -1,0 +1,45 @@
+# Historial de versiones de la metodología
+
+## Regla de versionado
+**Todo cambio en la metodología cambia la versión.** Cada versión es un commit con etiqueta git `vX.Y.Z`, y el fichero [VERSION](VERSION) guarda la versión vigente.
+
+| Tipo | Cuándo | Ejemplo |
+|---|---|---|
+| **MAJOR** (X) | Cambia una premisa de [PRINCIPIOS.md](PRINCIPIOS.md) o la forma de decidir del orquestador | Permitir IA en el orquestador; quitar el aislamiento de contexto |
+| **MINOR** (Y) | Se añade, quita o cambia un agente, un contrato, una regla, un flujo o una pieza del stack | Fusionar contratos; cambiar quién aprueba algo; cambiar el número de intentos |
+| **PATCH** (Z) | Redacción, enlaces o erratas sin cambiar el significado | Corregir un enlace roto |
+
+Mientras la primera versión no esté probada con el benchmark, la metodología va en **0.x**. Pasará a **1.0.0** cuando el MVP cumpla sus criterios de éxito.
+
+---
+
+## 0.6.0 — Stack y limpieza del repositorio
+- **Stack:** Python; Claude Code en modo no interactivo con la suscripción (tras una interfaz `AgentRunner` para poder pasar al Agent SDK con clave de API); LangGraph sin IA; **reglas en Python primero** y OPA más adelante; Pydantic; SQLite; CLI; Docker por agente; GitHub Actions; Pytest + Hypothesis.
+- **Contratos de 25 a 16:** las peticiones a agentes en uno solo (C03), la re-verificación dentro del informe de evidencia (C10), el escalado y la decisión humana juntos (C13), y la release y la producción juntas (C14). El estado y el coste de los agentes pasan a medirse por telemetría, y las métricas de entrega las genera el motor de métricas.
+- Borrado el documento de visión inicial; el mapa de la fábrica pasa al README.
+- `rigor-classifier` se llama ahora `rigor-engine`; concurrencia, seguridad y despliegue se mueven a `control-plane/futuro/`.
+- README del QE reducido; quitados los restos de diseños anteriores.
+
+## 0.5.0 — Definición de cada agente (entrevista)
+- **PO:** lee Jira, transcripciones, Confluence/PRD y código (solo lectura); prioriza con una fórmula fija; divide en rebanadas.
+- **Nuevo agente: Investigador de fuentes.** Responde las dudas del PO con una cita literal.
+- **Architect:** solo interviene por reglas; divide en tareas con los ficheros permitidos; añade modelo de amenazas y plan de despliegue; **el diseño se sigue al pie de la letra**.
+- **Developer:** escribe tests unitarios y de integración; **no ve ningún test del QE**; 2 intentos y después una escalera (modelo más potente, Architect, spec, persona).
+- **QE:** el merge exige que **coincidan el QE y las reglas** (si no, revisa un segundo QE); en las disputas **manda la spec**; fallos trampa en 1 de cada 10 rebanadas y en todas las delicadas.
+- **Eliminado Delivery & Reliability:** lo absorben el QE de release y producción y el motor de métricas.
+- **La persona es la última opción:** no hay aprobaciones fijas ni muestreo de specs.
+
+## 0.4.0 — Las cuatro premisas
+- **P0:** no fiarse de ningún agente (comprobadores de contratos, fallos trampa, sin reputación).
+- **P1:** orquestador sin IA (desaparece el Orchestrator Agent; Exception Handler con tabla; Rigor Engine por reglas).
+- **P2:** aislamiento de contexto (sesión nueva, sin argumentos ajenos, derivación a ciegas).
+- **P3:** el QE vigila cada traspaso, con rebanadas verticales.
+
+## 0.3.0 — Mejoras de la primera revisión crítica
+- MVP; la evidencia la produce el código y el juicio el LLM; tests públicos y reservados; invalidación por ID; clasificación en dos fases; citas literales en la spec; pipeline de despliegue, concurrencia y modelo de seguridad.
+
+## 0.2.0 — Estructura en directorios
+- `agents/`, `contracts/` (C01–C25) y `control-plane/`; QE con 5 instancias y 10 dominios.
+
+## 0.1.0 — Visión inicial
+- Adaptive SDD con niveles L0–L4, roles y orquestador.

@@ -13,81 +13,50 @@ Los agentes **no conversan**: intercambian **contratos estructurados, versionado
 4. El **Context Firewall** entrega a cada consumidor solo su vista: un evaluador recibe `fact` y `claim` verificados, nunca `argument`.
 5. Control del QE en el traspaso (P3) y decisión del Policy Engine.
 
-Catálogo
+## Catálogo (16 contratos)
 
-| ID | Contrato | Productor | Consumidores | Niveles | Fase |
-|---|---|---|---|---|---|
-| [C01](C01-work-item-intake.md) | WorkItemIntake | Humano / Jira | Rigor Engine | todos | Triage |
-| [C02](C02-rigor-assessment.md) | RigorAssessment | Rigor Engine | Núcleo, todos (lectura) | todos | Triage |
-| [C03](C03-specification-request.md) | SpecificationRequest | Núcleo | PO | ≥L1 | Spec |
-| [C04](C04-requirements-specification.md) | RequirementsSpecification | PO | QE-A4a, Architect, Developer, QE-A4b | ≥L1 | Spec |
-| [C05](C05-clarification-request.md) | ClarificationRequest | PO / Architect / Developer | Núcleo → Humano o PO | ≥L1 | Spec / Diseño / Dev |
-| [C06](C06-specification-validation-request.md) | SpecificationValidationRequest | Núcleo | QE-A4a | ≥L1 | Spec review |
-| [C07](C07-specification-quality-report.md) | SpecificationQualityReport | QE-A4a | Núcleo, PO, Architect | ≥L1 | Spec review |
-| [C08](C08-quality-strategy.md) | QualityStrategy | QE-A4a | QE-A4b (full, con los tests reservados), Developer (`developer_view`, sin ningún test), núcleo | todos (L0 = plantilla) | Strategy |
-| [C09](C09-technical-design.md) | TechnicalDesign | Architect | Developer, QE-A4a, QE-A4b, Humano (L4) | ≥L2 | Diseño |
-| [C10](C10-approved-implementation-request.md) | ApprovedImplementationRequest | Núcleo | Developer | todos | Dev |
-| [C11](C11-implementation-submission.md) | ImplementationSubmission | Developer | Núcleo, QE-A4b (`structured`) | todos | Dev |
-| [C12](C12-independent-verification-request.md) | IndependentVerificationRequest | Núcleo | QE-A4b | todos | Verificación |
-| [C13](C13-quality-evidence-report.md) | QualityEvidenceReport | QE-A4b | Policy Engine, Exception Handler, A4c, Motor de métricas | todos | Verificación |
-| [C14](C14-remediation-request.md) | RemediationRequest | Núcleo (hallazgos de QE-A4b) | Developer | todos | Remediación |
-| [C15](C15-reverification-report.md) | ReverificationReport | QE-A4b | Policy Engine, Exception Handler, Motor de métricas | todos | Remediación |
-| [C16](C16-reclassification-request.md) | ReclassificationRequest | Cualquier agente / núcleo | Rigor Engine | todos | Transversal |
-| [C17](C17-decision-request.md) | DecisionRequest | Exception Handler (plantilla) | Human Gateway | por escalado | Transversal |
-| [C18](C18-human-decision-record.md) | HumanDecisionRecord | Humano | Núcleo (y el solicitante) | por escalado | Transversal |
-| [C19](C19-release-quality-assessment.md) | ReleaseQualityAssessment | QE-A4c | Núcleo, QE-A4c (C20) | release | Release |
-| [C20](C20-release-readiness-report.md) | ReleaseReadinessReport | QE-A4c | Núcleo (decide por reglas) | release | Release |
-| [C21](C21-production-quality-report.md) | ProductionQualityReport | QE-A4c | Núcleo, Motor de métricas | post-deploy | Producción |
-| [C22](C22-defect-report.md) | DefectReport | QE-A4b / QE-A4c | Núcleo, Jira, Motor de métricas, Developer (vía C14) | todos | Transversal |
-| [C23](C23-agent-evaluation-report.md) | AgentEvaluationReport | QE-A4d | Núcleo, Humano, A4e | continuo | Factory quality |
-| [C24](C24-delivery-performance-report.md) | DeliveryPerformanceReport | Motor de métricas + QE-A4c | Humano (informativo) | iteración | Mejora continua |
-| [C25](C25-status-report.md) | StatusReport | Cualquier agente | Workflow Engine, Exception Handler | todos | Operativo |
+| ID | Contrato | Productor | Consumidores | Fase |
+|---|---|---|---|---|
+| [C01](C01-work-item-intake.md) | WorkItemIntake — entrada del item | Persona / Jira | Rigor Engine, PO | Entrada |
+| [C02](C02-rigor-assessment.md) | RigorAssessment — nivel de exigencia | Rigor Engine | Orquestador, todos (lectura) | Entrada |
+| [C03](C03-agent-request.md) | AgentRequest — petición a un agente (variantes: spec, revisión, implementación, verificación) | Orquestador (plantilla) | El agente destinatario | Todas |
+| [C04](C04-requirements-specification.md) | RequirementsSpecification — spec | PO | QE-A4a, Architect, Developer, QE-A4b | Spec |
+| [C05](C05-clarification-request.md) | ClarificationRequest — duda | PO / Architect / Developer | Investigador de fuentes → persona solo si no hay respuesta | Spec / Diseño / Dev |
+| [C06](C06-review-report.md) | ReviewReport — revisión a ciegas de spec o diseño | QE-A4a | Orquestador, PO, Architect | Spec / Diseño |
+| [C07](C07-technical-design.md) | TechnicalDesign — diseño y tareas | Architect | Developer, QE-A4a, QE-A4b | Diseño |
+| [C08](C08-quality-strategy.md) | QualityStrategy — estrategia y tests ocultos | QE-A4a | QE-A4b (completa), Developer (solo qué tests escribe él) | Estrategia |
+| [C09](C09-implementation-submission.md) | ImplementationSubmission — entrega | Developer | Orquestador, QE-A4b (sin argumentos) | Implementación |
+| [C10](C10-quality-evidence-report.md) | QualityEvidenceReport — evidencia (verificación y re-verificación) | Herramienta de tests (cifras) + QE-A4b (hallazgos) | Orquestador, QE-A4c, motor de métricas | Verificación |
+| [C11](C11-remediation-request.md) | RemediationRequest — fallos por comportamiento | Orquestador | Developer | Arreglo |
+| [C12](C12-reclassification-request.md) | ReclassificationRequest — subir de nivel | Cualquier agente / orquestador | Rigor Engine | Transversal |
+| [C13](C13-escalation.md) | Escalation — escalado y decisión de la persona | Exception Handler (plantilla) / persona | Human Gateway / orquestador | Transversal |
+| [C14](C14-release-production-report.md) | ReleaseAndProductionReport — release y producción | QE-A4c (+ datos del motor de métricas) | Orquestador (decide por reglas) | Release / Producción |
+| [C15](C15-defect-report.md) | DefectReport — defecto | QE-A4b / QE-A4c | Orquestador, Jira, motor de métricas, Developer (vía C11) | Transversal |
+| [C16](C16-agent-evaluation-report.md) | AgentEvaluationReport — evaluación de agentes | QE-A4d | Orquestador, persona (cambios de la fábrica), QE-A4e | Calidad de la fábrica |
+
+No son contratos entre agentes: el **informe de métricas de entrega** lo genera el [motor de métricas](../control-plane/metrics-engine.md) (código), y el **estado y el coste** de cada agente los mide el runtime (telemetría), no el propio agente.
 
 ## Flujo principal
 
 ```mermaid
 flowchart TD
-    C01[C01 WorkItemIntake] --> RC((Rigor Engine))
-    RC --> C02[C02 RigorAssessment]
-    C02 -->|L0| C10
-    C02 -->|L1+| C03[C03 SpecificationRequest]
-    C03 --> PO((PO))
-    PO --> C04[C04 RequirementsSpecification]
-    PO -.-> C05[C05 ClarificationRequest]
-    C04 --> C06[C06 SpecValidationRequest]
-    C06 --> QA((QE-A4a))
-    QA --> C07[C07 SpecQualityReport]
-    C07 -->|FAIL| PO
-    C07 -->|PASS, L2+| AR((Architect))
-    AR --> C09[C09 TechnicalDesign]
-    C07 -->|PASS, L1| QA2((QE-A4a strategy))
-    C09 --> QA2
-    QA2 --> C08[C08 QualityStrategy]
-    C08 --> C10[C10 ApprovedImplementationRequest]
-    C10 --> DEV((Developer))
-    DEV --> C11[C11 ImplementationSubmission]
-    C11 --> C12[C12 IndependentVerificationRequest]
-    C12 --> QV((QE-A4b))
-    QV --> C13[C13 QualityEvidenceReport]
-    QV -.-> C22[C22 DefectReport]
-    C13 --> PE{Policy Engine}
-    PE -->|FAIL| C14[C14 RemediationRequest]
-    C14 --> DEV
-    DEV -->|nuevo C11| QV
-    QV --> C15[C15 ReverificationReport]
-    C15 --> PE
-    PE -->|ESCALATE| C17[C17 DecisionRequest]
-    C17 --> H((Humano))
-    H --> C18[C18 HumanDecisionRecord]
-    PE -->|PASS| MERGE[merge]
-    MERGE --> C19[C19 ReleaseQualityAssessment]
-    C19 --> C20[C20 ReleaseReadinessReport]
-    C20 --> DEPLOY[deploy]
-    DEPLOY --> C21[C21 ProductionQualityReport]
-    C21 -.-> C22
-    C13 & C15 & C19 & C21 & C22 --> C24[C24 DeliveryPerformanceReport]
-    ANY((cualquier agente)) -.-> C16[C16 ReclassificationRequest] -.-> RC
-    ALL((trazas)) -.-> C23[C23 AgentEvaluationReport]
+    C01[C01 Entrada] --> RE((Rigor Engine)) --> C02[C02 Nivel]
+    C02 --> C03a[C03 petición: spec] --> PO((PO)) --> C04[C04 Spec]
+    PO -.-> C05[C05 Duda] -.-> INV((Investigador de fuentes)) -.-> PO
+    C04 --> QA((QE-A4a a ciegas)) --> C06[C06 Revisión]
+    C06 -->|no coincide, máx. 3 rondas| PO
+    C06 -->|coincide y hace falta diseño| AR((Architect)) --> C07[C07 Diseño] --> QA
+    C06 -->|coincide| QS((QE-A4a estrategia)) --> C08[C08 Estrategia + tests ocultos]
+    C08 --> C03b[C03 petición: implementación] --> DEV((Developer)) --> C09[C09 Entrega]
+    C09 --> C03c[C03 petición: verificación] --> QV((QE-A4b)) --> C10[C10 Evidencia]
+    QV -.-> C15[C15 Defecto]
+    C10 --> GATE{QE y reglas coinciden?}
+    GATE -->|fallo| C11[C11 Arreglo] --> DEV
+    GATE -->|discrepan| QV2((segundo QE)) --> GATE
+    GATE -->|caminos agotados| C13[C13 Escalado] --> H((Persona))
+    GATE -->|aprobado| MERGE[merge] --> QC((QE-A4c)) --> C14[C14 Release y producción] --> DEPLOY[deploy]
+    ANY((cualquier agente)) -.-> C12[C12 Subir nivel] -.-> RE
+    ALL((trazas y trampas)) -.-> QD((QE-A4d)) --> C16[C16 Evaluación de agentes]
 ```
 
 ## Invalidación por ID
@@ -95,7 +64,7 @@ flowchart TD
 Un contrato `APPROVED` es inmutable. Cuando se publica una versión nueva (`supersedes`), **no se invalida el documento entero aguas abajo**, solo lo que depende de los **IDs que han cambiado**. Si no, corregir una errata en un requisito obligaría a rehacer el diseño, la estrategia, la implementación y la verificación completos.
 
 ### Algoritmo (lo ejecuta el Contract Registry)
-1. **Diff semántico por ID** entre `vN` y `vN+1`: `REQ-*`, `AC-*`, `INV-*`, `NFR-*`, `BR-*` en C04; secciones en C09; `TC-*` en C08. Cada ID queda como `added`, `removed`, `modified` o `unchanged`.
+1. **Diff semántico por ID** entre `vN` y `vN+1`: `REQ-*`, `AC-*`, `INV-*`, `NFR-*`, `BR-*` en C04; secciones en C07; `TC-*` en C08. Cada ID queda como `added`, `removed`, `modified` o `unchanged`.
 2. **Clasificación del cambio** de cada ID modificado: `editorial` (redacción sin cambio de significado) o `semantic`. La propone el productor y la **confirma QE-A4a** en una revisión ligera. Un `editorial` no invalida nada.
 3. **Propagación** por el grafo de referencias: se invalidan solo los elementos que referencian IDs `semantic`, `added` o `removed`.
 4. El item vuelve al **primer estado afectado**, con el **alcance reducido** a esos IDs.
@@ -104,45 +73,49 @@ Un contrato `APPROVED` es inmutable. Cuando se publica una versión nueva (`supe
 | Si cambia… | Se invalida (solo lo que referencia los IDs cambiados) | El item vuelve a |
 |---|---|---|
 | C02 (sube de nivel) | Nada; se **añaden** los contratos y gates que exige el nuevo nivel | El primer estado que falte |
-| `REQ`/`AC` en C04 | Sus `TC-*` en C08, sus entradas `requirements[]` en C13 y las secciones de C09 que los referencian | `SPEC_REVIEW` (solo esos IDs) |
-| `INV`/`NFR` en C04 | Sus `invariant_checks` / `nfr_checks` en C08 y su verificación en C13 | `SPEC_REVIEW` (solo esos IDs) |
-| Sección de C09 | Los `TC-*` de C08 que la referencian; la implementación solo si cambian `components_affected` o `constraints_for_developer` | `QUALITY_STRATEGY` |
-| `TC-*` en C08 | Los resultados de esos tests en C13/C15 | `VERIFYING` (solo esos tests) |
-| Nuevo commit en la PR | C13/C15 del SHA anterior (POL-006); se re-verifica **por impacto** del diff | `VERIFYING` |
+| `REQ`/`AC` en C04 | Sus `TC-*` en C08, sus entradas `requirements[]` en C10 y las secciones de C07 que los referencian | `SPEC_REVIEW` (solo esos IDs) |
+| `INV`/`NFR` en C04 | Sus `invariant_checks` / `nfr_checks` en C08 y su verificación en C10 | `SPEC_REVIEW` (solo esos IDs) |
+| Sección de C07 | Los `TC-*` de C08 que la referencian; la implementación solo si cambian `components_affected` o `constraints_for_developer` | `QUALITY_STRATEGY` |
+| `TC-*` en C08 | Los resultados de esos tests en C10 | `VERIFYING` (solo esos tests) |
+| Nuevo commit en la PR | C10 del SHA anterior (POL-006); se re-verifica **por impacto** del diff | `VERIFYING` |
 | Rebase en la cola de merge | Igual que un commit nuevo | `VERIFYING` (por impacto) |
-| C18 con waiver | Nada; queda **anotado** en C13, C19 y C20 | — |
+| C13 con waiver | Nada; queda **anotado** en C10, C14 | — |
 
 ### Ejemplo
 Se cambia `AC-AUTH-001-2` (semántico) y se corrige la redacción de `REQ-AUTH-003` (editorial) en C04 v1.3:
-- invalida `TC-AUTH-014` y `TC-AUTH-015` (que referencian AC-AUTH-001-2) y la entrada REQ-AUTH-001 de C13;
+- invalida `TC-AUTH-014` y `TC-AUTH-015` (que referencian AC-AUTH-001-2) y la entrada REQ-AUTH-001 de C10;
 - REQ-AUTH-003: sin efecto;
-- el Developer recibe un C14 limitado a AC-AUTH-001-2 y QE-A4b re-verifica solo esos tests más la regresión por impacto.
+- el Developer recibe un C11 limitado a AC-AUTH-001-2 y QE-A4b re-verifica solo esos tests más la regresión por impacto.
 
 ## Cadena de trazabilidad
 
 Todo contrato referencia (`references[]`, con `id@version`) los contratos de los que depende. Esto permite reconstruir la cadena completa:
 
 ```
-C01 → C02 → C04 (REQ-*, AC-*, INV-*) → C07 → C09 → C08 (TC-*) → C10 → C11 (SHA, PR) → C13 (EXEC-*, FIND-*) → [C14 → C11' → C15] → C19 → C20 → C21 → C22
+C01 → C02 → C04 (REQ-*, AC-*, INV-*) → C06 → C07 → C08 (TC-*) → C09 (SHA, PR) → C10 (EXEC-*, FIND-*) → [C11 → C09' → C10] → C14 → C15
 ```
 
-Prueba de que funciona: dado un defecto de producción (C22), se tiene que poder llegar en un solo query al requisito, al test que debió detectarlo, al commit, a la decisión de calidad y a la release.
+Prueba de que funciona: dado un defecto de producción (C15), se tiene que poder llegar en un solo query al requisito, al test que debió detectarlo, al commit, a la decisión de calidad y a la release.
 
 ## Matriz productor × consumidor
 
 P = produce · C = consume · v = consume una vista restringida · — = sin acceso
 
-| | Hum | Rigor Engine | WE/PE/EH | PO | Arch | Dev | A4a | A4b | A4c | A4d | A4e |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| C01 | P | C | C | C | — | — | — | — | — | C | — |
-| C02 | — | P | C | C | C | C | C | C | C | C | — |
-| C04 | — | — | C | P | C | C | C | C | C | C | — |
-| C07 | — | — | C | C | C | — | P | — | — | C | — |
-| C08 | — | — | C | — | — | v | P | C | C | C | — |
-| C09 | — | — | C | — | P | C | C | C | — | C | — |
-| C11 | — | — | C | — | — | P | — | v | — | C | — |
-| C13 | — | — | C | — | — | v | — | P | C | C | C |
-| C14 | — | — | P | — | — | C | — | — | — | C | — |
-| C17 | C | — | P | — | — | — | — | — | — | — | — |
-| C18 | P | C | C | C | C | C | C | C | C | — | — |
-| C23 | C | — | C | — | — | — | — | — | — | P | C |
+| | Persona | Rigor Engine | Orquestador | PO | Investigador | Arch | Dev | A4a | A4b | A4c | A4d | A4e |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| C01 | P | C | C | C | — | — | — | — | — | — | C | — |
+| C02 | — | P | C | C | — | C | C | C | C | C | C | — |
+| C03 | — | — | P | C | C | C | C | C | C | C | — | — |
+| C04 | — | — | C | P | — | C | C | C | C | C | C | — |
+| C05 | C (último recurso) | — | C | P | C | P | P | — | — | — | C | — |
+| C06 | — | — | C | v | — | v | — | P | — | — | C | — |
+| C07 | — | — | C | — | — | P | C | C | C | — | C | — |
+| C08 | — | — | C | — | — | — | v | P | C | C | C | — |
+| C09 | — | — | C | — | — | — | P | — | v | — | C | — |
+| C10 | — | — | C | — | — | — | v | — | P | C | C | C |
+| C11 | — | — | P | — | — | — | C | — | — | — | C | — |
+| C12 | — | C | P | P | — | P | P | P | P | P | — | — |
+| C13 | P/C | — | P/C | — | — | — | — | — | — | — | — | — |
+| C14 | — | — | C | — | — | — | — | — | — | P | C | — |
+| C15 | — | — | C | — | — | — | v | — | P | P | C | — |
+| C16 | C | — | C | — | — | — | — | — | — | — | P | C |

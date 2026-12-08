@@ -7,7 +7,7 @@
 | Naturaleza | **Accountable**: responde de los resultados de la fábrica |
 | Canal | **Solo** el Human Gateway. No habla con los agentes directamente, para que toda decisión quede auditada |
 
-> **Principio (decisión 2026-12-08): el humano es la última opción.** El orquestador decide con reglas y con la revisión independiente del QE. Una persona solo interviene en lo que nunca debe automatizarse (gobierno de la fábrica) o cuando las reglas y los agentes no consiguen ponerse de acuerdo.
+> **Principio: el humano es la última opción.** El orquestador decide con reglas y con la revisión independiente del QE. Una persona solo interviene en lo que nunca debe automatizarse (gobierno de la fábrica) o cuando las reglas y los agentes no consiguen ponerse de acuerdo.
 
 ### Lo que es suyo y no se delega (gobierno de la fábrica)
 | Decisión | Motivo |
@@ -18,7 +18,7 @@
 | Dudas de negocio **sin respuesta en ninguna fuente** (tras el Investigador de fuentes) | Los agentes no son dueños del negocio |
 | Operaciones irreversibles en producción | No hay rollback |
 | Ampliar presupuesto, permisos o herramientas de un agente | Control financiero y de seguridad |
-| Promover un cambio de modelo, prompt o harness (tras un C23) | Afecta a la fiabilidad de toda la fábrica |
+| Promover un cambio de modelo, prompt o harness (tras un C16) | Afecta a la fiabilidad de toda la fábrica |
 | Aprobar cambios en datasets de evaluación y en el harness de QE | Cambiar la vara de medir |
 
 ### Condicional (por escalado)
@@ -41,7 +41,7 @@ Solo cuando el camino automático se ha agotado:
 - Sincronización con Jira, registro de defectos y métricas.
 
 ### Informativo (asíncrono, no bloquea)
-- `C24 DeliveryPerformanceReport` por iteración.
+- `informe de métricas de entrega` por iteración.
 - Resumen de escalados, waivers y reclasificaciones.
 - Alertas de deriva (defectos escapados por nivel), que sirven para calibrar los suelos.
 
@@ -54,9 +54,9 @@ Solo cuando el camino automático se ha agotado:
 | Tipo | Código + UI (CLI o web al principio; Slack o Jira como notificación) |
 
 ### Responsabilidades
-- Cola de `C17 DecisionRequest` con SLA y prioridad.
+- Cola de `C13 DecisionRequest` con SLA y prioridad.
 - Presentar la pregunta, las opciones, el riesgo, el coste, las evidencias enlazadas y la recomendación.
-- **Registrar** el `C18 HumanDecisionRecord`: inmutable, firmado con identidad y rol, con su justificación.
+- **Registrar** el `C13 HumanDecisionRecord`: inmutable, firmado con identidad y rol, con su justificación.
 - Verificar que quien decide **tiene el rol** para esa decisión. Por ejemplo, un waiver de seguridad necesita el rol `security-approver`.
 - Gestionar el SLA vencido: recordatorio y luego cancelación segura. **Nunca hay aprobación implícita por silencio.**
 
@@ -67,9 +67,7 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 |---|---|
 | **Resumen agrupado (*digest*)** | Las decisiones no urgentes se agrupan en un resumen diario (o dos), ordenadas por impacto. Se resuelven en una sesión |
 | **Urgentes fuera del resumen** | `critical_security`, `rollback_recommended` y lo que bloquee una release con fecha se notifican al momento |
-| **Aprobación por lotes** | Las decisiones del mismo tipo y con la misma recomendación (por ejemplo, 5 escalados del mismo tipo) se pueden aprobar juntas, con un C18 por item generado automáticamente |
+| **Aprobación por lotes** | Las decisiones del mismo tipo y con la misma recomendación (por ejemplo, 5 escalados del mismo tipo) se pueden aprobar juntas, con un C13 por item generado automáticamente |
 | **Presupuesto de atención** | Si las decisiones pendientes superan un umbral, el Workflow Engine deja de admitir items L3+ nuevos (control de admisión), en lugar de acumular cola |
 | **Medirlo** | Tiempo de decisión y decisiones por item se miden (motor de métricas). Si crecen, es una señal para ajustar las reglas |
 
-### Muestreo de specs (retirado)
-El muestreo humano de specs se retiró el 2026-12-08: lo sustituye la **lectura independiente del QE** desde las mismas fuentes (ver la ficha del PO). Una persona solo ve la spec si PO y QE no coinciden tras 3 rondas.

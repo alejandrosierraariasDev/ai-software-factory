@@ -1,4 +1,8 @@
-# C17 — DecisionRequest
+# C13 — Escalation — escalado a una persona y su decisión
+
+Un solo contrato con varias **variantes**; cada variante comparte el sobre común ([envelope.md](envelope.md)).
+
+## Variante: DecisionRequest
 
 | Campo | Valor |
 |---|---|
@@ -7,10 +11,10 @@
 | Niveles | Por escalado; obligatorio en las aprobaciones humanas de L3–L4 |
 | Estado del workflow | → `ESCALATED` / `HUMAN_*` (suspendido con checkpoint) |
 
-## Propósito
+### Propósito
 Presentar al humano **una decisión concreta**, con opciones, riesgo, coste y evidencia. No es un volcado de estado.
 
-## Payload
+### Payload
 ```yaml
 decision_request:
   id: DEC-0042
@@ -32,9 +36,47 @@ decision_request:
   sla: 24h
 ```
 
-## Reglas
+### Reglas
 - Mínimo dos opciones, cada una con riesgo y coste (para evitar sesgo hacia la recomendación).
 - Si vence el SLA: recordatorio y luego cancelación segura. **Nunca se aprueba por silencio.**
 
-## Relaciones
-- **Respuesta esperada:** C18.
+### Relaciones
+- **Respuesta esperada:** C13.
+
+## Variante: HumanDecisionRecord
+
+| Campo | Valor |
+|---|---|
+| Productor | Humano (vía Human Gateway) |
+| Consumidores | Núcleo (authorize_transition), el solicitante, todos los que referencien la decisión (read) |
+| Niveles | Por escalado y aprobaciones humanas |
+| Inmutable | **Sí, siempre.** Firmado |
+
+### Propósito
+Dejar constancia auditable de **quién** decidió **qué**, **por qué** y **con qué evidencia**. Es la *human accountability* del principio arquitectónico.
+
+### Payload
+```yaml
+human_decision:
+  decision_request_ref: C13@version
+  decided_by: { identity: string, role: factory-owner | security-approver | ... }
+  option_chosen: A
+  custom_instruction: string | null
+  justification: string                 # obligatoria
+  conditions: [string]                  # p.ej. "waiver válido hasta la release 2.4"
+  waiver:                               # si aplica
+    policy_id: POL-009
+    finding_ids: [FIND-...]
+    expires_at: datetime
+    compensating_controls: [string]
+  signature: string
+  decided_at: datetime
+```
+
+### Validación
+- El Human Gateway comprueba que `role` es suficiente para el `kind` de C13.
+- Los waivers caducan (`expires_at` obligatorio) y quedan **anotados** en C10, C14.
+
+### Relaciones
+- **Desbloquea:** la transición suspendida.
+- Una decisión `level_downgrade` produce un nuevo C02.

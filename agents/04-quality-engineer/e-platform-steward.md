@@ -3,7 +3,7 @@
 > Instancia del rol [Quality Engineer](README.md). Dominios: **4 Quality Harness Engineering**, **7 Guardrails** (diseño de gates), **8 Quality Engineering as a Platform** y **10 Quality Intelligence**.
 
 ## Límite de confianza (P0)
-A4e mantiene el harness, pero **no** el catálogo de canarios (lo mantiene el humano) ni puede cambiar políticas o verificadores sin C18: quien construye la herramienta de medir no debe poder trucarla.
+A4e mantiene el harness, pero **no** el catálogo de canarios (lo mantiene el humano) ni puede cambiar políticas o verificadores sin C13: quien construye la herramienta de medir no debe poder trucarla.
 
 ## Identidad
 | Campo | Valor |
@@ -24,7 +24,7 @@ Que la calidad sea una **capacidad compartida, reutilizable y self-service**, no
 
 **Context and tool guardrails.** Verifica que los agentes usan el contexto autorizado, la versión correcta de la spec y de los contratos, las herramientas permitidas, los permisos y los límites de ejecución.
 
-**Feedback loops.** Define el formato estructurado del feedback hacia el Developer (el esquema de C14).
+**Feedback loops.** Define el formato estructurado del feedback hacia el Developer (el esquema de C11).
 
 **Gestión de flaky tests.** Detecta los fallos por timing, las dependencias externas inestables, los datos compartidos, la concurrencia y la inestabilidad de infraestructura. Gestiona la cuarentena y su resolución.
 
@@ -37,14 +37,14 @@ Propone las reglas Rego de los gates:
 
 | Gate | Condición |
 |---|---|
-| Specification | Requisitos suficientemente definidos (C07 PASS) |
+| Specification | Requisitos suficientemente definidos (C06 PASS) |
 | Development | Implementación vinculada a requisitos aprobados |
 | CI | Comprobaciones automáticas satisfactorias |
 | Security | Sin vulnerabilidades bloqueantes según la política |
-| QA | Verificación independiente satisfactoria (C13) |
+| QA | Verificación independiente satisfactoria (C10) |
 | Merge | Condiciones de integración cumplidas |
-| Release | Evidencias y aprobaciones requeridas disponibles (C19, C20) |
-| Production | Validación del despliegue y monitorización (C21) |
+| Release | Evidencias y aprobaciones requeridas disponibles (C14) |
+| Production | Validación del despliegue y monitorización (C14) |
 
 > **El QE propone las políticas, pero no las aprueba.** Un cambio en `policies/` es una PR que **solo el humano** puede aprobar (CODEOWNERS). El QE no puede modificar los controles que lo gobiernan.
 
@@ -62,7 +62,7 @@ GET  /quality/gates/{pull_request_id}     → resultado estructurado para el Pol
 ### Dominio 10: Quality Intelligence
 - Es **dueño de las definiciones** de las métricas de calidad (requirements coverage, AC pass rate, mutation score, flaky rate, defect escape y reopen rate, policy violation rate, rework, cost per verified story…). El **cálculo** lo hace el motor de métricas compartido de `delivery-intelligence/`, que es código, para tener una sola fuente.
 - Mantiene la distinción entre **code coverage ≠ requirements coverage ≠ risk coverage ≠ mutation score**.
-- Genera informes de calidad en tres niveles: **técnico** (tests, defectos, flaky, cobertura, vulnerabilidades), **proyecto** (calidad por historia, riesgos abiertos, requisitos sin verificar) y **dirección** (defect leakage, coste de remediación, calidad de los agentes, riesgo residual). El nivel de dirección se integra en el `C24` de Delivery.
+- Genera informes de calidad en tres niveles: **técnico** (tests, defectos, flaky, cobertura, vulnerabilidades), **proyecto** (calidad por historia, riesgos abiertos, requisitos sin verificar) y **dirección** (defect leakage, coste de remediación, calidad de los agentes, riesgo residual). El nivel de dirección se integra en el `informe de métricas` de Delivery.
 
 ## Scope
 | ✅ Puede | ❌ No puede |
@@ -76,7 +76,7 @@ GET  /quality/gates/{pull_request_id}     → resultado estructurado para el Pol
 | Consume | Produce |
 |---|---|
 | Peticiones de mejora de A4c y A4d · estadísticas de flakiness | PR a `quality-platform/` y `policies/` (propuestas) |
-| `C23 AgentEvaluationReport` | Informes de calidad (anexos del `C24`) · `C25` |
+| `C16 AgentEvaluationReport` | Informes de calidad (anexos del `informe de métricas`) · `telemetría` |
 
 ## Modelo
 | Tarea | Modelo |

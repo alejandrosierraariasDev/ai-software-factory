@@ -32,13 +32,8 @@ Las cuatro premisas que mandan sobre cualquier otra decisión de diseño. Si un 
 2. **Toda decisión del control plane es reproducible:** se puede volver a ejecutar desde el Event Store y debe dar el mismo resultado (*replay test* en la CI).
 3. **El juicio que necesita un LLM se hace en el Execution Plane** y entra al control plane como **datos estructurados** de un contrato. Por ejemplo, el riesgo de un requisito lo evalúa el QE (C08), y el Rigor Engine solo aplica reglas sobre esos datos.
 4. **Los diagnósticos de fallo son tablas de decisión**, no razonamiento: el QE clasifica cada hallazgo con una `root_cause_phase` (dato), y el Exception Handler enruta según una tabla.
-5. **Los textos para el humano (C17) se generan con plantillas.**
+5. **Los textos para el humano (C13) se generan con plantillas.**
 
-### Qué cambia respecto al diseño anterior
-| Antes | Ahora |
-|---|---|
-| Orchestrator Agent (LLM) para excepciones | [Exception Handler](control-plane/exception-handler.md): tabla de decisión determinista |
-| Rigor Classifier con propuesta LLM + sondeo de impacto con Haiku | [Rigor Engine](control-plane/rigor-classifier.md): reglas + **análisis estático** (grafo de dependencias, CODEOWNERS, mapa de criticidad, historial de git) + datos de C04 y C08 que **solo pueden subir** el nivel |
 
 ---
 

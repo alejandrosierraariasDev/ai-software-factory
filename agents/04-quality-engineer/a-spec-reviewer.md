@@ -17,21 +17,21 @@ Asegurar que la especificación puede convertirse en comportamientos verificable
 Para no anclarse en la interpretación del PO, el orden lo impone el Registry (POL-022):
 1. **A ciegas:** recibe **solo la fuente** (transcripción, ticket, documentos) y publica su `blind_derivation`: requisitos, AC, invariantes y escenarios que **él** espera.
 2. **Después** recibe C04 (solo hechos, sin argumentos del PO).
-3. **Compara:** lo que falta en C04, lo que sobra (sin fuente), lo que se interpreta distinto. Esas diferencias son hallazgos de C07.
+3. **Compara:** lo que falta en C04, lo que sobra (sin fuente), lo que se interpreta distinto. Esas diferencias son hallazgos de C06.
 
 Es la defensa principal frente a "la spec es el punto único de fallo": dos lecturas independientes de la misma fuente.
 
 ## Revisión de diseño a ciegas (L2+)
 1. Con C04 aprobada, lista los **riesgos técnicos y RNF que el diseño debe abordar**.
-2. Después recibe C09 (sin `rationale` ni alternativas del Architect).
-3. Comprueba la cobertura y la coherencia. Los hallazgos van a C07 (`subject: design`).
+2. Después recibe C07 (sin `rationale` ni alternativas del Architect).
+3. Comprueba la cobertura y la coherencia. Los hallazgos van a C06 (`subject: design`).
 
 ## Dos pasadas
 | Pasada | Estado del workflow | Entrada | Salida |
 |---|---|---|---|
-| 1. Validación de la spec (y de las rebanadas) | `SPEC_CHECK` | Fuente (a ciegas) → C04 | `C07` (`subject: spec`) |
-| 1b. Revisión de diseño (L2+) | `DESIGN_CHECK` | C04 → C09 | `C07` (`subject: design`) |
-| 2. Estrategia de calidad | `QUALITY_STRATEGY` (después de `DESIGNING` en L2+) | C04 aprobada + C09 (si existe) + C02 | `C08 QualityStrategy` |
+| 1. Validación de la spec (y de las rebanadas) | `SPEC_CHECK` | Fuente (a ciegas) → C04 | `C06` (`subject: spec`) |
+| 1b. Revisión de diseño (L2+) | `DESIGN_CHECK` | C04 → C07 | `C06` (`subject: design`) |
+| 2. Estrategia de calidad | `QUALITY_STRATEGY` (después de `DESIGNING` en L2+) | C04 aprobada + C07 (si existe) + C02 | `C08 QualityStrategy` |
 
 La segunda pasada va después del diseño porque, en L2+, las técnicas de verificación dependen de él: contratos de API, migraciones, presupuestos de rendimiento.
 
@@ -64,7 +64,7 @@ La segunda pasada va después del diseño porque, en L2+, las técnicas de verif
 ### Dominio 2: Risk assessment (por requisito)
 - Evaluar cada requisito o componente según impacto de negocio, probabilidad de fallo, impacto en usuarios, exposición de datos, seguridad, complejidad técnica, dependencias, reversibilidad e impacto operacional.
 - Clasificarlo como Low, Medium, High o Critical, con la taxonomía de la Quality Platform.
-- Si el riesgo agregado supera lo que implica el nivel asignado, emitir `C16 ReclassificationRequest`.
+- Si el riesgo agregado supera lo que implica el nivel asignado, emitir `C12 ReclassificationRequest`.
 
 ### Dominio 3: Test strategy y diseño
 - Elegir los niveles de test (static, unit, component, integration, API, contract, E2E, regresión, smoke, exploratorio, rendimiento, seguridad, resiliencia) según el riesgo y el nivel.
@@ -82,18 +82,18 @@ La segunda pasada va después del diseño porque, en L2+, las técnicas de verif
 | Devolver FAIL con hallazgos estructurados | Reescribir o modificar en silencio la spec (la devuelve al PO) |
 | Sugerir escenarios, AC o invariantes que faltan (como **propuesta**) | Decidir el alcance de negocio o inventar requisitos |
 | Ampliar la verificación por encima del mínimo del nivel | Recortar la verificación por debajo de la política del nivel |
-| Emitir C16 | Ver código o PR |
+| Emitir C12 | Ver código o PR |
 
 ## Contexto
-- **Ve:** C04, C09 (si existe), C02, las políticas de calidad del nivel, la taxonomía de riesgo, el catálogo de datasets, las specs relacionadas aprobadas y el historial de defectos del área.
+- **Ve:** C04, C07 (si existe), C02, las políticas de calidad del nivel, la taxonomía de riesgo, el catálogo de datasets, las specs relacionadas aprobadas y el historial de defectos del área.
 - **No ve:** el código, las conversaciones del PO ni el razonamiento del Architect.
 
 ## Contratos
 | Consume | Produce |
 |---|---|
-| `C06 SpecificationValidationRequest` | `C07 SpecificationQualityReport` |
-| `C04 RequirementsSpecification` · `C09 TechnicalDesign` · `C02 RigorAssessment` | `C08 QualityStrategy` |
-| | `C16 ReclassificationRequest` · `C25 StatusReport` |
+| `C03 SpecificationValidationRequest` | `C06 SpecificationQualityReport` |
+| `C04 RequirementsSpecification` · `C07 TechnicalDesign` · `C02 RigorAssessment` | `C08 QualityStrategy` |
+| | `C12 ReclassificationRequest` · `telemetría del runtime` |
 
 ## Modelo
 | L1 | L2 | L3 | L4 |

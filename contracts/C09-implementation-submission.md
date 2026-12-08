@@ -1,4 +1,4 @@
-# C11 — ImplementationSubmission
+# C09 — ImplementationSubmission
 
 | Campo | Valor |
 |---|---|
@@ -13,7 +13,7 @@ Entregar una implementación trazable, con las evidencias **de desarrollo** (que
 ## Payload
 ```yaml
 implementation_submission:
-  request_ref: C10@version | C14@version
+  request_ref: C03@version | C11@version
   attempt: int
   requirement_ids: [REQ-...]
   spec_version: "1.2.0"
@@ -27,7 +27,7 @@ implementation_submission:
   dev_test_results:                     # evidencias firmadas por la CI, no afirmaciones del agente
     - { kind: ci_run, execution_id: CI-889, result: PASSED, produced_by: ci, signature: ... }
   technical_deviations:                 # obligatorio declararlas
-    - { ref: C09-section | REQ-..., description: string, reason: string, impact: string }
+    - { ref: C07-section | REQ-..., description: string, reason: string, impact: string }
   tests_skipped_or_modified: [ { test: string, reason: string } ]   # obligatorio declararlo
   disputes: [ { finding_id: FIND-..., kind: test_defect | spec_ambiguity } ]   # dato; enrutado por el Exception Handler
   notes: string                         # argument: NO se expone a QE-A4b (POL-021)
@@ -40,10 +40,10 @@ implementation_submission:
 - Las evidencias de `dev_test_results` tienen `produced_by: ci` y firma.
 - **Contract Verifier (P0):** `files_changed`, `tests_skipped_or_modified`, `dependencies_changed` y `migrations` se comparan con el `git diff`; cualquier omisión es un `false_claim` (ver `control-plane/contract-verifiers.md`).
 - `reason`, `notes` y los mensajes de commit son `argument`: no llegan al QE.
-- Una dependencia fuera de la allowlist, una migración irreversible o una desviación que toque auth, PII o API pública ⇒ C16 automático.
-- Un diff mayor que `max_diff_factor` × la estimación ⇒ C16.
+- Una dependencia fuera de la allowlist, una migración irreversible o una desviación que toque auth, PII o API pública ⇒ C12 automático.
+- Un diff mayor que `max_diff_factor` × la estimación ⇒ C12.
 
 ## Relaciones
-- **Depende de:** C10 o C14.
-- **Invalida:** C13 y C15 de commits anteriores.
-- **Dispara:** C12.
+- **Depende de:** C03 o C11.
+- **Invalida:** C10 de commits anteriores.
+- **Dispara:** C03.
