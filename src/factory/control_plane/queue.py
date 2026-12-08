@@ -91,8 +91,10 @@ class WorkQueue:
         found = self.jira.search("po", f"key in ({', '.join(keys)})", "status")
         return {i["key"]: _done(i) for i in found}
 
-    def next_issue(self) -> dict[str, Any] | None:
+    def next_issue(self, skip: frozenset[str] = frozenset()) -> dict[str, Any] | None:
         for issue in self._open():
+            if issue["key"] in skip:
+                continue
             deps = depends_on(issue)
             done = self._status(deps)
             if all(done.get(d, False) for d in deps):
@@ -152,7 +154,14 @@ class WorkQueue:
     def triage(self, issue: dict[str, Any]) -> TickResult | None:
         """None si el ticket ya es una entrega pequeña; si no, lo que ha hecho con él."""
         key = issue["key"]
-        sources = issue_sources(self.jira.full_issue("po", key), self.jira)
+        full = self.jira.full_issue("po", key)
+        # El buscador de Jira tarda en ver las etiquetas nuevas; la lectura directa del ticket no.
+        current = _labels(full)
+        if current & {SPLIT, NEEDS_HUMAN, PAUSED}:
+            return TickResult("skipped", key)
+        if TRIAGED in current:
+            return None
+        sources = issue_sources(full, self.jira)
         feedback: list[str] = []
         for _attempt in range(2):
             try:
@@ -214,11 +223,13 @@ class WorkQueue:
     # ------------------------------------------------------------------ una vuelta
     def tick(self) -> TickResult:
         closed = self.close_parents()
+        handled: set[str] = set()  # lo tratado en esta vuelta no se repite aunque el buscador vaya atrasado
         for _ in range(MAX_HOPS):
-            issue = self.next_issue()
+            issue = self.next_issue(frozenset(handled))
             if issue is None:
                 return TickResult("closed_parents" if closed else "idle", detail=", ".join(closed))
             key = issue["key"]
+            handled.add(key)
             if TRIAGED not in _labels(issue):
                 outcome = self.triage(issue)
                 if outcome is not None:
