@@ -13,6 +13,10 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.10.1 — La orden `factory`, sin `uv run`
+- `make install` deja la orden `factory` en el sistema; funciona desde cualquier carpeta y siempre lee la configuración de la fábrica.
+- `run`, `release` y `cola` pasan a ser internas (las usa la nube): fuera de la ayuda y de la documentación.
+
 ## 0.10.0 — La fábrica trabaja sola desde Jira
 - **Entrada única:** `factory pedir` admite texto libre, documentos funcionales y transcripciones (texto, Markdown, subtítulos, Word y PDF). Todo acaba como ticket en Jira, con la petición literal; los tickets escritos a mano entran igual.
 - **Triaje y troceado automáticos:** un PO nuevo decide si cada petición es una entrega pequeña o la trocea; reglas SLICE-1..6. Las partes se crean en Jira con su contexto completo y sus dependencias.

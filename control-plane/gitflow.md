@@ -14,11 +14,10 @@ Código: `src/factory/control_plane/gitflow.py`, `identity.py`, `src/factory/int
 | Dar de alta un producto que ya existe en GitHub | `factory product add ine-explorer --github <owner>/ine-explorer` |
 | Crear un producto nuevo (repositorio público, esqueleto, ramas y protección) | `factory product add <nombre> --create` |
 | Asociarle su proyecto de Jira | `factory product set-jira ine-explorer --jira <CLAVE>` |
-| Construir un item | `factory run --product ine-explorer --item <CLAVE-1>` (lee el ticket en nombre del PO) o con `--sources <carpeta>` |
-| Subir a producción a mano (normalmente es automático) | `factory release --product ine-explorer --item <CLAVE-1>` |
+| Pedir algo (texto, documento o transcripción) | `factory pedir "…"` o `factory pedir --archivo <fichero>`: la fábrica lo trocea y lo construye sola |
 | Ver quién hizo qué | `factory audit --item <CLAVE-1>` |
 
-### Qué pasa en `factory run`
+### Qué pasa con cada entrega
 
 1. La fábrica sincroniza su copia del producto con GitHub y crea `feature/<item>` desde `dev`.
 2. **Primer item del producto:** el **Architect** elige el stack y qué ficheros podrá tocar el Developer (nunca `qa/`, `.github/` ni `.env`); el orquestador comprueba que el preset de calidad cubre todo el estándar. El **QE y el Architect** proponen el plan de gates (solo endurecen el suelo) y el **QE** escribe los scripts de cada fase de pruebas en `qa/phases/` (solo puede escribir ahí; se comprueba con git). Nadie pide permiso a una persona.

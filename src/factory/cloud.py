@@ -84,7 +84,10 @@ def factory_repo(run: Run = _run) -> str:
     repo = os.environ.get("GITHUB_REPOSITORY")
     if repo:
         return repo
-    return json.loads(run(["gh", "repo", "view", "--json", "nameWithOwner"], None))["nameWithOwner"]  # type: ignore[no-any-return]
+    from factory.settings import FACTORY_ROOT
+
+    url = run(["git", "-C", str(FACTORY_ROOT), "remote", "get-url", "origin"], None).decode().strip()
+    return url.removesuffix(".git").split("github.com")[-1].lstrip(":/")
 
 
 def _api(
