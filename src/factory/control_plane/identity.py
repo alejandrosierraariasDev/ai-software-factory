@@ -56,6 +56,10 @@ IDENTITIES: dict[str, Identity] = {
             "agent",
             frozenset({"github_comment"}),
         ),
+        Identity("architect", "Factory Architect", f"architect@{_AGENT_DOMAIN}", "agent", frozenset({"git"})),
+        Identity(
+            "qe_harness", "Factory QE (harness)", f"qe-harness@{_AGENT_DOMAIN}", "agent", frozenset({"git"})
+        ),
         Identity("qe_blind", "Factory QE (revisión)", f"qe-review@{_AGENT_DOMAIN}", "agent", frozenset()),
         Identity("qe_compare", "Factory QE (revisión)", f"qe-review@{_AGENT_DOMAIN}", "agent", frozenset()),
         Identity(

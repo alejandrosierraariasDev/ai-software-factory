@@ -2,10 +2,29 @@
 
 Código: `src/factory/control_plane/gitflow.py`, `identity.py`, `src/factory/integrations/` y `src/factory/workspace.py`.
 
-## Repositorios
+## Repositorios: la fábrica es el padre, los productos son los hijos
 
-- **Fábrica:** `ai-software-factory` (privado). Contiene las reglas, los agentes y los contratos. Los agentes nunca trabajan aquí.
-- **Producto:** un repositorio por producto (privado). El primero es `ine-explorer`, una web con datos del INE. Su stack lo decide el Architect.
+- **Fábrica:** `ai-software-factory`. Contiene las reglas, los agentes, los contratos y la memoria. **La persona solo trabaja aquí.**
+- **Productos:** un repositorio por producto. El primero es `ine-explorer`, una web con datos del INE. La persona no los abre: la fábrica los clona en su propia carpeta (`~/.factory/products/<nombre>`), los deja idénticos a GitHub antes de cada item y escribe en ellos a través de los agentes.
+
+### Cómo se trabaja
+
+| Qué | Orden |
+|---|---|
+| Dar de alta un producto que ya existe en GitHub | `factory product add ine-explorer --github <owner>/ine-explorer` |
+| Crear un producto nuevo (repositorio público, esqueleto, ramas y protección) | `factory product add <nombre> --create` |
+| Asociarle su proyecto de Jira | `factory product set-jira ine-explorer --jira <CLAVE>` |
+| Construir un item | `factory run --product ine-explorer --item <CLAVE-1>` (lee el ticket en nombre del PO) o con `--sources <carpeta>` |
+| Ver quién hizo qué | `factory audit --item <CLAVE-1>` |
+
+### Qué pasa en `factory run`
+
+1. La fábrica sincroniza su copia del producto con GitHub y crea `feature/<item>` desde `dev`.
+2. **Primer item del producto:** el **Architect** elige el stack y qué ficheros podrá tocar el Developer (nunca `qa/`, `.github/` ni `.env`); el orquestador comprueba que el preset de calidad cubre todo el estándar. El **QE y el Architect** proponen el plan de gates (solo endurecen el suelo) y el **QE** escribe los scripts de cada fase de pruebas en `qa/phases/` (solo puede escribir ahí; se comprueba con git). Nadie pide permiso a una persona.
+3. PO, QE y Developer hacen su trabajo como en cualquier item; el QE verifica con sus tests ocultos.
+4. Si el QE y las reglas coinciden, el orquestador añade la **evidencia de la fábrica** (`qa/evidence/<item>.json`), sube la rama, abre la PR con el historial y **espera a la CI del producto**.
+5. **CI en verde:** mergea en `dev` (solo si el commit es el mismo que se verificó). **CI en rojo:** las gates que fallaron vuelven al Developer como hallazgos, con la misma escalera de intentos; si falla algo que no es del Developer (plan de gates, gitflow, tiempo de espera), se escala.
+6. Con Jira configurado, el orquestador comenta en el ticket, firmado como PO, al entregar o al escalar.
 
 ## Ramas
 
@@ -27,6 +46,7 @@ Código: `src/factory/control_plane/gitflow.py`, `identity.py`, `src/factory/int
 | GIT-6 / GIT-7 / GIT-8 | Push directo a `dev` o `main`, force-push de un agente, push de un agente fuera de la rama de su item |
 | GIT-10 | Borrar `dev` o `main` |
 | RELEASE-1..8 | Las condiciones de `dev` → `main` |
+| STACK-1..2 / HARNESS-1..2 | Stack aceptado o rechazado; harness del QE aceptado o escalado (escribió fuera de `qa/phases/`, faltan fases o declaró algo distinto de git) |
 
 En GitHub se refuerzan con protección de rama en `dev` y `main`: PR obligatoria, checks obligatorios, sin force-push y sin borrado (`scripts/protect_branches.sh <owner/repo> "<check>"...`).
 

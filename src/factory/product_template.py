@@ -47,3 +47,21 @@ def write_skeleton(target: Path, product: str) -> list[Path]:
         gates.write_text(json.dumps(export_plan(floor_plan(product)), ensure_ascii=False, indent=2) + "\n")
         created.append(gates)
     return created
+
+
+MANAGED = ("qa/run-phases.sh", ".github/workflows/pipeline.yml")
+
+
+def refresh_managed_files(target: Path, product: str) -> None:
+    """Ficheros que son de la fábrica, no del producto: se reescriben siempre con la versión vigente."""
+    base = resources.files("factory.templates").joinpath("product")
+    for rel in MANAGED:
+        dest = target / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(base.joinpath(rel).read_text(encoding="utf-8").replace("{{PRODUCT}}", product),
+                        encoding="utf-8")  # fmt: skip
+        if rel.endswith(".sh"):
+            dest.chmod(0o755)
+    src = resources.files("factory.quality").joinpath("standalone_evaluator.py")
+    with resources.as_file(src) as p:
+        shutil.copyfile(p, target / "qa" / "evaluate_gates.py")

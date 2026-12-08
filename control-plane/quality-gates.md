@@ -63,6 +63,8 @@ Cada preset ordena las pruebas en fases (F1 estática → F2 unitarias y mutaci�
 
 ## En el repositorio del producto
 
+En el **primer item** de cada producto el Architect fija el stack, el QE y el Architect el plan de gates y el QE escribe `qa/phases/<stack>/F1.sh … F8.sh` con la configuración del preset. Las métricas que mide la fábrica (negocio e integridad) viajan en la rama como `qa/evidence/<item>.json`, firmadas por el orquestador, y la CI las evalúa junto a las suyas. `qa/run-phases.sh`, `qa/evaluate_gates.py` y el pipeline son de la fábrica: se reescriben en cada arranque.
+
 `factory product-init` crea `qa/` (del QE): `gates.json` con el plan, el suelo, las excepciones y los trinquetes; `evaluate_gates.py`, una copia exacta del evaluador de la fábrica sin dependencias; y el pipeline. El pipeline comprueba en cada PR que el plan no baja del suelo y, cuando el Architect declara el stack (`qa/stack.json`), exige todas las fases del preset.
 
 ## Informe de delivery (código, sin IA)

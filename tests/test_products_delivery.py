@@ -1,0 +1,359 @@
+"""Productos (padre → hijos), entrega por GitHub con la CI del producto y arranque del stack."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from collections.abc import Iterable, Mapping
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from factory.agents.outputs import DeveloperOutput, GateProposalOutput, HarnessOutput, StackDecisionOutput
+from factory.agents.runner import AgentCall
+from factory.contracts.models import FileChange
+from factory.control_plane.publisher import DeliveryOutcome, LocalPublisher, read_gate_report
+from factory.control_plane.registry import Registry
+from factory.control_plane.workflow import Factory, SliceConfig
+from factory.integrations.github import GitHubGateway
+from factory.integrations.jira import issue_sources
+from factory.products import Product, ProductError, ProductStore, developer_paths_ok, sync_clone
+from factory.workspace import GitWorkspace
+from tests.conftest import GOOD_CODE, SOURCES, git
+from tests.test_workflow_e2e import PASS, base_script, developer
+
+# ------------------------------------------------------------------ registro de productos
+
+
+def test_store_add_get_update(tmp_path: Path) -> None:
+    store = ProductStore(tmp_path)
+    store.add(Product(name="ine-explorer", github_repo="me/ine-explorer"))
+    assert store.get("ine-explorer").allowed_paths == ["src/*", "tests/*"]
+    store.update("ine-explorer", stacks=["python"], jira_project="INE")
+    p = store.get("ine-explorer")
+    assert p.has_stack and p.jira_project == "INE"
+    assert store.clone_dir("ine-explorer") == tmp_path / "products" / "ine-explorer"
+    assert store.hidden_dir("ine-explorer", "INE-1").is_relative_to(tmp_path / "hidden-tests")
+    with pytest.raises(ProductError):
+        store.get("otro")
+    with pytest.raises(ProductError):
+        store.add(Product(name="Mal Nombre", github_repo="me/x"))
+
+
+def test_developer_never_gets_qa_pipeline_or_secrets() -> None:
+    assert developer_paths_ok(["src/*", "pyproject.toml", "web/src/*"]) == []
+    assert developer_paths_ok(["q*", "./qa/x"]) == ["q*", "./qa/x"]
+    assert developer_paths_ok(["qa/phases/*", ".github/workflows/x.yml", ".env", "*"]) == [
+        "qa/phases/*",
+        ".github/workflows/x.yml",
+        ".env",
+        "*",
+    ]
+
+
+def test_sync_clone_discards_local_changes(tmp_path: Path) -> None:
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "clone", "-q", str(origin), str(seed)], check=True, capture_output=True)
+    (seed / "README.md").write_text("hola\n")
+    git(seed, "add", "-A")
+    git(seed, "-c", "user.name=t", "-c", "user.email=t@x", "commit", "-q", "-m", "init")
+    git(seed, "push", "-q", "origin", "HEAD:main", "HEAD:dev")
+    store = ProductStore(tmp_path / "home")
+    product = store.add(Product(name="p1", github_repo="me/p1"))
+    clone = store.clone_dir("p1")
+    clone.parent.mkdir(parents=True)
+    subprocess.run(["git", "clone", "-q", str(origin), str(clone)], check=True, capture_output=True)
+    (clone / "README.md").write_text("tocado a mano\n")
+    (clone / "basura.txt").write_text("x")
+    assert sync_clone(store, product) == clone
+    assert (clone / "README.md").read_text() == "hola\n" and not (clone / "basura.txt").exists()
+    assert git(clone, "rev-parse", "--abbrev-ref", "HEAD") == "dev"
+
+
+# ------------------------------------------------------------------ entrega con la CI del producto
+
+
+class FakeCI:
+    """Publicador que simula la CI del producto: una lista de resultados por entrega."""
+
+    def __init__(self, ws: GitWorkspace, outcomes: list[DeliveryOutcome]) -> None:
+        self.local = LocalPublisher(ws)
+        self.outcomes = outcomes
+        self.delivered: list[str] = []
+
+    def prepare(self, item: str) -> str:
+        return self.local.prepare(item)
+
+    def deliver(self, item: str, *, head_sha: str, events: Iterable[Mapping[str, Any]]) -> DeliveryOutcome:
+        self.delivered.append(head_sha)
+        out = self.outcomes.pop(0)
+        return self.local.deliver(item, head_sha=head_sha, events=events) if out.status == "merged" else out
+
+
+def _factory(repo: Path, tmp_path: Path, script: dict[str, list[Any]], ci: list[DeliveryOutcome], **kw: Any):  # type: ignore[no-untyped-def]
+    from factory.agents.runner import FakeRunner
+
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    pub = FakeCI(ws, ci)
+    notes: list[str] = []
+    f = Factory(FakeRunner(script), Registry(), ws, SliceConfig(item="CALC-1", **kw), publisher=pub,
+                notify=notes.append)  # fmt: skip
+    return f, pub, notes
+
+
+MUTATION = "mutation_score_new_code: no alcanza el umbral (valor 0.6, umbral 0.8)"
+RED = DeliveryOutcome("ci_failed", detail="CI en rojo: gates de entrada en pre (dev)", failures=(MUTATION,))
+
+
+def test_red_ci_goes_back_to_developer_then_merges(repo: Path, tmp_path: Path) -> None:
+    def fix_from_ci(call: AgentCall) -> DeveloperOutput:
+        assert "mutation_score_new_code" in call.prompt  # recibe qué gate falló
+        assert call.cwd is not None
+        (call.cwd / "tests" / "test_more.py").write_text("def test_x():\n    assert True\n")
+        return DeveloperOutput(files_changed=[FileChange(path="tests/test_more.py", change="add")])
+
+    script = base_script() | {"developer": [developer(GOOD_CODE), fix_from_ci], "qe_verifier": [PASS, PASS]}
+    f, pub, notes = _factory(repo, tmp_path, script, [RED, DeliveryOutcome("merged")])
+    final = f.run()
+    assert final["status"] == "merged"
+    assert len(pub.delivered) == 2
+    kinds = [e["kind"] for e in f.registry.events("CALC-1")]
+    assert "ci_failed" in kinds and kinds[-1] == "merged"
+    evidence = json.loads((repo / "qa" / "evidence" / "CALC-1.json").read_text())
+    assert evidence["verified_requirements_ratio"] == 1.0 and evidence["forbidden_path_touches"] == 0
+    assert "Factory-Role: orchestrator" in git(repo, "log", "--format=%B", "-n", "20")
+    assert notes and "dev" in notes[-1]
+
+
+def test_product_problem_in_ci_escalates(repo: Path, tmp_path: Path) -> None:
+    broken = DeliveryOutcome("ci_failed", detail="CI en rojo: plan de gates íntegro", product_problem=True)
+    script = base_script() | {"developer": [developer(GOOD_CODE)], "qe_verifier": [PASS]}
+    f, _, notes = _factory(repo, tmp_path, script, [broken])
+    final = f.run()
+    assert final["status"] == "escalated" and "plan de gates" in final["escalation_reason"]
+    assert "persona" in notes[-1]
+
+
+# ------------------------------------------------------------------ arranque: stack + gates + harness
+
+
+def _harness(stacks: list[str], *, stray: bool = False) -> Any:
+    def write(call: AgentCall) -> HarnessOutput:
+        assert call.cwd is not None and call.write_allowed_paths == ("qa/phases/*",)
+        files = []
+        for st in stacks:
+            for n in range(1, 9):
+                p = call.cwd / "qa" / "phases" / st / f"F{n}.sh"
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("#!/usr/bin/env bash\nset -euo pipefail\n")
+                files.append(FileChange(path=f"qa/phases/{st}/F{n}.sh", change="add"))
+        if stray:
+            (call.cwd / "src" / "colado.py").write_text("x = 1\n")
+        return HarnessOutput(files_changed=files)
+
+    return write
+
+
+def _boot_script(decision: StackDecisionOutput, harness: Any) -> dict[str, list[Any]]:
+    none = GateProposalOutput(gates=[])
+    return base_script() | {
+        "architect_stack": [decision],
+        "qe_gates": [none],
+        "architect_gates": [none],
+        "qe_harness": [harness],
+        "developer": [developer(GOOD_CODE)],
+        "qe_verifier": [PASS],
+    }
+
+
+def test_first_item_fixes_stack_gates_and_harness(repo: Path, tmp_path: Path) -> None:
+    saved: dict[str, Any] = {}
+    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*", "pyproject.toml"])
+    script = _boot_script(decision, _harness(["python"]))
+    f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")], needs_stack=True, product="calc")
+    f.on_stack = lambda stacks, paths: saved.update(stacks=stacks, paths=paths)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert json.loads((repo / "qa" / "stack.json").read_text()) == {"stacks": ["python"]}
+    plan = json.loads((repo / "qa" / "gates.json").read_text())
+    assert plan["stacks"] == ["python"] and plan["floor"]
+    assert (repo / "qa" / "evaluate_gates.py").is_file() and (repo / "qa" / "run-phases.sh").is_file()
+    assert saved == {"stacks": ["python"], "paths": ["src/*", "tests/*", "pyproject.toml"]}
+    authors = git(repo, "log", "--format=%an", "-n", "30")
+    assert "Factory Architect" in authors and "Factory QE (harness)" in authors
+    rules_used = {e["rule_id"] for e in f.registry.events("CALC-1")}
+    assert {"STACK-1", "GATES-2", "HARNESS-1"} <= rules_used
+
+
+def test_architect_cannot_give_developer_the_qa_folder(repo: Path, tmp_path: Path) -> None:
+    bad = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "qa/*"])
+    script = _boot_script(bad, _harness(["python"])) | {"architect_stack": [bad, bad]}
+    f, _, _ = _factory(repo, tmp_path, script, [], needs_stack=True)
+    final = f.run()
+    assert final["status"] == "escalated" and "qa/*" in final["escalation_reason"]
+
+
+def test_unknown_or_incomplete_stack_is_rejected(repo: Path, tmp_path: Path) -> None:
+    mobile_only = StackDecisionOutput(stacks=["android"], developer_paths=["app/*"])
+    script = _boot_script(mobile_only, _harness(["android"])) | {
+        "architect_stack": [mobile_only, mobile_only]
+    }
+    f, _, _ = _factory(repo, tmp_path, script, [], needs_stack=True)
+    assert f.run()["status"] == "escalated"
+
+
+def test_qe_writing_outside_its_folder_is_escalated(repo: Path, tmp_path: Path) -> None:
+    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"])
+    f, _, _ = _factory(repo, tmp_path, _boot_script(decision, _harness(["python"], stray=True)), [],
+                       needs_stack=True)  # fmt: skip
+    final = f.run()
+    assert final["status"] == "escalated" and "src/colado.py" in final["escalation_reason"]
+
+
+# ------------------------------------------------------------------ GitHub y Jira (sin red)
+
+
+OK = {
+    "name": "gitflow",
+    "status": "COMPLETED",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://x/runs/7/job/1",
+}
+SKIPPED = {"name": "gitflow", "status": "COMPLETED", "conclusion": "SKIPPED", "detailsUrl": ""}
+RUNNING = {"name": "gates de entrada en pre (dev)", "status": "IN_PROGRESS", "conclusion": ""}
+FAILED = {"name": "gates de entrada en pre (dev)", "status": "COMPLETED", "conclusion": "FAILURE"}
+
+
+def test_github_checks_and_failed_gates(tmp_path: Path) -> None:
+    report = tmp_path / "evidencia-dev" / "reports"
+    report.mkdir(parents=True)
+    (report / "gates-dev.json").write_text(json.dumps({
+        "results": [{"name": "secrets_found", "passed": False, "reason": "no alcanza el umbral",
+                     "value": 1, "threshold": 0}, {"name": "lint_errors", "passed": True}],
+        "ratchets": [{"metric": "load_p95_ms", "passed": False, "value": 1200, "baseline": 1000}],
+    }))  # fmt: skip
+    assert read_gate_report(tmp_path) == [
+        "secrets_found: no alcanza el umbral (valor 1, umbral 0)",
+        "trinquete load_p95_ms: 1200 frente a 1000",
+    ]
+    calls: list[list[str]] = []
+    state: dict[str, list[dict[str, str]]] = {"rollup": [OK, SKIPPED]}
+
+    def exec(cmd: list[str]) -> str:
+        calls.append(cmd)
+        if cmd[:3] == ["gh", "pr", "view"]:
+            return json.dumps({"statusCheckRollup": state["rollup"]})
+        if cmd[:3] == ["gh", "pr", "list"]:
+            return json.dumps([{"url": "https://github.com/me/p/pull/3"}])
+        return ""
+
+    gh = GitHubGateway("me/p", exec=exec)
+    assert gh.find_pr("feature/X-1", "dev") == "https://github.com/me/p/pull/3"
+    assert gh.ci_green("3")
+    state["rollup"] = [OK, RUNNING]
+    assert [c["bucket"] for c in gh.checks("3")] == ["pass", "pending"] and not gh.ci_green("3")
+    state["rollup"] = [OK, FAILED]
+    assert gh.checks("3")[1]["bucket"] == "fail"
+    state["rollup"] = [{"context": "externo", "state": "PENDING"}]
+    assert gh.checks("3") == [{"name": "externo", "bucket": "pending", "link": ""}]
+
+
+def test_jira_ticket_becomes_authorized_source() -> None:
+    issue = {
+        "key": "INE-1",
+        "fields": {
+            "summary": "Paro por provincia",
+            "description": {
+                "type": "doc",
+                "content": [
+                    {"type": "paragraph", "content": [{"type": "text", "text": "Mostrar la tasa de paro."}]},
+                    {"type": "paragraph", "content": [{"type": "text", "text": "Fuente: EPA del INE."}]},
+                ],
+            },  # fmt: skip
+        },
+    }
+    assert issue_sources(issue) == {
+        "jira://INE-1": "INE-1: Paro por provincia\n\nMostrar la tasa de paro.\nFuente: EPA del INE.\n"
+    }
+
+
+class FakeGitHub:
+    """Hace de GitHub con un remoto local: push real, PR simulada, CI programada y merge real en `dev`."""
+
+    def __init__(self, ws: GitWorkspace, ci: list[list[dict[str, str]]]) -> None:
+        self.ws, self.ci, self.prs, self.merged = ws, ci, 0, []
+
+    def push_branch(self, workdir: str, branch: str, *, item: str) -> None:
+        self.ws._git("push", "-q", "origin", branch)
+
+    def find_pr(self, head: str, base: str) -> str | None:
+        return "PR-1" if self.prs else None
+
+    def open_pr(self, head: str, base: str, title: str, body: str) -> str:
+        self.prs += 1
+        assert "Historial" in body
+        return "PR-1"
+
+    def checks(self, pr: str) -> list[dict[str, str]]:
+        return self.ci.pop(0)
+
+    def failed_gates(self, failed: list[dict[str, str]]) -> list[str]:
+        return ["lint_errors: no alcanza el umbral (valor 3, umbral 0)"]
+
+    def merge(self, pr: str, head: str, base: str, *, head_sha: str, gate_allows: bool) -> None:
+        assert self.ws.head() == head_sha  # --match-head-commit
+        self.ws.merge(head, "dev", item="X-1")  # firmado por el orquestador, como en GitHub
+        self.ws._git("push", "-q", "origin", "dev")
+        self.merged.append(head_sha)
+
+
+def test_github_publisher_waits_for_ci_and_merges(tmp_path: Path) -> None:
+    from factory.control_plane.publisher import GitHubPublisher
+
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "clone", "-q", str(origin), str(seed)], check=True, capture_output=True)
+    (seed / "README.md").write_text("hola\n")
+    git(seed, "add", "-A")
+    git(seed, "-c", "user.name=t", "-c", "user.email=t@x", "commit", "-q", "-m", "init")
+    git(seed, "push", "-q", "origin", "HEAD:main", "HEAD:dev")
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", str(origin), str(clone)], check=True, capture_output=True)
+    ws = GitWorkspace(clone, tmp_path / "hidden", {})
+    pending = [{"name": "gates de entrada en pre (dev)", "bucket": "pending", "link": ""}]
+    red = [{"name": "gates de entrada en pre (dev)", "bucket": "fail", "link": ""}]
+    green = [{"name": "gates de entrada en pre (dev)", "bucket": "pass", "link": ""},
+             {"name": "gitflow", "bucket": "pass", "link": ""}]  # fmt: skip
+    gh = FakeGitHub(ws, [pending, red, green])
+    waits: list[float] = []
+    pub = GitHubPublisher(ws, gh, poll_s=5, sleep=waits.append)  # type: ignore[arg-type]
+    pub.prepare("X-1")
+    (clone / "a.txt").write_text("1\n")
+    head = ws.commit_all(role="developer", item="X-1", message="a", session_id="s", model=None)
+    first = pub.deliver("X-1", head_sha=head, events=[])
+    assert first.status == "ci_failed" and not first.product_problem
+    assert first.failures == ("lint_errors: no alcanza el umbral (valor 3, umbral 0)",)
+    assert waits == [5]  # esperó mientras la CI estaba pendiente
+    (clone / "a.txt").write_text("2\n")
+    head = ws.commit_all(role="developer", item="X-1", message="b", session_id="s", model=None)
+    second = pub.deliver("X-1", head_sha=head, events=[])
+    assert second.status == "merged" and gh.prs == 1  # reutiliza la misma PR
+    assert git(clone, "rev-parse", "--abbrev-ref", "HEAD") == "dev"
+    assert git(clone, "rev-parse", "HEAD") == git(clone, "rev-parse", "origin/dev")
+
+
+def test_github_publisher_flags_product_checks(tmp_path: Path) -> None:
+    from factory.control_plane.publisher import GitHubPublisher
+
+    class Gh(FakeGitHub):
+        def push_branch(self, workdir: str, branch: str, *, item: str) -> None:
+            pass
+
+    ws = GitWorkspace(tmp_path / "r", tmp_path / "h", {})
+    gh = Gh(ws, [[{"name": "plan de gates íntegro", "bucket": "fail", "link": ""}]])
+    out = GitHubPublisher(ws, gh, sleep=lambda _: None).deliver("X-1", head_sha="x", events=[])  # type: ignore[arg-type]
+    assert out.status == "ci_failed" and out.product_problem
