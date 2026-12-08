@@ -21,7 +21,8 @@ STATE_BRANCH = "fabrica-estado"
 STATE_FILE = "estado.tar.gz.enc"
 KEY_ENV = "FACTORY_STATE_KEY"
 # Lo que se guarda: la memoria de la fábrica, nunca copias de productos ni tests ocultos.
-KEEP = ("products.json", "factory.db")
+KEEP = ("products.json", "factory.db", "checkpoints.db", "pausa.json")
+KEEP_DIRS = ("hidden-tests",)  # los tests ocultos del QE de los items a medias (nunca en el repo público)
 
 Run = Callable[[Sequence[str], bytes | None], bytes]
 
@@ -45,6 +46,9 @@ def pack(home: Path) -> bytes:
         for name in KEEP:
             if (home / name).is_file():
                 tar.add(home / name, arcname=name)
+        for d in KEEP_DIRS:
+            if (home / d).is_dir():
+                tar.add(home / d, arcname=d)
     return buf.getvalue()
 
 
@@ -53,10 +57,14 @@ def unpack(data: bytes, home: Path) -> list[str]:
     restored = []
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
         for member in tar.getmembers():
-            if member.name in KEEP and member.isfile():
+            path = Path(member.name)
+            safe = not path.is_absolute() and ".." not in path.parts
+            wanted = member.name in KEEP or (path.parts and path.parts[0] in KEEP_DIRS)
+            if safe and wanted and member.isfile():
                 src = tar.extractfile(member)
                 assert src is not None
-                (home / member.name).write_bytes(src.read())
+                (home / path).parent.mkdir(parents=True, exist_ok=True)
+                (home / path).write_bytes(src.read())
                 restored.append(member.name)
     return restored
 

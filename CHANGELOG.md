@@ -13,6 +13,10 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.11.0 — Pausa por cupo de Claude y reanudación exacta
+- Si se agota el cupo de la suscripción de Claude, la fábrica **no escala**: todo se queda como está, comenta en el ticket a qué hora sigue y se reanuda sola cuando se renueva el cupo (si Claude no lo dice, prueba cada 30 minutos).
+- **Reanudación en el paso exacto:** el avance de cada entrega se guarda paso a paso; también la rama del item en GitHub y los tests ocultos, cifrados en el estado. El paso a producción tampoco repite lo hecho ni abre arreglos de más.
+
 ## 0.10.1 — La orden `factory`, sin `uv run`
 - `make install` deja la orden `factory` en el sistema; funciona desde cualquier carpeta y siempre lee la configuración de la fábrica.
 - `run`, `release` y `cola` pasan a ser internas (las usa la nube): fuera de la ayuda y de la documentación.

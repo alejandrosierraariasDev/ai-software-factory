@@ -10,6 +10,7 @@ Cada llamada es una sesión NUEVA y no persistida (P2 / POL-023).
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import uuid
@@ -54,6 +55,73 @@ class AgentError(RuntimeError):
     def __init__(self, message: str, *, kind: str) -> None:
         super().__init__(message)
         self.kind = kind  # "infra" | "invalid_output"
+
+
+class UsageLimitReached(Exception):  # noqa: N818 - no es un fallo del agente: es una pausa
+    """Se ha agotado el cupo de la suscripción de Claude. NO es un error del agente ni de la fábrica:
+    se para todo tal como está y se sigue sola cuando el cupo se renueva."""
+
+    def __init__(self, detail: str, resets_at: float | None) -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.resets_at = resets_at  # segundos desde 1970 (UTC); None si Claude Code no dice la hora
+
+
+_LIMIT = re.compile(
+    r"usage limit reached|hit your (?:session |usage |weekly |opus |sonnet )?limit"
+    r"|(?:opus|sonnet|session|weekly) limit|out of usage",
+    re.I,
+)
+_EPOCH = re.compile(r"\|\s*(\d{10})\b")
+_RESETS = re.compile(
+    r"resets\s+(?:at\s+)?(?:(?P<mon>[A-Z][a-z]{2})\w*\s+(?P<day>\d{1,2}),?\s+(?:at\s+)?)?"
+    r"(?P<h>\d{1,2})(?::(?P<m>\d{2}))?\s*(?P<ap>am|pm)?(?:\s*\((?P<tz>[\w/+-]+)\))?",
+    re.I,
+)
+_MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}  # noqa: SIM905
+
+
+def detect_limit(text: str, now: float | None = None) -> UsageLimitReached | None:
+    """Reconoce el aviso de cupo agotado de Claude Code y, si lo dice, a qué hora se renueva."""
+    import time
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    if not text or not _LIMIT.search(text):
+        return None
+    now = time.time() if now is None else now
+    detail = text.strip().splitlines()[-1][:300] if text.strip() else "límite de uso"
+    if m := _EPOCH.search(text):
+        return UsageLimitReached(detail, float(m.group(1)))
+    m = _RESETS.search(text)
+    if not m:
+        return UsageLimitReached(detail, None)
+    try:
+        tz = ZoneInfo(m.group("tz") or "UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = ZoneInfo("UTC")
+    hour, minute = int(m.group("h")), int(m.group("m") or 0)
+    ap = (m.group("ap") or "").lower()
+    if ap == "pm" and hour < 12:
+        hour += 12
+    if ap == "am" and hour == 12:
+        hour = 0
+    if hour > 23 or minute > 59:
+        return UsageLimitReached(detail, None)
+    local_now = datetime.fromtimestamp(now, tz)
+    if m.group("mon") and m.group("mon").lower()[:3] in _MONTHS:
+        month, day = _MONTHS[m.group("mon").lower()[:3]], int(m.group("day"))
+        try:
+            when = local_now.replace(month=month, day=day, hour=hour, minute=minute, second=0, microsecond=0)
+        except ValueError:
+            return UsageLimitReached(detail, None)
+        if when < local_now - timedelta(days=1):
+            when = when.replace(year=when.year + 1)
+    else:
+        when = local_now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if when <= local_now:
+            when += timedelta(days=1)
+    return UsageLimitReached(detail, when.timestamp())
 
 
 class AgentRunner(Protocol):
@@ -143,6 +211,8 @@ class ClaudeCodeRunner:
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise AgentError(f"No se pudo ejecutar Claude Code: {exc}", kind="infra") from exc
         if proc.returncode != 0:
+            if limit := detect_limit(f"{proc.stdout}\n{proc.stderr}"):
+                raise limit
             raise AgentError(f"claude -p terminó con {proc.returncode}: {proc.stderr[-2000:]}", kind="infra")
         return parse_claude_output(proc.stdout, call)
 
@@ -153,6 +223,8 @@ def parse_claude_output(stdout: str, call: AgentCall) -> AgentResult:
     except json.JSONDecodeError as exc:
         raise AgentError(f"La salida de Claude Code no es JSON: {exc}", kind="invalid_output") from exc
     if raw.get("is_error"):
+        if limit := detect_limit(str(raw.get("result", ""))):
+            raise limit
         raise AgentError(f"Claude Code devolvió un error: {raw.get('result')}", kind="infra")
     data = raw.get("structured_output")
     if data is None:
@@ -286,5 +358,7 @@ class DockerClaudeRunner(ClaudeCodeRunner):
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise AgentError(f"No se pudo ejecutar el contenedor del agente: {exc}", kind="infra") from exc
         if proc.returncode != 0:
+            if limit := detect_limit(f"{proc.stdout}\n{proc.stderr}"):
+                raise limit
             raise AgentError(f"Contenedor terminó con {proc.returncode}: {proc.stderr[-2000:]}", kind="infra")
         return parse_claude_output(proc.stdout, call)

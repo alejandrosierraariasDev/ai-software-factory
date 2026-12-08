@@ -113,4 +113,10 @@ El flujo `.github/workflows/fabrica.yml` del repositorio de la fábrica se ejecu
 | `JIRA_EMAIL`, `JIRA_API_TOKEN` | Acceso a Jira (los mismos del `.env`) |
 | `FACTORY_STATE_KEY` | Clave del estado cifrado. Se genera sola y se guarda también en tu `.env`: **no la pierdas** |
 
-**Estado.** Los repositorios son públicos, y por eso los registros de Actions solo muestran el resumen (qué paso, quién y resultado). La memoria de la fábrica (productos, auditoría completa, trinquetes y paradas de línea) se guarda **cifrada** en la rama `fabrica-estado`. Para verla en tu equipo: `factory nube bajar` y después `factory audit --item …`.
+**Cupo de Claude agotado.** Claude Code avisa con la hora a la que se renueva el cupo. La fábrica:
+- se para sin escalar: el ticket queda «En curso» y sin etiquetas, con un comentario que dice a qué hora sigue;
+- guarda el avance de la entrega paso a paso, la rama del item en GitHub y los tests ocultos (cifrados);
+- no vuelve a intentarlo hasta esa hora, más 2 minutos de margen. Si Claude no dice la hora, prueba cada 30 minutos;
+- al volver, retoma en el paso exacto que se cortó. Lo que ya estaba en pre no se repite y no se abren arreglos de más.
+
+**Estado.** Los repositorios son públicos, y por eso los registros de Actions solo muestran el resumen (qué paso, quién y resultado). La memoria de la fábrica (productos, auditoría completa, trinquetes, paradas de línea, avance de las entregas a medias, sus tests ocultos y la pausa por cupo) se guarda **cifrada** en la rama `fabrica-estado`. Para verla en tu equipo: `factory nube bajar` y después `factory audit --item …`.
