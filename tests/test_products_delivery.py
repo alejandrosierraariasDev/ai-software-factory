@@ -305,8 +305,7 @@ class FakeGitHub:
 
     def merge(self, pr: str, head: str, base: str, *, head_sha: str, gate_allows: bool) -> None:
         assert self.ws.head() == head_sha  # --match-head-commit
-        self.ws._git("checkout", "-q", "dev")
-        self.ws._git("merge", "-q", "--no-ff", head, "-m", "merge")
+        self.ws.merge(head, "dev", item="X-1")  # firmado por el orquestador, como en GitHub
         self.ws._git("push", "-q", "origin", "dev")
         self.merged.append(head_sha)
 
