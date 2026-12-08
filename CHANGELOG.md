@@ -13,6 +13,10 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.7.2 — Repositorios públicos con ramas protegidas
+- Fábrica y producto pasan a públicos para poder proteger `dev` y `main` sin pagar; protección activa también para administradores.
+- Las personas firman con la dirección anónima de GitHub; la fábrica sigue su propio gitflow por PR.
+
 ## 0.7.1 — Protección de ramas
 - Script `scripts/protect_branches.sh` y aviso: proteger ramas en repositorios privados requiere GitHub Pro.
 

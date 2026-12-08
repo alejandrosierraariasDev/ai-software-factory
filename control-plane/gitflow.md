@@ -30,7 +30,9 @@ Código: `src/factory/control_plane/gitflow.py`, `identity.py`, `src/factory/int
 
 En GitHub se refuerzan con protección de rama en `dev` y `main`: PR obligatoria, checks obligatorios, sin force-push y sin borrado (`scripts/protect_branches.sh <owner/repo> "<check>"...`).
 
-> **Límite actual:** GitHub solo permite proteger ramas de repositorios **privados** con el plan Pro (o haciéndolos públicos). Mientras tanto, las reglas las aplica únicamente el orquestador y el pipeline rechaza rutas de merge no permitidas, pero una persona con acceso al repositorio podría saltárselas.
+> **Repositorios públicos:** GitHub solo protege ramas de repositorios privados con el plan Pro, así que la fábrica y los productos son **públicos**. Por eso nunca se versionan secretos (`.env` está ignorado y Betterleaks revisa todo el historial) y las personas firman con la dirección anónima de GitHub, no con su correo.
+>
+> **La protección también obliga a las personas:** nadie, ni el administrador, puede hacer push directo a `dev` o `main`; todo cambio entra por PR con la CI en verde, también los de la propia fábrica.
 
 ## Identidad: quién hizo qué, cuándo
 
