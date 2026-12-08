@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import base64
 import json
+import re
+import urllib.parse
 import urllib.request
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -16,6 +19,10 @@ from typing import Any
 from factory.control_plane.identity import Tool, can_use, identity_for
 
 Transport = Callable[[str, str, dict[str, Any] | None], dict[str, Any]]
+
+# Lo que la fábrica escribe en Jira lleva esta firma; así distingue sus comentarios de los de una persona.
+_SIGNATURE = re.compile(r"— Factory [^\n]*\(rol: ")
+TEXT_ATTACHMENT = (".md", ".txt", ".vtt", ".srt", ".csv", ".json")
 
 
 class JiraPermissionError(PermissionError):
@@ -62,6 +69,39 @@ class JiraGateway:
             raw = resp.read()
         return json.loads(raw) if raw else {}
 
+    def _auth(self) -> str:
+        return "Basic " + base64.b64encode(f"{self.email}:{self.api_token}".encode()).decode()
+
+    def _raw(self, url: str) -> bytes:
+        req = urllib.request.Request(url, headers={"Authorization": self._auth()})
+        with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 - URL de Jira Cloud
+            return bytes(resp.read())
+
+    def _upload(self, path: str, filename: str, content: bytes) -> dict[str, Any]:
+        boundary = uuid.uuid4().hex
+        body = (
+            (
+                f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+                "Content-Type: text/markdown; charset=utf-8\r\n\r\n"
+            ).encode()
+            + content
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
+        req = urllib.request.Request(
+            f"https://{self.site}/rest/api/3{path}",
+            method="POST",
+            data=body,
+            headers={
+                "Authorization": self._auth(),
+                "X-Atlassian-Token": "no-check",
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+                "Accept": "application/json",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 - URL de Jira Cloud
+            raw = resp.read()
+        return {"attachments": json.loads(raw) if raw else []}
+
     def _send(
         self, role: str, tool: Tool, method: str, path: str, body: dict[str, Any] | None
     ) -> dict[str, Any]:
@@ -90,16 +130,70 @@ class JiraGateway:
         )
 
     def create_issue(
-        self, role: str, summary: str, description: str, *, issue_type: str = "Tarea", item: str | None = None
+        self,
+        role: str,
+        summary: str,
+        description: str,
+        *,
+        issue_type: str = "Tarea",
+        item: str | None = None,
+        labels: tuple[str, ...] = (),
+        priority: str | None = None,
     ) -> dict[str, Any]:
-        fields = {
+        fields: dict[str, Any] = {
             "project": {"key": self.project},
-            "summary": summary,
+            "summary": summary[:250],
             "issuetype": {"name": issue_type},
             "description": _adf(f"{description}\n\n{signature(role, item)}"),
-            "labels": ["ai-factory", f"factory-role-{role}"],
+            "labels": ["ai-factory", f"factory-role-{role}", *labels],
         }
+        if priority:
+            fields["priority"] = {"name": priority}
         return self._send(role, "jira_create", "POST", "/issue", {"fields": fields})
+
+    def search(
+        self, role: str, jql: str, fields: str = "summary,status,labels,priority,description,created"
+    ) -> list[dict[str, Any]]:
+        """Tickets que cumplen la consulta, en el orden que pide (hasta 100)."""
+        q = urllib.parse.urlencode({"jql": jql, "fields": fields, "maxResults": 100})
+        return list(self._send(role, "jira_read", "GET", f"/search/jql?{q}", None).get("issues", []))
+
+    def full_issue(self, role: str, key: str) -> dict[str, Any]:
+        """El ticket con sus comentarios y adjuntos (para leer las respuestas de las personas)."""
+        q = urllib.parse.urlencode(
+            {"fields": "summary,description,comment,attachment,labels,status,priority"}
+        )
+        return self._send(role, "jira_read", "GET", f"/issue/{key}?{q}", None)
+
+    def move_to(self, role: str, key: str, status: str) -> bool:
+        """Mueve el ticket al estado con ese nombre si el flujo lo permite. Devuelve si lo ha movido."""
+        options = self._send(role, "jira_read", "GET", f"/issue/{key}/transitions", None)
+        for t in options.get("transitions", []):
+            if t.get("to", {}).get("name", "").lower() == status.lower():
+                self.transition(role, key, str(t["id"]))
+                return True
+        return False
+
+    def labels(self, role: str, key: str, *, add: tuple[str, ...] = (), remove: tuple[str, ...] = ()) -> None:
+        ops = [{"add": a} for a in add] + [{"remove": r} for r in remove]
+        self._send(role, "jira_edit", "PUT", f"/issue/{key}", {"update": {"labels": ops}})
+
+    def attach(self, role: str, key: str, filename: str, text: str) -> dict[str, Any]:
+        if not can_use(role, "jira_edit"):
+            raise JiraPermissionError(f"El rol {role} no puede adjuntar en Jira")
+        if self.transport is not None:
+            return self.transport("POST", f"/issue/{key}/attachments#{filename}", {"text": text})
+        return self._upload(f"/issue/{key}/attachments", filename, text.encode("utf-8"))
+
+    def attachment_text(self, role: str, attachment: dict[str, Any]) -> str | None:
+        """Texto de un adjunto (solo formatos de texto: las conversiones se hacen al subirlos)."""
+        if not str(attachment.get("filename", "")).lower().endswith(TEXT_ATTACHMENT):
+            return None
+        if not can_use(role, "jira_read"):
+            raise JiraPermissionError(f"El rol {role} no puede leer Jira")
+        if self.transport is not None:
+            return str(self.transport("GET", f"/attachment#{attachment['filename']}", None).get("text", ""))
+        return self._raw(str(attachment["content"])).decode("utf-8", errors="replace")
 
 
 def adf_text(node: Any) -> str:
@@ -115,9 +209,22 @@ def adf_text(node: Any) -> str:
     return f"{inner}\n" if block else inner
 
 
-def issue_sources(issue: dict[str, Any]) -> dict[str, str]:
-    """El ticket como fuente autorizada para el PO: clave, resumen y descripción, literal."""
+def issue_sources(issue: dict[str, Any], jira: JiraGateway | None = None) -> dict[str, str]:
+    """El ticket como fuente autorizada para el PO, literal: resumen, descripción, los documentos
+    adjuntos y lo que hayan contestado las PERSONAS en los comentarios (lo de la fábrica no cuenta)."""
     fields = issue.get("fields", {})
     key = issue.get("key", "?")
     text = f"{key}: {fields.get('summary', '')}\n\n{adf_text(fields.get('description')).strip()}\n"
-    return {f"jira://{key}": text}
+    sources = {f"jira://{key}": text}
+    for a in fields.get("attachment") or []:
+        body = jira.attachment_text("po", a) if jira else None
+        if body and body.strip():
+            sources[f"jira://{key}/adjunto/{a['filename']}"] = body
+    human = [
+        adf_text(c.get("body")).strip()
+        for c in (fields.get("comment") or {}).get("comments", [])
+        if not _SIGNATURE.search(adf_text(c.get("body")))
+    ]
+    if any(human):
+        sources[f"jira://{key}/respuestas"] = "\n\n---\n\n".join(h for h in human if h) + "\n"
+    return sources

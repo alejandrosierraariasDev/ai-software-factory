@@ -1,0 +1,148 @@
+"""La fábrica en la nube (GitHub Actions): estado cifrado y puesta en marcha.
+
+El repositorio es público, así que la memoria de la fábrica (registro de productos, auditoría completa,
+trinquetes y paradas de línea) viaja CIFRADA con una clave que solo está en tu equipo y en los secretos
+de GitHub. Se guarda como un único archivo en la rama `fabrica-estado` (un solo commit, que se reescribe).
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import os
+import subprocess
+import tarfile
+import tempfile
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+STATE_BRANCH = "fabrica-estado"
+STATE_FILE = "estado.tar.gz.enc"
+KEY_ENV = "FACTORY_STATE_KEY"
+# Lo que se guarda: la memoria de la fábrica, nunca copias de productos ni tests ocultos.
+KEEP = ("products.json", "factory.db")
+
+Run = Callable[[Sequence[str], bytes | None], bytes]
+
+
+class CloudError(RuntimeError):
+    pass
+
+
+def _run(cmd: Sequence[str], data: bytes | None = None) -> bytes:
+    proc = subprocess.run(list(cmd), input=data, capture_output=True, check=False)
+    if proc.returncode != 0:
+        raise CloudError(
+            f"{cmd[0]} {cmd[1] if len(cmd) > 1 else ''}: {proc.stderr.decode(errors='replace')[-500:]}"
+        )
+    return proc.stdout
+
+
+def pack(home: Path) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for name in KEEP:
+            if (home / name).is_file():
+                tar.add(home / name, arcname=name)
+    return buf.getvalue()
+
+
+def unpack(data: bytes, home: Path) -> list[str]:
+    home.mkdir(parents=True, exist_ok=True)
+    restored = []
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        for member in tar.getmembers():
+            if member.name in KEEP and member.isfile():
+                src = tar.extractfile(member)
+                assert src is not None
+                (home / member.name).write_bytes(src.read())
+                restored.append(member.name)
+    return restored
+
+
+def _openssl(args: Sequence[str], data: bytes, key: str, run: Run) -> bytes:
+    if not key:
+        raise CloudError(f"Falta la clave del estado ({KEY_ENV})")
+    env_cmd = ["env", f"{KEY_ENV}={key}", "openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-iter", "200000",
+               *args, "-pass", f"env:{KEY_ENV}"]  # fmt: skip
+    return run(env_cmd, data)
+
+
+def encrypt(data: bytes, key: str, run: Run = _run) -> bytes:
+    return _openssl(["-salt"], data, key, run)
+
+
+def decrypt(data: bytes, key: str, run: Run = _run) -> bytes:
+    try:
+        return _openssl(["-d"], data, key, run)
+    except CloudError as exc:
+        raise CloudError("No se pudo descifrar el estado: ¿la clave es la correcta?") from exc
+
+
+def factory_repo(run: Run = _run) -> str:
+    repo = os.environ.get("GITHUB_REPOSITORY")
+    if repo:
+        return repo
+    return json.loads(run(["gh", "repo", "view", "--json", "nameWithOwner"], None))["nameWithOwner"]  # type: ignore[no-any-return]
+
+
+def _api(
+    run: Run, path: str, body: dict[str, object] | None = None, method: str = "GET"
+) -> dict[str, object]:
+    cmd = ["gh", "api", "-X", method, path]
+    if body is not None:
+        cmd += ["--input", "-"]
+    out = run(cmd, json.dumps(body).encode() if body is not None else None)
+    return json.loads(out) if out.strip() else {}
+
+
+def upload_state(home: Path, key: str, repo: str, run: Run = _run) -> None:
+    blob = encrypt(pack(home), key, run)
+    b = _api(
+        run,
+        f"repos/{repo}/git/blobs",
+        {"content": base64.b64encode(blob).decode(), "encoding": "base64"},
+        "POST",
+    )
+    entry = {"path": STATE_FILE, "mode": "100644", "type": "blob", "sha": b["sha"]}
+    tree = _api(run, f"repos/{repo}/git/trees", {"tree": [entry]}, "POST")
+    message = "Estado cifrado de la fábrica"
+    commit = _api(
+        run, f"repos/{repo}/git/commits", {"message": message, "tree": tree["sha"], "parents": []}, "POST"
+    )
+    try:
+        _api(
+            run, f"repos/{repo}/git/refs/heads/{STATE_BRANCH}", {"sha": commit["sha"], "force": True}, "PATCH"
+        )
+    except CloudError:
+        _api(
+            run, f"repos/{repo}/git/refs", {"ref": f"refs/heads/{STATE_BRANCH}", "sha": commit["sha"]}, "POST"
+        )
+
+
+def download_state(home: Path, key: str, repo: str, run: Run = _run) -> list[str]:
+    """Recupera el estado. Lista vacía si aún no hay ninguno guardado."""
+    try:
+        data = run(["gh", "api", "-H", "Accept: application/vnd.github.raw",
+                    f"repos/{repo}/contents/{STATE_FILE}?ref={STATE_BRANCH}"], None)  # fmt: skip
+    except CloudError:
+        return []
+    return unpack(decrypt(data, key, run), home)
+
+
+def new_key() -> str:
+    return base64.urlsafe_b64encode(os.urandom(32)).decode()
+
+
+def set_secret(name: str, value: str, repo: str, run: Run = _run) -> None:
+    """Guarda un secreto en GitHub sin que el valor aparezca en la línea de órdenes."""
+    run(["gh", "secret", "set", name, "--repo", repo], value.encode())
+
+
+def set_variable(name: str, value: str, repo: str, run: Run = _run) -> None:
+    run(["gh", "variable", "set", name, "--repo", repo, "--body", value], None)
+
+
+def temp_home() -> Path:
+    return Path(tempfile.mkdtemp(prefix="factory-home-"))

@@ -263,9 +263,12 @@ class DockerClaudeRunner(ClaudeCodeRunner):
             f"factory.session={call.session_id}",
             "-e",
             "HOME=/home/agent",
-            "-v",
-            f"{self.credentials}:/home/agent/.claude/.credentials.json:ro",
         ]
+        if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
+            # En la nube: token de la suscripción. Solo el NOMBRE va en la orden; el valor lo hereda Docker.
+            cmd += ["-e", "CLAUDE_CODE_OAUTH_TOKEN"]
+        else:
+            cmd += ["-v", f"{self.credentials}:/home/agent/.claude/.credentials.json:ro"]
         if call.cwd is not None:
             cmd += ["-v", f"{call.cwd}:/work:{'rw' if writable else 'ro'}", "-w", "/work"]
         return [*cmd, self.image, *self.build_command(call)]

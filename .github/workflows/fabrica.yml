@@ -1,0 +1,96 @@
+# La fábrica trabajando sola: cada 15 minutos mira la cola de Jira y, si hay algo, lo trocea, lo construye
+# y lo sube a producción. De uno en uno (un solo trabajo a la vez en todo el repositorio).
+# Los registros públicos solo llevan el resumen; el detalle de auditoría viaja cifrado en `fabrica-estado`.
+name: fabrica
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: fabrica
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  cola:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ secrets.FACTORY_GH_TOKEN }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      FACTORY_STATE_KEY: ${{ secrets.FACTORY_STATE_KEY }}
+      JIRA_SITE: ${{ vars.JIRA_SITE }}
+      JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+      JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+      GITHUB_OWNER: ${{ vars.GITHUB_OWNER }}
+      FACTORY_RUNNER: docker
+    steps:
+      - name: ¿Está configurada?
+        id: listo
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ] || [ -z "$FACTORY_STATE_KEY" ]; then
+            echo "La fábrica en la nube aún no está configurada: ejecuta 'factory nube configurar' en tu equipo."
+            echo "ok=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=si" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.listo.outputs.ok == 'si'
+        with:
+          ref: main
+
+      - uses: astral-sh/setup-uv@v6
+        if: steps.listo.outputs.ok == 'si'
+
+      - name: Preparar la fábrica
+        if: steps.listo.outputs.ok == 'si'
+        run: |
+          uv sync --quiet
+          gh auth setup-git
+          git config --global user.name "Factory Orchestrator"
+          git config --global user.email "orchestrator@factory.local"
+          uv run factory nube bajar
+
+      - name: ¿Hay trabajo?
+        id: cola
+        if: steps.listo.outputs.ok == 'si'
+        run: uv run factory cola --hay-trabajo --github-output
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.cola.outputs.trabajo == 'si'
+
+      - name: Imagen de los agentes
+        if: steps.cola.outputs.trabajo == 'si'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/agent.Dockerfile
+          tags: factory-agent:latest
+          load: true
+          cache-from: type=gha,scope=agent
+          cache-to: type=gha,mode=max,scope=agent
+
+      - name: Imagen del kit del QE
+        if: steps.cola.outputs.trabajo == 'si'
+        uses: docker/build-push-action@v6
+        with:
+          context: docker
+          file: docker/qe-kit.Dockerfile
+          tags: factory-qe-kit:latest
+          load: true
+          cache-from: type=gha,scope=qe
+          cache-to: type=gha,mode=max,scope=qe
+
+      - name: Trabajar la cola
+        if: steps.cola.outputs.trabajo == 'si'
+        timeout-minutes: 330
+        run: uv run factory cola --minutos 120
+
+      - name: Guardar el estado (cifrado)
+        if: always() && steps.cola.outputs.trabajo == 'si'
+        run: uv run factory nube subir
