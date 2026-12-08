@@ -939,12 +939,28 @@ class Factory:
         g.add_edge("escalate", END)
         return g.compile(checkpointer=checkpointer)
 
-    def run(self, *, recursion_limit: int = 80) -> SliceState:
-        graph = self.build()
-        final: SliceState = graph.invoke(
-            {"item": self.config.item, "slice_id": self.config.slice_id, "status": "running"},
-            {"recursion_limit": recursion_limit},
-        )
+    def run(self, *, recursion_limit: int = 80, checkpointer: Any = None) -> SliceState:
+        """Con `checkpointer`, el avance se guarda paso a paso: si se corta (p. ej. por el cupo de Claude),
+        la siguiente llamada sigue en el paso que se cortó, con la rama del item tal como quedó."""
+        graph = self.build(checkpointer)
+        start: SliceState | None = {
+            "item": self.config.item,
+            "slice_id": self.config.slice_id,
+            "status": "running",
+        }
+        config: dict[str, Any] = {"recursion_limit": recursion_limit}
+        if checkpointer is not None:
+            thread = f"{self.config.product}:{self.config.item}"
+            config["configurable"] = {"thread_id": thread}
+            if graph.get_state(config).next:
+                self.workspace.restore_feature(self.config.item)
+                self._event("resumed", "orchestrator")
+                start = None
+            else:
+                checkpointer.delete_thread(thread)
+        final: SliceState = graph.invoke(start, config)
+        if checkpointer is not None:
+            checkpointer.delete_thread(config["configurable"]["thread_id"])
         return final
 
 

@@ -77,6 +77,34 @@ class GitWorkspace:
     def head(self) -> str:
         return self._git("rev-parse", "HEAD")
 
+    def _has_remote(self) -> bool:
+        return bool(self._git("remote"))
+
+    def save_feature(self, item: str) -> None:
+        """Deja en GitHub lo ya confirmado en la rama del item (para seguir en otra máquina)."""
+        if self._has_remote():
+            self._git("push", "--force", "origin", f"feature/{item}")
+
+    def restore_feature(self, item: str) -> bool:
+        """Vuelve a la rama del item tal como se guardó. Lo no confirmado se descarta: ese paso se repite."""
+        branch = f"feature/{item}"
+        if self._has_remote():
+            try:
+                self._git("fetch", "origin", f"+{branch}:refs/remotes/origin/{branch}")
+                self._git("checkout", "-B", branch, f"origin/{branch}")
+                self._git("reset", "--hard")
+                self._git("clean", "-fd")
+                return True
+            except WorkspaceError:
+                pass
+        try:
+            self._git("checkout", branch)
+            self._git("reset", "--hard")
+            self._git("clean", "-fd")
+            return True
+        except WorkspaceError:
+            return False
+
     def start_feature(self, item: str, base: str = "dev") -> str:
         branch = f"feature/{item}"
         self._git("checkout", "-B", branch, base)
