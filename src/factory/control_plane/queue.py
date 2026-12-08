@@ -13,11 +13,17 @@ o ticket escrito a mano en Jira): es un ticket del proyecto del producto. En cad
    a la espera de una persona y la cola sigue con los demás.
 
 De uno en uno: cada entrega parte de la anterior ya integrada en `dev`.
+
+Contador de tiempo: solo cuenta el trabajo real de la fábrica (triaje y construcción). Cada rato de
+trabajo se apunta en el registro al acabar, también si se corta por cupo o por el límite de GitHub; las
+pausas por cupo y los huecos entre vueltas no cuentan. Al terminar una historia se comenta su tiempo y al
+cerrar una petición troceada, el total (triaje + todas sus partes).
 """
 
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -40,6 +46,7 @@ IN_PROGRESS = "En curso"
 _DEPENDS = re.compile(r"^Depende de: (.+)$", re.M)
 
 Event = Callable[[str, str, dict[str, Any]], None]
+WORK_TIME = "work_time"  # evento del registro con los segundos de un rato de trabajo
 RunItem = Callable[[str, dict[str, str]], str]  # (clave, fuentes) -> "released" | "merged" | "escalated"…
 
 
@@ -71,6 +78,12 @@ class WorkQueue:
     run_item: RunItem
     event: Event = lambda *_: None
     log: Callable[[str], None] = print
+    worked: Callable[[str], float] = lambda _: 0.0  # segundos de trabajo ya apuntados para un ticket
+    clock: Callable[[], float] = time.monotonic
+
+    def _count(self, key: str, started: float, phase: str) -> None:
+        seconds = round(self.clock() - started, 1)
+        self.event(key, WORK_TIME, {"role": "orchestrator", "phase": phase, "seconds": seconds})
 
     # ------------------------------------------------------------------ consultas
     @property
@@ -105,27 +118,32 @@ class WorkQueue:
         return self.next_issue() is not None or bool(self._finished_parents())
 
     # ------------------------------------------------------------------ tickets troceados
-    def _finished_parents(self) -> list[str]:
+    def _finished_parents(self) -> dict[str, list[str]]:
         parents = self.jira.search(
             "po", f'project = "{self.project}" AND labels = {SPLIT} AND statusCategory != Done', "labels"
         )
-        ready = []
+        ready: dict[str, list[str]] = {}
         for p in parents:
             parts = self.jira.search(
                 "po", f'project = "{self.project}" AND labels = "{PART_OF}{p["key"]}"', "status"
             )
             if parts and all(_done(x) for x in parts):
-                ready.append(p["key"])
+                ready[p["key"]] = [x["key"] for x in parts]
         return ready
 
     def close_parents(self) -> list[str]:
         closed = self._finished_parents()
-        for key in closed:
+        for key, parts in closed.items():
+            total = self.worked(key) + sum(self.worked(p) for p in parts)
             self.jira.comment(
-                "po", key, "Todas las partes están en producción. Petición completada.", item=key
-            )
+                "po", key,
+                "Todas las partes están en producción. Petición completada.\n"
+                f"Tiempo de trabajo de la fábrica: {duration(total)} en total "
+                f"(división y {len(parts)} partes; {PAUSES_NOTE}).",
+                item=key,
+            )  # fmt: skip
             self.jira.move_to("po", key, DONE)
-        return closed
+        return list(closed)
 
     # ------------------------------------------------------------------ triaje
     def _triage_call(self, key: str, sources: dict[str, str], feedback: list[str]) -> outputs.TriageOutput:
@@ -231,7 +249,11 @@ class WorkQueue:
             key = issue["key"]
             handled.add(key)
             if TRIAGED not in _labels(issue):
-                outcome = self.triage(issue)
+                started = self.clock()
+                try:
+                    outcome = self.triage(issue)
+                finally:
+                    self._count(key, started, "triage")
                 if outcome is not None:
                     continue  # troceado o a la espera: se sigue con el siguiente ticket
             return self.build(key)
@@ -246,6 +268,7 @@ class WorkQueue:
         self.jira.comment("po", key, text, item=key)
         self.log(f"{key}: {'retomando' if resuming else 'construyendo'}")
         sources = issue_sources(issue, self.jira)
+        started = self.clock()
         try:
             status = self.run_item(key, sources)
         except UsageLimitReached as limit:
@@ -255,7 +278,11 @@ class WorkQueue:
             )
             self.event(key, "usage_limit", {"role": "orchestrator", "resets_at": limit.resets_at})
             raise
+        finally:  # también si GitHub corta la vuelta: el rato trabajado se apunta
+            self._count(key, started, "build")
+        spent = f"Tiempo de trabajo de la fábrica: {duration(self.worked(key))} ({PAUSES_NOTE})."
         if status == "released":
+            self.jira.comment("po", key, f"Terminada y en producción.\n{spent}", item=key)
             self.jira.move_to("po", key, DONE)
             return TickResult("built", key, status)
         if status == "merged":  # en pre; la subida a producción está desactivada
@@ -264,13 +291,25 @@ class WorkQueue:
         self.jira.comment(
             "po", key,
             f"La fábrica no ha podido terminar esta entrega ({status}). Revisa los comentarios anteriores; "
-            f"cuando lo resuelvas, quita la etiqueta {NEEDS_HUMAN} y la retomaré.",
+            f"cuando lo resuelvas, quita la etiqueta {NEEDS_HUMAN} y la retomaré.\n{spent}",
             item=key,
         )  # fmt: skip
         return TickResult("escalated", key, status)
 
 
 MAX_HOPS = 20
+PAUSES_NOTE = "sin contar pausas por cupo de Claude ni esperas entre vueltas"
+
+
+def duration(seconds: float) -> str:
+    """Duración legible: «2 h 05 min», «35 min», «menos de 1 min»."""
+    minutes = int(seconds // 60)
+    if minutes < 1:
+        return "menos de 1 min"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} h {minutes:02d} min" if hours else f"{minutes} min"
+
+
 RETRY_WITHOUT_TIME_S = 30 * 60  # si Claude Code no dice a qué hora se renueva, se prueba cada media hora
 MARGIN_S = 2 * 60
 
