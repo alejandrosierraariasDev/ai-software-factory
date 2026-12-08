@@ -164,6 +164,15 @@ class Registry:
             for a, k, r, h, p in rows
         ]
 
+    def worked_seconds(self, work_item: str) -> float:
+        """Segundos de trabajo real apuntados para un ticket (eventos `work_time`)."""
+        row = self.db.execute(
+            "SELECT COALESCE(SUM(json_extract(payload, '$.seconds')), 0) FROM events "
+            "WHERE work_item=? AND kind='work_time'",
+            (work_item,),
+        ).fetchone()
+        return float(row[0])
+
     # ---------------------------------------------------------------- accesos (blind-first)
     def log_access(self, agent: str, session_id: str, contract_ref: str) -> None:
         with self.db:

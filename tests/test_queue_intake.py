@@ -15,7 +15,8 @@ from factory.agents.outputs import SliceProposal, TriageOutput
 from factory.agents.runner import AgentCall, FakeRunner
 from factory.control_plane import rules
 from factory.control_plane.intake import INLINE_LIMIT, read_document, submit
-from factory.control_plane.queue import NEEDS_HUMAN, SPLIT, TRIAGED, WorkQueue, depends_on
+from factory.control_plane.queue import NEEDS_HUMAN, SPLIT, TRIAGED, WorkQueue, depends_on, duration
+from factory.control_plane.registry import Registry
 from factory.integrations.jira import JiraGateway, issue_sources
 
 PRIORITY = {"Highest": 0, "High": 1, "Medium": 2, "Low": 3, "Lowest": 4}
@@ -369,3 +370,66 @@ def test_cloud_agents_use_the_token_without_putting_it_in_the_command(
     )
     assert "CLAUDE_CODE_OAUTH_TOKEN" in cmd and not any("secreto-123" in c for c in cmd)
     assert not any(".credentials.json" in c for c in cmd)
+
+
+# ------------------------------------------------------------------ contador de tiempo
+
+
+def test_duration_is_readable() -> None:
+    assert duration(20) == "menos de 1 min"
+    assert duration(35 * 60) == "35 min"
+    assert duration(2 * 3600 + 5 * 60 + 59) == "2 h 05 min"
+
+
+def test_only_real_work_counts_even_across_a_quota_pause() -> None:
+    from factory.agents.runner import UsageLimitReached
+
+    jira = FakeJira()
+    reg = Registry()
+    now = [0.0]
+    parent = jira.add("Web de datos del INE")
+    out = TriageOutput(single=False, slices=[_slice("Cruce IPC"), _slice("Cruce paro", deps=[0])])
+    calls: list[str] = []
+
+    def run_item(key: str, sources: dict[str, str]) -> str:
+        calls.append(key)
+        now[0] += {1: 1800, 2: 600, 3: 900}[len(calls)]  # 30 min, cupo agotado; luego 10 y 15 min
+        if len(calls) == 1:
+            raise UsageLimitReached("You've hit your session limit", None)
+        return "released"
+
+    q = WorkQueue(
+        jira, FakeRunner({"po_triage": [out]}), run_item, log=lambda _: None,  # type: ignore[arg-type]
+        event=lambda item, kind, data: reg.log_event(item, kind, data),
+        worked=reg.worked_seconds, clock=lambda: now[0],
+    )  # fmt: skip
+    with pytest.raises(UsageLimitReached):
+        q.tick()  # troceado (0 s) y 30 min en FACT-2 hasta que se acaba el cupo
+    now[0] += 5 * 3600  # la pausa por cupo no cuenta
+    q.tick()  # FACT-2 termina: 10 min más
+    assert "Tiempo de trabajo de la fábrica: 40 min" in jira.comments["FACT-2"][-1]
+    q.tick()  # FACT-3: 15 min
+    assert "Tiempo de trabajo de la fábrica: 15 min" in jira.comments["FACT-3"][-1]
+    assert q.tick().action == "closed_parents"
+    assert "55 min en total" in jira.comments[parent][-1]
+    assert "2 partes" in jira.comments[parent][-1]
+
+
+def test_time_is_counted_when_github_cuts_the_run() -> None:
+    jira = FakeJira()
+    reg = Registry()
+    now = [0.0]
+    key = jira.add("Portada", labels=(TRIAGED,))
+
+    def run_item(k: str, sources: dict[str, str]) -> str:
+        now[0] += 3600
+        raise KeyboardInterrupt  # GitHub corta la vuelta
+
+    q = WorkQueue(
+        jira, FakeRunner({}), run_item, log=lambda _: None,  # type: ignore[arg-type]
+        event=lambda item, kind, data: reg.log_event(item, kind, data),
+        worked=reg.worked_seconds, clock=lambda: now[0],
+    )  # fmt: skip
+    with pytest.raises(KeyboardInterrupt):
+        q.tick()
+    assert reg.worked_seconds(key) == 3600
