@@ -184,6 +184,39 @@ def test_big_request_is_split_and_parts_run_in_order() -> None:
     assert q.tick().action == "closed_parents" and jira.status(parent) == "Finalizada"
 
 
+class LaggingSearchJira(FakeJira):
+    """Como Jira real: el buscador no ve enseguida las etiquetas recién puestas; la lectura directa sí."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.unindexed: dict[str, list[str]] = {}
+
+    def labels(self, role: str, key: str, *, add: tuple[str, ...] = (), remove: tuple[str, ...] = ()) -> None:
+        before = list(self.issues[key]["fields"]["labels"])
+        super().labels(role, key, add=add, remove=remove)
+        self.unindexed[key] = self.issues[key]["fields"]["labels"]
+        self.issues[key]["fields"]["labels"] = before
+
+    def full_issue(self, role: str, key: str) -> dict[str, Any]:
+        issue = super().full_issue(role, key)
+        if key in self.unindexed:
+            issue["fields"]["labels"] = self.unindexed[key]
+        return issue
+
+
+def test_split_happens_once_even_if_jira_search_lags() -> None:
+    jira = LaggingSearchJira()
+    jira.add("Web de datos del INE", "Quiero cuatro cruces…")
+    out = TriageOutput(single=False, slices=[_slice("Cruce IPC"), _slice("Cruce paro", deps=[0])])
+    q, built = _queue(jira, [out, out])
+    assert q.tick().action == "built" and built == ["FACT-2"]
+    assert sorted(jira.issues) == ["FACT-1", "FACT-2", "FACT-3"]  # sin partes repetidas
+    assert len(jira.comments["FACT-1"]) == 1
+    # Siguiente vuelta con el buscador aún atrasado: tampoco se vuelve a trocear.
+    q.tick()
+    assert sorted(jira.issues) == ["FACT-1", "FACT-2", "FACT-3"]
+
+
 def test_part_waits_for_its_dependency() -> None:
     jira = FakeJira()
     jira.add("A", labels=(TRIAGED,))

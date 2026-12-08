@@ -13,6 +13,9 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.11.2 — Una petición se trocea una sola vez
+- El buscador de Jira tarda unos segundos en ver las etiquetas nuevas, y la cola volvía a trocear la misma petición en la misma vuelta (partes repetidas). Ahora un ticket ya tratado no se repite en esa vuelta, y antes de trocear se lee el ticket directamente para ver sus etiquetas reales.
+
 ## 0.11.1 — `factory nube configurar` ya no falla con el propietario de GitHub
 - GitHub no admite variables cuyo nombre empiece por `GITHUB_`: el propietario de los repositorios se guarda en la nube como `FACTORY_GITHUB_OWNER` (en tu `.env` sigue siendo `GITHUB_OWNER`).
 
