@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
-# Ejecuta las fases del preset de calidad para el paso indicado (dev | main).
-# Cada fase escribe metrics/<fase>.json. Si falta un script obligatorio, falla (sin evidencia no hay éxito).
+# Ejecuta las fases del preset de calidad para el paso indicado (dev | main). Fichero de la FÁBRICA:
+# se reescribe en cada arranque de producto; el QE escribe sus scripts en qa/phases/<stack>/F<n>.sh.
+# Cada fase escribe metrics/*.json. Si falta un script obligatorio, falla (sin evidencia no hay éxito).
 set -euo pipefail
 stage="${1:?uso: qa/run-phases.sh dev|main}"
+ref="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-$(git rev-parse --abbrev-ref HEAD)}}"
+export STAGE="$stage" ITEM="${ref#feature/}"
 mkdir -p metrics
 stacks=$(python3 -c 'import json;print(" ".join(json.load(open("qa/stack.json"))["stacks"]))')
-phases_dev="F1 F2 F3 F4 F5 F6 F7 F8"
 for stack in $stacks; do
-  for phase in $phases_dev; do
+  for phase in F1 F2 F3 F4 F5 F6 F7 F8; do
     script="qa/phases/${stack}/${phase}.sh"
-    if [[ ! -x "$script" ]]; then
+    if [[ ! -f "$script" ]]; then
       echo "::error::Falta ${script}: el QE debe aplicar el preset de ${stack}"; exit 1
     fi
-    STAGE="$stage" "$script"
+    echo "::group::${stack} ${phase} (${stage})"
+    bash "$script"
+    echo "::endgroup::"
   done
 done
+# Lo que mide la fábrica (negocio e integridad) para este item, firmado por el orquestador en la rama.
+if [[ -f "qa/evidence/${ITEM}.json" ]]; then cp "qa/evidence/${ITEM}.json" "metrics/factory-evidence.json"; fi

@@ -1,8 +1,8 @@
 name: pipeline
 
+# Fichero de la FÁBRICA: se reescribe en cada arranque de producto. Solo en PR: las gates se evalúan
+# una vez por cambio (las pruebas largas, como k6 o mutación, no se repiten por cada push).
 on:
-  push:
-    branches: ["feature/**", "hotfix/**"]
   pull_request:
     branches: [dev, main]
 
@@ -12,7 +12,6 @@ permissions:
 jobs:
   gitflow:
     name: gitflow
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Rutas de merge permitidas
@@ -54,7 +53,7 @@ jobs:
   quality-dev:
     name: gates de entrada en pre (dev)
     needs: [stack, plan]
-    if: needs.stack.outputs.declared == 'true' && (github.event_name == 'push' || github.base_ref == 'dev')
+    if: needs.stack.outputs.declared == 'true' && github.base_ref == 'dev'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

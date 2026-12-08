@@ -52,6 +52,15 @@ ROLES: dict[str, Role] = {
         Role("qe_verifier", "qe_verifier.md", outputs.VerifierOutput, "claude-opus-5-5", "medium"),
         Role("qe_gates", "qe_gates.md", outputs.GateProposalOutput, "claude-opus-5-5", "high"),
         Role("architect_gates", "architect_gates.md", outputs.GateProposalOutput, "claude-opus-5-5", "high"),
+        Role("architect_stack", "architect_stack.md", outputs.StackDecisionOutput, "claude-opus-5-5", "high"),
+        Role(
+            "qe_harness",
+            "qe_harness.md",
+            outputs.HarnessOutput,
+            "claude-opus-5-5",
+            "high",
+            allowed_tools=DEVELOPER_TOOLS,
+        ),
         # Otro modelo distinto al del PO que escribió la spec, sin ver el código (aceptación a ciegas).
         Role("po_acceptance", "po_acceptance.md", outputs.AcceptanceOutput, "claude-opus-5-5", "medium"),
     )

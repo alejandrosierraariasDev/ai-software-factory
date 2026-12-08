@@ -1,0 +1,125 @@
+"""Cómo sale el trabajo de un item: en local (demo y tests) o por GitHub (productos reales).
+
+- `prepare`: crea la rama `feature/<item>` desde `dev` actualizado.
+- `deliver`: lleva la rama a `dev`. En GitHub: push, PR con el historial, espera a la CI del producto
+  (sus gates) y merge con `--match-head-commit`; la protección de rama impide cualquier atajo.
+
+Si la CI falla, devuelve QUÉ gates fallaron (leídas del informe del evaluador) para que el
+orquestador lo trate como un hallazgo más; nunca se mergea en rojo.
+"""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import time
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal, Protocol
+
+from factory.integrations.github import GitHubGateway, pr_body
+from factory.workspace import GitWorkspace
+
+Status = Literal["merged", "ci_failed", "blocked"]
+
+
+@dataclass(frozen=True)
+class DeliveryOutcome:
+    status: Status
+    detail: str = ""
+    failures: tuple[str, ...] = ()  # gates o checks que fallaron
+    pr: str | None = None
+    sha: str | None = None
+    product_problem: bool = False  # el fallo no es del código del Developer (p. ej. el plan o el gitflow)
+
+
+class Publisher(Protocol):
+    def prepare(self, item: str) -> str: ...
+
+    def deliver(
+        self, item: str, *, head_sha: str, events: Iterable[Mapping[str, Any]]
+    ) -> DeliveryOutcome: ...
+
+
+@dataclass
+class LocalPublisher:
+    workspace: GitWorkspace
+
+    def prepare(self, item: str) -> str:
+        return self.workspace.start_feature(item)
+
+    def deliver(self, item: str, *, head_sha: str, events: Iterable[Mapping[str, Any]]) -> DeliveryOutcome:
+        sha = self.workspace.merge(f"feature/{item}", "dev", item=item)
+        return DeliveryOutcome("merged", sha=sha)
+
+
+# Checks del pipeline del producto que NO dependen del código del Developer.
+PRODUCT_CHECKS = ("gitflow", "stack declarado", "plan de gates íntegro")
+
+
+@dataclass
+class GitHubPublisher:
+    workspace: GitWorkspace
+    github: GitHubGateway
+    timeout_s: int = 3600
+    poll_s: int = 30
+    sleep: Callable[[float], None] = field(default=time.sleep)
+
+    def _git(self, *args: str) -> str:
+        return self.workspace._git(*args)  # noqa: SLF001 - misma pieza, distinto canal
+
+    def prepare(self, item: str) -> str:
+        self._git("fetch", "--prune", "origin")
+        self._git("checkout", "-B", "dev", "origin/dev")
+        return self.workspace.start_feature(item, base="origin/dev")
+
+    def _wait(self, pr: str) -> list[dict[str, str]]:
+        waited = 0
+        while True:
+            checks = self.github.checks(pr)
+            if checks and all(c["bucket"] not in ("pending", "") for c in checks):
+                return checks
+            if waited >= self.timeout_s:
+                return [{"name": "timeout", "bucket": "fail", "link": ""}]
+            self.sleep(self.poll_s)
+            waited += self.poll_s
+
+    def deliver(self, item: str, *, head_sha: str, events: Iterable[Mapping[str, Any]]) -> DeliveryOutcome:
+        head = f"feature/{item}"
+        self.github.push_branch(str(self.workspace.repo), head, item=item)
+        body = pr_body(item, "Entrega del item por la fábrica.", events)
+        pr = self.github.find_pr(head, "dev") or self.github.open_pr(head, "dev", f"{item}: entrega", body)
+        checks = self._wait(pr)
+        failed = [c for c in checks if c["bucket"] not in ("pass", "skipping")]
+        if failed:
+            names = tuple(c["name"] for c in failed)
+            gates = self.github.failed_gates(failed)
+            product_problem = any(n in PRODUCT_CHECKS or n == "timeout" for n in names)
+            return DeliveryOutcome(
+                "ci_failed",
+                detail="CI en rojo: " + ", ".join(names),
+                failures=tuple(gates) or names,
+                pr=pr,
+                product_problem=product_problem,
+            )
+        self.github.merge(pr, head, "dev", head_sha=head_sha, gate_allows=True)
+        self._git("fetch", "--prune", "origin")
+        self._git("checkout", "-B", "dev", "origin/dev")
+        return DeliveryOutcome("merged", pr=pr, sha=self._git("rev-parse", "HEAD"))
+
+
+def read_gate_report(directory: Path) -> list[str]:
+    """Gates suspensas del informe del evaluador (`reports/gates-*.json`) dentro de la evidencia de la CI."""
+    out: list[str] = []
+    for f in sorted(directory.rglob("gates-*.json")):
+        data = json.loads(f.read_text(encoding="utf-8"))
+        out += [f"{r['name']}: {r['reason']} (valor {r['value']}, umbral {r['threshold']})"
+                for r in data.get("results", []) if not r.get("passed")]  # fmt: skip
+        out += [f"trinquete {r['metric']}: {r['value']} frente a {r['baseline']}"
+                for r in data.get("ratchets", []) if not r.get("passed")]  # fmt: skip
+    return out
+
+
+def download_dir() -> Path:
+    return Path(tempfile.mkdtemp(prefix="factory-evidence-"))

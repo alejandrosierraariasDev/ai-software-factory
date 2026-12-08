@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.8.0 — La fábrica trabaja sobre los repositorios de producto
+- **Registro de productos:** la fábrica (padre) gestiona varios productos (hijos) desde un solo sitio (`factory product add | list | set-jira`); la copia local de cada producto la gestiona la fábrica y siempre se iguala a GitHub.
+- **Entrega por GitHub:** rama, PR con historial, espera a la CI del producto y merge con el commit verificado. Si la CI falla, las gates suspensas vuelven al Developer como hallazgos; si el fallo no es suyo, se escala.
+- **Arranque de producto:** dos agentes nuevos. El Architect elige el stack y las rutas del Developer (reglas STACK-1..2) y el QE escribe el harness de fases (HARNESS-1..2); el plan de gates se fija con QE + Architect en ese momento. Decide el Architect, sin aprobación humana.
+- **Evidencia de la fábrica en la rama:** las métricas de negocio e integridad viajan a la CI del producto.
+- **Jira:** el ticket es la fuente autorizada del item (leído en nombre del PO) y el orquestador comenta en él al entregar o escalar.
+- El pipeline del producto evalúa las gates solo en la PR, y es un fichero gestionado por la fábrica.
+
 ## 0.7.2 — Repositorios públicos con ramas protegidas
 - Fábrica y producto pasan a públicos para poder proteger `dev` y `main` sin pagar; protección activa también para administradores.
 - Las personas firman con la dirección anónima de GitHub; la fábrica sigue su propio gitflow por PR.

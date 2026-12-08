@@ -81,6 +81,10 @@ class GitWorkspace:
         )
         return self.head()
 
+    def changed_files(self, base: str, head: str) -> list[str]:
+        out = self._git("diff", "--name-only", base, head)
+        return [line for line in out.splitlines() if line]
+
     def diff(self, base: str, head: str) -> str:
         return self._git("diff", base, head)
 

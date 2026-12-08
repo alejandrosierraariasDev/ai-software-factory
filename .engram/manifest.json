@@ -32,6 +32,14 @@
       "sessions": 1,
       "memories": 1,
       "prompts": 0
+    },
+    {
+      "id": "7f591522",
+      "created_by": "alex",
+      "created_at": "2026-12-08T14:52:06.629295675Z",
+      "sessions": 1,
+      "memories": 1,
+      "prompts": 0
     }
   ]
 }
