@@ -7,6 +7,7 @@ Las reglas de gitflow se comprueban ANTES de cada operación.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -27,6 +28,21 @@ def _run(cmd: list[str]) -> str:
     if proc.returncode != 0:
         raise GitHubError(f"{' '.join(cmd[:3])}…: {proc.stderr.strip()[-1000:]}")
     return proc.stdout.strip()
+
+
+def _bucket(check: Mapping[str, Any]) -> dict[str, str]:
+    """Normaliza un check de Actions (status/conclusion) o un estado clásico (state)."""
+    name = str(check.get("name") or check.get("context") or "?")
+    link = str(check.get("detailsUrl") or check.get("targetUrl") or "")
+    if "state" in check and "status" not in check:
+        state = str(check["state"]).upper()
+        bucket = {"SUCCESS": "pass", "PENDING": "pending", "EXPECTED": "pending"}.get(state, "fail")
+    elif str(check.get("status", "")).upper() != "COMPLETED":
+        bucket = "pending"
+    else:
+        conclusion = str(check.get("conclusion", "")).upper()
+        bucket = {"SUCCESS": "pass", "NEUTRAL": "pass", "SKIPPED": "skipping"}.get(conclusion, "fail")
+    return {"name": name, "bucket": bucket, "link": link}
 
 
 def pr_body(item: str, summary: str, events: Iterable[Mapping[str, Any]]) -> str:
@@ -74,10 +90,40 @@ class GitHubGateway:
             ]
         )
 
+    def find_pr(self, head: str, base: str) -> str | None:
+        raw = self.exec(
+            ["gh", "pr", "list", "--repo", self.repo, "--head", head, "--base", base, "--state", "open",
+             "--json", "url"]
+        )  # fmt: skip
+        prs = json.loads(raw or "[]")
+        return str(prs[0]["url"]) if prs else None
+
+    def checks(self, pr: str) -> list[dict[str, str]]:
+        """Checks del último commit de la PR: nombre, estado (pass/fail/pending/skipping) y enlace.
+
+        Se usa `gh pr view` (siempre termina bien), no `gh pr checks` (sale con error si hay pendientes)."""
+        raw = self.exec(["gh", "pr", "view", pr, "--repo", self.repo, "--json", "statusCheckRollup"])
+        rollup = (json.loads(raw or "{}") or {}).get("statusCheckRollup") or []
+        return [_bucket(c) for c in rollup]
+
     def ci_green(self, pr: str) -> bool:
-        raw = self.exec(["gh", "pr", "checks", pr, "--repo", self.repo, "--json", "bucket"])
-        buckets = [c["bucket"] for c in json.loads(raw or "[]")]
+        buckets = [c["bucket"] for c in self.checks(pr)]
         return bool(buckets) and all(b in ("pass", "skipping") for b in buckets)
+
+    def failed_gates(self, failed_checks: list[dict[str, str]]) -> list[str]:
+        """Descarga la evidencia de la CI y devuelve qué gates fallaron (lista vacía si no hay informe)."""
+        from factory.control_plane.publisher import download_dir, read_gate_report
+
+        runs = {m.group(1) for c in failed_checks if (m := re.search(r"/runs/(\d+)", c.get("link", "")))}
+        out: list[str] = []
+        for run in sorted(runs):
+            target = download_dir()
+            try:
+                self.exec(["gh", "run", "download", run, "--repo", self.repo, "--dir", str(target)])
+            except GitHubError:
+                continue
+            out += read_gate_report(target)
+        return out
 
     def comment(self, pr: str, role: str, text: str) -> None:
         self.exec(["gh", "pr", "comment", pr, "--repo", self.repo, "--body", f"**[{role}]** {text}"])

@@ -95,3 +95,25 @@ class AcceptanceOutput(Strict):
     checks: list[AcceptanceCheck]
     verdict: Literal["accept", "reject"]
     reasoning: str | None = argument(None, description="Opcional; nunca llega a otro agente")
+
+
+class StackDecisionOutput(Strict):
+    """Primer item de un producto: el Architect fija el stack y qué puede escribir el Developer."""
+
+    stacks: list[str] = Field(
+        min_length=1,
+        description="Stacks con preset de calidad: python, typescript, dotnet, java, kotlin, android, ios",
+    )
+    developer_paths: list[str] = Field(
+        min_length=1,
+        description="Patrones de ficheros que podrá escribir el Developer "
+        "(p. ej. 'src/*', 'pyproject.toml'). Nunca qa/, .github/ ni .env",
+    )
+    rationale: str | None = argument(None, description="Opcional; nunca llega a otro agente")
+
+
+class HarnessOutput(Strict):
+    """El QE escribe los scripts de las fases del preset (qa/phases/<stack>/F1.sh … F8.sh)."""
+
+    files_changed: list[FileChange]
+    notes: str | None = argument(None, description="Opcional; nunca llega a otro agente")

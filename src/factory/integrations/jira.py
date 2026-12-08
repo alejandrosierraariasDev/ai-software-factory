@@ -100,3 +100,24 @@ class JiraGateway:
             "labels": ["ai-factory", f"factory-role-{role}"],
         }
         return self._send(role, "jira_create", "POST", "/issue", {"fields": fields})
+
+
+def adf_text(node: Any) -> str:
+    """Texto plano de un documento ADF de Jira (descripción o comentario)."""
+    if isinstance(node, str) or node is None:
+        return node or ""
+    if isinstance(node, list):
+        return "".join(adf_text(n) for n in node)
+    if node.get("type") == "text":
+        return str(node.get("text", ""))
+    inner = adf_text(node.get("content", []))
+    block = node.get("type") in ("paragraph", "heading", "listItem", "codeBlock", "blockquote", "rule")
+    return f"{inner}\n" if block else inner
+
+
+def issue_sources(issue: dict[str, Any]) -> dict[str, str]:
+    """El ticket como fuente autorizada para el PO: clave, resumen y descripción, literal."""
+    fields = issue.get("fields", {})
+    key = issue.get("key", "?")
+    text = f"{key}: {fields.get('summary', '')}\n\n{adf_text(fields.get('description')).strip()}\n"
+    return {f"jira://{key}": text}

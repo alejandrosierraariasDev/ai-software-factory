@@ -1,6 +1,6 @@
 # AI-Native Software Factory — Adaptive SDD
 
-**Versión de la metodología: 0.7.2** · ver [CHANGELOG.md](CHANGELOG.md) (todo cambio de metodología cambia la versión).
+**Versión de la metodología: 0.8.0** · ver [CHANGELOG.md](CHANGELOG.md) (todo cambio de metodología cambia la versión).
 
 Fábrica de software con agentes de IA en la que un **orquestador sin IA** decide con reglas, **no se confía en ningún agente**, cada agente trabaja **sin el contexto de los demás** y el **QE vigila cada paso**. Una persona interviene solo como **última opción**.
 
@@ -13,7 +13,7 @@ Fábrica de software con agentes de IA en la que un **orquestador sin IA** decid
 | [control-plane/](control-plane/README.md) | El orquestador (código, sin IA): flujo, reglas, comprobadores, cortafuegos de contexto, excepciones, nivel de exigencia, métricas. En `futuro/`: concurrencia, seguridad y despliegue |
 | [control-plane/quality-gates.md](control-plane/quality-gates.md) | Quality gates, estándar greenfield, presets de calidad por tecnología, trinquetes y parada de línea |
 | [control-plane/gitflow.md](control-plane/gitflow.md) | Ramas (feature → dev → main), reglas de merge, identidad por rol, trazabilidad y Jira solo para el PO |
-| `src/factory/` | Implementación (Python): `factory version · doctor · demo · run · audit · gates · presets · product-init` |
+| `src/factory/` | Implementación (Python): `factory version · doctor · demo · product · run · audit · gates · presets · product-init` |
 | [agents/](agents/README.md) | Agentes con IA: PO, Investigador de fuentes, Architect, Developer y QE (5 especialistas) |
 | [contracts/](contracts/README.md) | Los 16 contratos, su flujo, la invalidación por ID y la matriz productor × consumidor |
 
@@ -43,13 +43,13 @@ NIVEL 3   Ayudantes temporales de cada agente (con menos permisos que él)
 |---|---|---|---|---|
 | **PO** | Requisitos, criterios de aceptación, requisitos no funcionales e invariantes; divide en rebanadas; **prioriza el backlog con fórmula fija** | Decidir el "cómo"; resolver dudas de negocio por su cuenta | Jira, transcripciones, Confluence/PRD, código actual y specs aprobadas (solo lectura) | Diseños, PR, resultados del QE, razonamientos ajenos |
 | **Investigador de fuentes** | Responde las dudas del PO **buscando en las fuentes y con cita literal** | Inventar respuestas (sin cita, se descarta) | La pregunta y las fuentes | El razonamiento del PO |
-| **Architect** (solo si hace falta) | Diseño, **división en tareas con ficheros permitidos**, modelo de amenazas, plan de despliegue y vuelta atrás | Escribir código, fijar límites de rendimiento (vienen del PO) | Spec aprobada, código, contratos de API, métricas | Razonamientos del PO o del Developer |
+| **Architect** (solo si hace falta; siempre en el primer item de un producto) | **Elige el stack** y qué ficheros puede tocar el Developer; endurece el plan de gates; diseño, **división en tareas con ficheros permitidos**, modelo de amenazas, plan de despliegue y vuelta atrás | Escribir código, fijar límites de rendimiento (vienen del PO) | Spec aprobada, código, contratos de API, métricas | Razonamientos del PO o del Developer |
 | **Developer** | Código **siguiendo el diseño al pie de la letra**, sus tests unitarios y de integración, refactorización dentro de sus ficheros, migraciones previstas, dependencias de la lista aprobada, abre la PR | Desviarse del diseño, ver o tocar tests del QE, hacer merge | Spec, diseño, qué tests debe escribir él | **Ningún test del QE**, razonamiento del QE |
 | **QE · revisor de spec y diseño** | Lee las fuentes **a ciegas**, escribe lo que espera y compara con la spec; revisa el diseño igual; escribe la estrategia y los tests (todos ocultos al Developer), cada test trazado a la spec | Corregir la spec él mismo | Fuentes, luego spec y diseño (sin argumentos) | Razonamiento del PO y del Architect |
 | **QE · verificador** | Vigila **cada push** (tests automáticos, sin IA); al cerrar la rebanada ejecuta todo **antes** de leer el código y emite hallazgos con su causa | Decidir el merge solo; parar al Developer por su cuenta | Resultados, cambios en el código, spec | Notas, commits y justificaciones del Developer |
 | **QE · release y producción** | Informe de si la release está lista; vigila métricas tras desplegar; pide vuelta atrás; analiza fallos escapados; interpreta tendencias | Calcular cifras (lo hace el motor de métricas) | Informes de calidad y métricas ya calculadas | — |
 | **QE · evaluador de agentes** | Mide a todos los agentes, también al QE; analiza los fallos trampa | Cambiar el catálogo de trampas (lo mantiene una persona) | Trazas y resultados | — |
-| **QE · plataforma** | Mantiene las herramientas de test | Cambiar reglas, verificadores o trampas | Herramientas | — |
+| **QE · plataforma** | **Escribe el harness de cada producto** (`qa/phases/`, con el preset de su stack) y mantiene las herramientas de test | Cambiar reglas, verificadores o trampas | Herramientas | — |
 
 ## 3. Flujo de una rebanada y contratos
 

@@ -1,4 +1,4 @@
-"""Línea de órdenes de la fábrica: `factory version | doctor | demo | run | audit`."""
+"""Línea de órdenes: `factory version | doctor | demo | product | run | audit | gates | presets`."""
 
 from __future__ import annotations
 
@@ -55,10 +55,14 @@ def cmd_doctor(_: argparse.Namespace) -> int:
     _check("gh (GitHub CLI)", gh, "" if gh else "opcional: necesario para PR y merges remotos")
     print("Configuración")
     _check("runner", True, s.runner)
+    from factory.products import ProductStore
+
+    products = ProductStore(s.home).all()
     _check(
-        "repositorio del producto",
-        s.product_repo is not None and s.product_repo.is_dir(),
-        str(s.product_repo or "FACTORY_PRODUCT_REPO sin definir"),
+        "productos registrados",
+        bool(products),
+        ", ".join(f"{p.name} ({', '.join(p.stacks) or 'sin stack'})" for p in products)
+        or "da uno de alta con: factory product add <nombre>",
     )
     for gap in s.missing():
         _check(gap, False, "pendiente (la fábrica funciona en local sin ello)")
@@ -84,33 +88,98 @@ def _runner(s: Settings):  # type: ignore[no-untyped-def]
     raise SystemExit("FACTORY_RUNNER=fake solo sirve para `factory demo` y los tests")
 
 
+def _sources(
+    args: argparse.Namespace, s: Settings, jira_project: str | None
+) -> tuple[dict[str, str], object]:
+    """Fuentes autorizadas: una carpeta de textos o el ticket de Jira (leído en nombre del PO)."""
+    if args.sources:
+        files = sorted(p for p in Path(args.sources).iterdir() if p.is_file())
+        return {f"file://{p.name}": p.read_text(encoding="utf-8") for p in files}, None
+    if not (s.jira_ready() and jira_project):
+        raise SystemExit("Sin --sources hace falta Jira configurado (.env) y el proyecto del producto")
+    from factory.integrations.jira import JiraGateway, issue_sources
+
+    jira = JiraGateway(site=s.jira_site, email=s.jira_email, api_token=s.jira_api_token, project=jira_project)
+    return issue_sources(jira.get_issue("po", args.item)), jira
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     from factory.control_plane.identity import audit_table
+    from factory.control_plane.publisher import GitHubPublisher, LocalPublisher, Publisher
     from factory.control_plane.registry import Registry
     from factory.control_plane.workflow import Factory, SliceConfig
+    from factory.integrations.github import GitHubGateway
+    from factory.products import ProductStore, sync_clone
     from factory.workspace import GitWorkspace
 
     s = Settings.load()
-    if s.product_repo is None:
-        raise SystemExit("Define FACTORY_PRODUCT_REPO en .env")
-    sources = {
-        f"file://{p.name}": p.read_text(encoding="utf-8")
-        for p in sorted(Path(args.sources).iterdir())
-        if p.is_file()
-    }
-    if not sources:
-        raise SystemExit("No hay fuentes en el directorio indicado")
+    store = ProductStore(s.home)
+    product = store.get(args.product)
+    sources, jira = _sources(args, s, product.jira_project)
+    if not sources or not any(v.strip() for v in sources.values()):
+        raise SystemExit("Las fuentes están vacías: no hay nada que construir")
+    repo = sync_clone(store, product)
     s.db_path.parent.mkdir(parents=True, exist_ok=True)
     registry = Registry(s.db_path)
-    ws = GitWorkspace(s.product_repo, s.hidden_tests_dir / args.item, sources)
-    allowed = tuple(args.allow) if args.allow else ("src/*", "tests/*")
-    final = Factory(_runner(s), registry, ws, SliceConfig(item=args.item, allowed_paths=allowed)).run()
+    ws = GitWorkspace(repo, store.hidden_dir(product.name, args.item), sources)
+    publisher: Publisher = (
+        LocalPublisher(ws) if args.local else GitHubPublisher(ws, GitHubGateway(product.github_repo))
+    )
+
+    def on_stack(stacks: list[str], paths: list[str]) -> None:
+        store.update(product.name, stacks=stacks, allowed_paths=paths)
+
+    def notify(text: str) -> None:
+        if jira is not None:
+            jira.comment("po", args.item, text, item=args.item)  # type: ignore[attr-defined]
+
+    config = SliceConfig(
+        item=args.item,
+        product=product.name,
+        allowed_paths=tuple(product.allowed_paths),
+        needs_stack=not product.has_stack,
+    )
+    final = Factory(
+        _runner(s), registry, ws, config, publisher=publisher, on_stack=on_stack, notify=notify
+    ).run()
     print(audit_table(registry.events(args.item)))
     print(
         f"\nResultado: {final['status']}"
         + (f" — {final.get('escalation_reason')}" if final["status"] == "escalated" else "")
     )
     return 0 if final["status"] == "merged" else 2
+
+
+def cmd_product(args: argparse.Namespace) -> int:
+    from factory.products import Product, ProductStore, create_on_github, protect_branches, sync_clone
+
+    s = Settings.load()
+    store = ProductStore(s.home)
+    if args.action == "list":
+        for p in store.all():
+            print(
+                f"{p.name}\t{p.github_repo}\tJira: {p.jira_project or '-'}\t"
+                f"stack: {', '.join(p.stacks) or '-'}"
+            )
+        return 0
+    if not args.name:
+        raise SystemExit("Indica el nombre del producto")
+    if args.action == "add":
+        github = args.github or (f"{s.github_owner}/{args.name}" if s.github_owner else None)
+        if not github:
+            raise SystemExit("Indica --github owner/repo o define GITHUB_OWNER en .env")
+        product = store.add(Product(name=args.name, github_repo=github, jira_project=args.jira or None))
+        if args.create:
+            path = create_on_github(store, product, protect=protect_branches)
+        else:
+            path = sync_clone(store, product)
+        print(f"Producto {product.name} → {product.github_repo} (copia gestionada en {path})")
+        return 0
+    if args.action == "set-jira":
+        store.update(args.name, jira_project=args.jira)
+        print(f"{args.name}: proyecto de Jira {args.jira}")
+        return 0
+    raise SystemExit(f"Acción desconocida: {args.action}")
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
@@ -173,11 +242,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub.add_parser("doctor", help="Comprueba herramientas y configuración").set_defaults(fn=cmd_doctor)
     sub.add_parser("demo", help="Flujo completo con agentes simulados (sin IA)").set_defaults(fn=cmd_demo)
-    r = sub.add_parser("run", help="Ejecuta una rebanada con agentes reales")
-    r.add_argument("--item", required=True, help="Clave del item (p. ej. el ticket de Jira)")
-    r.add_argument("--sources", required=True, help="Directorio con las fuentes autorizadas (texto)")
-    r.add_argument("--allow", action="append", help="Ficheros que puede escribir el Developer (repetible)")
+    r = sub.add_parser("run", help="Ejecuta un item de un producto con agentes reales")
+    r.add_argument("--product", required=True, help="Producto registrado (factory product list)")
+    r.add_argument("--item", required=True, help="Clave del item (el ticket de Jira)")
+    r.add_argument("--sources", help="Carpeta con las fuentes (texto). Sin ella, se lee el ticket de Jira")
+    r.add_argument("--local", action="store_true", help="Mergea en la copia local, sin GitHub (pruebas)")
     r.set_defaults(fn=cmd_run)
+    pd = sub.add_parser("product", help="Productos de la fábrica: alta, lista y Jira")
+    pd.add_argument("action", choices=["add", "list", "set-jira"])
+    pd.add_argument("name", nargs="?")
+    pd.add_argument("--github", help="owner/repo (por defecto GITHUB_OWNER/<nombre>)")
+    pd.add_argument("--jira", help="Clave del proyecto de Jira del producto")
+    pd.add_argument(
+        "--create", action="store_true", help="Crea el repositorio en GitHub (público y protegido)"
+    )
+    pd.set_defaults(fn=cmd_product)
     a = sub.add_parser("audit", help="Historial de un item: quién hizo qué y cuándo")
     a.add_argument("--item", required=True)
     a.set_defaults(fn=cmd_audit)
