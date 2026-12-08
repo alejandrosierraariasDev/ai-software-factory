@@ -1,0 +1,250 @@
+"""Cola de trabajo: Jira es la única entrada. La fábrica coge sola el siguiente ticket y lo sube a pro.
+
+Todo entra igual, venga de donde venga (texto por la línea de órdenes, documento funcional, transcripción
+o ticket escrito a mano en Jira): es un ticket del proyecto del producto. En cada vuelta:
+
+1. Cierra los tickets troceados cuyas partes ya están todas en producción.
+2. Elige el siguiente ticket: no finalizado, sin pausa ni a la espera de una persona, con sus
+   dependencias en producción; primero la prioridad más alta y, a igualdad, el más antiguo.
+3. Triaje (una vez por ticket): un PO nuevo decide si es una entrega pequeña o lo trocea. Las reglas
+   SLICE-1..6 lo comprueban; si no cumple, un reintento con los motivos y después una persona.
+   Troceado → crea las partes como tickets nuevos y sigue con la primera.
+4. Construye: «En curso», flujo completo hasta producción y «Finalizada». Si escala, lo marca como
+   a la espera de una persona y la cola sigue con los demás.
+
+De uno en uno: cada entrega parte de la anterior ya integrada en `dev`.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from factory.agents import outputs
+from factory.agents.roles import ROLES
+from factory.agents.runner import AgentCall, AgentError, AgentRunner
+from factory.control_plane import rules
+from factory.integrations.jira import JiraGateway, adf_text, issue_sources
+
+# Etiquetas que entiende la cola (las personas pueden poner o quitar `pausa` y `fabrica-necesita-persona`).
+PAUSED = "pausa"
+NEEDS_HUMAN = "fabrica-necesita-persona"
+TRIAGED = "fabrica-triada"
+SPLIT = "fabrica-troceada"
+REQUEST = "fabrica-peticion"
+PART_OF = "parte-de-"
+DONE = "Finalizada"
+IN_PROGRESS = "En curso"
+_DEPENDS = re.compile(r"^Depende de: (.+)$", re.M)
+
+Event = Callable[[str, str, dict[str, Any]], None]
+RunItem = Callable[[str, dict[str, str]], str]  # (clave, fuentes) -> "released" | "merged" | "escalated"…
+
+
+@dataclass
+class TickResult:
+    action: str  # idle | built | escalated | waiting_human | split | closed_parents
+    key: str | None = None
+    detail: str = ""
+    created: list[str] = field(default_factory=list)
+
+
+def _labels(issue: dict[str, Any]) -> set[str]:
+    return set(issue.get("fields", {}).get("labels") or [])
+
+
+def _done(issue: dict[str, Any]) -> bool:
+    return bool(issue.get("fields", {}).get("status", {}).get("statusCategory", {}).get("key") == "done")
+
+
+def depends_on(issue: dict[str, Any]) -> list[str]:
+    m = _DEPENDS.search(adf_text(issue.get("fields", {}).get("description")))
+    return [k.strip() for k in m.group(1).split(",") if k.strip()] if m else []
+
+
+@dataclass
+class WorkQueue:
+    jira: JiraGateway
+    runner: AgentRunner
+    run_item: RunItem
+    event: Event = lambda *_: None
+    log: Callable[[str], None] = print
+
+    # ------------------------------------------------------------------ consultas
+    @property
+    def project(self) -> str:
+        return self.jira.project
+
+    def _open(self) -> list[dict[str, Any]]:
+        jql = (
+            f'project = "{self.project}" AND statusCategory != Done '
+            f"AND (labels is EMPTY OR labels not in ({PAUSED}, {NEEDS_HUMAN}, {SPLIT})) "
+            "ORDER BY priority DESC, created ASC"
+        )
+        return self.jira.search("po", jql)
+
+    def _status(self, keys: list[str]) -> dict[str, bool]:
+        if not keys:
+            return {}
+        found = self.jira.search("po", f"key in ({', '.join(keys)})", "status")
+        return {i["key"]: _done(i) for i in found}
+
+    def next_issue(self) -> dict[str, Any] | None:
+        for issue in self._open():
+            deps = depends_on(issue)
+            done = self._status(deps)
+            if all(done.get(d, False) for d in deps):
+                return issue
+        return None
+
+    def has_work(self) -> bool:
+        return self.next_issue() is not None or bool(self._finished_parents())
+
+    # ------------------------------------------------------------------ tickets troceados
+    def _finished_parents(self) -> list[str]:
+        parents = self.jira.search(
+            "po", f'project = "{self.project}" AND labels = {SPLIT} AND statusCategory != Done', "labels"
+        )
+        ready = []
+        for p in parents:
+            parts = self.jira.search(
+                "po", f'project = "{self.project}" AND labels = "{PART_OF}{p["key"]}"', "status"
+            )
+            if parts and all(_done(x) for x in parts):
+                ready.append(p["key"])
+        return ready
+
+    def close_parents(self) -> list[str]:
+        closed = self._finished_parents()
+        for key in closed:
+            self.jira.comment(
+                "po", key, "Todas las partes están en producción. Petición completada.", item=key
+            )
+            self.jira.move_to("po", key, DONE)
+        return closed
+
+    # ------------------------------------------------------------------ triaje
+    def _triage_call(self, key: str, sources: dict[str, str], feedback: list[str]) -> outputs.TriageOutput:
+        role = ROLES["po_triage"]
+        prompt = "# Petición (fuentes literales)\n" + "\n\n".join(f"## {k}\n{v}" for k, v in sources.items())
+        if feedback:
+            prompt += "\n\n# Tu propuesta anterior no cumple estas reglas\n" + "\n".join(
+                f"- {f}" for f in feedback
+            )
+        res = self.runner.run(
+            AgentCall(
+                role=role.name,
+                model=role.model,
+                effort=role.effort,
+                prompt=prompt,
+                output_model=role.output_model,
+                system_prompt=role.system_prompt(),
+                allowed_tools=(),
+                disallowed_tools=role.disallowed_tools,
+            )
+        )
+        self.event(key, "agent_call", {"role": "po_triage", "actor": "po_triage", "session": res.session_id})
+        assert isinstance(res.output, outputs.TriageOutput)
+        return res.output
+
+    def triage(self, issue: dict[str, Any]) -> TickResult | None:
+        """None si el ticket ya es una entrega pequeña; si no, lo que ha hecho con él."""
+        key = issue["key"]
+        sources = issue_sources(self.jira.full_issue("po", key), self.jira)
+        feedback: list[str] = []
+        for _attempt in range(2):
+            try:
+                out = self._triage_call(key, sources, feedback)
+            except AgentError as exc:
+                return self._wait_human(key, f"el PO no ha podido revisar la petición ({exc.kind})")
+            d = rules.triage_gate(
+                single=out.single,
+                slices=[(s.title, len(s.acceptance_criteria), s.depends_on) for s in out.slices],
+                open_questions=len(out.open_questions),
+            )
+            self.event(key, "triage", {"role": "orchestrator", "outcome": d.outcome, "rule_id": d.rule_id,
+                                       "reasons": list(d.reasons), "slices": len(out.slices)})  # fmt: skip
+            if d.outcome == "escalate":
+                questions = "\n".join(f"- {q}" for q in out.open_questions)
+                return self._wait_human(
+                    key,
+                    "Para poder trocear la petición necesito que me contestes en un comentario:\n"
+                    f"{questions}\nCuando respondas, quita la etiqueta {NEEDS_HUMAN} y seguiré.",
+                )
+            if d.outcome == "allow":
+                if d.action == "build":
+                    self.jira.labels("po", key, add=(TRIAGED,))
+                    return None
+                return self._split(issue, out)
+            feedback = list(d.reasons)
+        return self._wait_human(
+            key, "El troceado no cumple las reglas tras dos intentos:\n- " + "\n- ".join(feedback)
+        )
+
+    def _split(self, issue: dict[str, Any], out: outputs.TriageOutput) -> TickResult:
+        key = issue["key"]
+        priority = (issue.get("fields", {}).get("priority") or {}).get("name")
+        created: list[str] = []
+        for s in out.slices:
+            deps = [created[d] for d in s.depends_on]
+            body = (
+                f"Parte de {key}.\n\n{s.story}\n\nCriterios de aceptación:\n"
+                + "\n".join(f"{n}. {c}" for n, c in enumerate(s.acceptance_criteria, 1))
+                + (f"\n\nDepende de: {', '.join(deps)}" if deps else "")
+            )
+            new = self.jira.create_issue(
+                "po", s.title, body, item=key, labels=(TRIAGED, f"{PART_OF}{key}"), priority=priority
+            )
+            created.append(str(new["key"]))
+        self.jira.labels("po", key, add=(SPLIT,))
+        self.jira.comment("po", key, f"Troceada en {len(created)} entregas: {', '.join(created)}.", item=key)
+        self.event(key, "split", {"role": "orchestrator", "created": created})
+        self.log(f"{key}: troceada en {', '.join(created)}")
+        return TickResult("split", key, created=created)
+
+    def _wait_human(self, key: str, text: str) -> TickResult:
+        self.jira.labels("po", key, add=(NEEDS_HUMAN,))
+        self.jira.comment("po", key, text, item=key)
+        self.event(key, "waiting_human", {"role": "orchestrator", "reason": text[:500]})
+        self.log(f"{key}: a la espera de una persona")
+        return TickResult("waiting_human", key, text)
+
+    # ------------------------------------------------------------------ una vuelta
+    def tick(self) -> TickResult:
+        closed = self.close_parents()
+        for _ in range(MAX_HOPS):
+            issue = self.next_issue()
+            if issue is None:
+                return TickResult("closed_parents" if closed else "idle", detail=", ".join(closed))
+            key = issue["key"]
+            if TRIAGED not in _labels(issue):
+                outcome = self.triage(issue)
+                if outcome is not None:
+                    continue  # troceado o a la espera: se sigue con el siguiente ticket
+            return self.build(key)
+        return TickResult("idle", detail="demasiados saltos en una vuelta")
+
+    def build(self, key: str) -> TickResult:
+        self.jira.move_to("po", key, IN_PROGRESS)
+        self.jira.comment("po", key, "Empiezo a construir esta entrega.", item=key)
+        self.log(f"{key}: construyendo")
+        sources = issue_sources(self.jira.full_issue("po", key), self.jira)
+        status = self.run_item(key, sources)
+        if status == "released":
+            self.jira.move_to("po", key, DONE)
+            return TickResult("built", key, status)
+        if status == "merged":  # en pre; la subida a producción está desactivada
+            return TickResult("built", key, status)
+        self.jira.labels("po", key, add=(NEEDS_HUMAN,))
+        self.jira.comment(
+            "po", key,
+            f"La fábrica no ha podido terminar esta entrega ({status}). Revisa los comentarios anteriores; "
+            f"cuando lo resuelvas, quita la etiqueta {NEEDS_HUMAN} y la retomaré.",
+            item=key,
+        )  # fmt: skip
+        return TickResult("escalated", key, status)
+
+
+MAX_HOPS = 20

@@ -71,3 +71,47 @@ En GitHub se refuerzan con protección de rama en `dev` y `main`: PR obligatoria
 - Solo el **PO** escribe en Jira: comentar, mover de estado y **crear tickets**. Los demás roles no pueden ni leerlo.
 - El PO no tiene acceso directo a Jira: devuelve las acciones en su contrato y el **orquestador las ejecuta** tras comprobar el permiso, firmando cada comentario con el rol y el item y etiquetando los tickets con `factory-role-po`.
 - Configuración en `.env` (`JIRA_SITE`, `JIRA_PROJECT`, `JIRA_EMAIL`, `JIRA_API_TOKEN`).
+
+## Entrada de peticiones y cola de trabajo
+
+Jira es la **única entrada**. Todo lo que se pide acaba como ticket en el proyecto del producto:
+
+- `factory pedir "texto"` y `factory pedir --archivo …` crean el ticket con la petición **literal**: si es corta, va en la descripción; si es larga, va como adjunto de texto. Word y PDF se convierten a texto al subirlos.
+- Un ticket escrito a mano en Jira entra igual.
+
+**Cola** (`factory cola`, en la nube cada 15 minutos). Trabaja de uno en uno, primero por prioridad y después por antigüedad. Salta los tickets con `pausa` o `fabrica-necesita-persona` y los que dependen de otro que aún no está en producción (línea `Depende de: CLAVE` en la descripción).
+
+1. **Triaje, una vez por ticket.** Un PO nuevo decide si el ticket es ya una entrega pequeña o hay que trocearlo. Las reglas lo comprueban:
+
+| Regla | Qué exige |
+|---|---|
+| SLICE-1 | Si el PO necesita respuestas, pregunta en el ticket y espera a una persona |
+| SLICE-2 | Entre 1 y 12 entregas |
+| SLICE-3 | Si es una sola entrega, exactamente una |
+| SLICE-4 | Títulos no vacíos ni repetidos |
+| SLICE-5 | Entre 1 y 8 criterios de aceptación por entrega |
+| SLICE-6 | Solo se depende de entregas anteriores (sin ciclos) |
+
+   Si el troceado no cumple, se le devuelven los motivos al PO para un segundo intento; si tampoco cumple, pasa a una persona. Si se trocea, cada parte se crea como ticket con todo su contexto (quien la construya no verá el resto). El ticket original queda como `fabrica-troceada` y se cierra solo cuando todas sus partes están en producción.
+
+2. **Construcción.** El ticket pasa a «En curso» y recorre el flujo completo: pre, producción y arreglos si hacen falta. Al terminar pasa a «Finalizada». Si escala, recibe `fabrica-necesita-persona` y un comentario, y la cola sigue con los demás.
+
+Las **respuestas de las personas** en los comentarios son fuente para el PO; lo que escribe la fábrica (firmado) no cuenta como fuente.
+
+## La fábrica en la nube
+
+El flujo `.github/workflows/fabrica.yml` del repositorio de la fábrica se ejecuta en GitHub Actions cada 15 minutos o al hacer `factory pedir`, con un solo trabajo a la vez:
+- Si no hay nada en la cola, termina en menos de un minuto.
+- Si hay trabajo, construye las imágenes (con caché) y trabaja la cola.
+- No empieza tickets nuevos pasadas 2 horas y nunca supera las 6 horas que permite GitHub. Si se corta a mitad, el ticket se retoma desde el principio en la siguiente vuelta.
+
+**Secretos** (los guarda `factory nube configurar`; los valores nunca aparecen en las órdenes ni en los registros):
+
+| Secreto | Qué es |
+|---|---|
+| `CLAUDE_CODE_OAUTH_TOKEN` | Token de tu suscripción de Claude (`claude setup-token`) |
+| `FACTORY_GH_TOKEN` | Token de GitHub *fine-grained* con acceso a los repositorios de la fábrica y de los productos. Permisos: Contents, Pull requests y Workflows de escritura; Actions, Commit statuses y Metadata de lectura |
+| `JIRA_EMAIL`, `JIRA_API_TOKEN` | Acceso a Jira (los mismos del `.env`) |
+| `FACTORY_STATE_KEY` | Clave del estado cifrado. Se genera sola y se guarda también en tu `.env`: **no la pierdas** |
+
+**Estado.** Los repositorios son públicos, y por eso los registros de Actions solo muestran el resumen (qué paso, quién y resultado). La memoria de la fábrica (productos, auditoría completa, trinquetes y paradas de línea) se guarda **cifrada** en la rama `fabrica-estado`. Para verla en tu equipo: `factory nube bajar` y después `factory audit --item …`.

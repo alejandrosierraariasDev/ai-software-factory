@@ -38,6 +38,7 @@ ROLES: dict[str, Role] = {
     r.name: r
     for r in (
         Role("po", "po.md", outputs.PoOutput, "claude-sonnet-5-5", "medium"),
+        Role("po_triage", "po_triage.md", outputs.TriageOutput, "claude-opus-5-5", "high"),
         Role("qe_blind", "qe_blind.md", outputs.BlindDerivationOutput, "claude-opus-5-5", "medium"),
         Role("qe_compare", "qe_compare.md", outputs.SpecComparisonOutput, "claude-opus-5-5", "medium"),
         Role("qe_strategy", "qe_strategy.md", outputs.StrategyOutput, "claude-opus-5-5", "medium"),

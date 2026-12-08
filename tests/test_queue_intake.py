@@ -1,0 +1,338 @@
+"""Entrada de peticiones y cola de Jira: la fábrica trabaja sola y pregunta solo si hace falta."""
+
+from __future__ import annotations
+
+import itertools
+import re
+import shutil
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from factory.agents.outputs import SliceProposal, TriageOutput
+from factory.agents.runner import AgentCall, FakeRunner
+from factory.control_plane import rules
+from factory.control_plane.intake import INLINE_LIMIT, read_document, submit
+from factory.control_plane.queue import NEEDS_HUMAN, SPLIT, TRIAGED, WorkQueue, depends_on
+from factory.integrations.jira import JiraGateway, issue_sources
+
+PRIORITY = {"Highest": 0, "High": 1, "Medium": 2, "Low": 3, "Lowest": 4}
+
+
+class FakeJira:
+    """Jira en memoria con el subconjunto de consultas que usa la cola."""
+
+    project = "FACT"
+
+    def __init__(self) -> None:
+        self.issues: dict[str, dict[str, Any]] = {}
+        self.comments: dict[str, list[str]] = {}
+        self.attachments: dict[str, list[tuple[str, str]]] = {}
+        self._n = itertools.count(1)
+
+    # ---------------------------------------------------------------- utilidades de test
+    def add(
+        self, summary: str, text: str = "", *, labels: tuple[str, ...] = (), priority: str = "Medium"
+    ) -> str:
+        key = f"FACT-{next(self._n)}"
+        self.issues[key] = {
+            "key": key,
+            "fields": {
+                "summary": summary,
+                "description": text,
+                "labels": list(labels),
+                "priority": {"name": priority},
+                "status": {"name": "Tareas por hacer", "statusCategory": {"key": "new"}},
+                "seq": int(key.split("-")[1]),
+            },
+        }
+        return key
+
+    def status(self, key: str) -> str:
+        return str(self.issues[key]["fields"]["status"]["name"])
+
+    def labels_of(self, key: str) -> set[str]:
+        return set(self.issues[key]["fields"]["labels"])
+
+    # ---------------------------------------------------------------- pasarela
+    def search(self, role: str, jql: str, fields: str = "") -> list[dict[str, Any]]:
+        items = list(self.issues.values())
+        if m := re.search(r"key in \((.*)\)", jql):
+            keys = [k.strip() for k in m.group(1).split(",")]
+            return [i for i in items if i["key"] in keys]
+        if m := re.search(r'labels = "?([\w-]+)"?', jql):
+            items = [i for i in items if m.group(1) in i["fields"]["labels"]]
+        if "statusCategory != Done" in jql:
+            items = [i for i in items if i["fields"]["status"]["statusCategory"]["key"] != "done"]
+        if "labels not in" in jql:
+            items = [i for i in items if not {"pausa", NEEDS_HUMAN, SPLIT} & set(i["fields"]["labels"])]
+        return sorted(items, key=lambda i: (PRIORITY[i["fields"]["priority"]["name"]], i["fields"]["seq"]))
+
+    def full_issue(self, role: str, key: str) -> dict[str, Any]:
+        issue = self.issues[key]
+        comments = [{"body": c} for c in self.comments.get(key, [])]
+        files = [{"filename": n, "content": n} for n, _ in self.attachments.get(key, [])]
+        return {
+            **issue,
+            "fields": {**issue["fields"], "comment": {"comments": comments}, "attachment": files},
+        }
+
+    def attachment_text(self, role: str, a: dict[str, Any]) -> str | None:
+        return next(t for issue in self.attachments.values() for n, t in issue if n == a["filename"])
+
+    def move_to(self, role: str, key: str, status: str) -> bool:
+        cat = {"Finalizada": "done", "En curso": "indeterminate"}.get(status, "new")
+        self.issues[key]["fields"]["status"] = {"name": status, "statusCategory": {"key": cat}}
+        return True
+
+    def labels(self, role: str, key: str, *, add: tuple[str, ...] = (), remove: tuple[str, ...] = ()) -> None:
+        current = self.issues[key]["fields"]["labels"]
+        self.issues[key]["fields"]["labels"] = [x for x in current if x not in remove] + [
+            a for a in add if a not in current
+        ]
+
+    def comment(self, role: str, key: str, text: str, *, item: str | None = None) -> dict[str, Any]:
+        self.comments.setdefault(key, []).append(f"{text}\n\n— Factory PO (rol: {role}, item: {item})")
+        return {}
+
+    def create_issue(
+        self,
+        role: str,
+        summary: str,
+        description: str,
+        *,
+        item: str | None = None,
+        labels: tuple[str, ...] = (),
+        priority: str | None = None,
+        issue_type: str = "Tarea",
+    ) -> dict[str, Any]:
+        return {
+            "key": self.add(
+                summary, description, labels=("ai-factory", *labels), priority=priority or "Medium"
+            )
+        }
+
+    def attach(self, role: str, key: str, filename: str, text: str) -> dict[str, Any]:
+        self.attachments.setdefault(key, []).append((filename, text))
+        return {}
+
+
+def _slice(title: str, n: int = 2, deps: list[int] | None = None) -> SliceProposal:
+    return SliceProposal(
+        title=title,
+        story=f"Historia de {title}",
+        acceptance_criteria=[f"c{i}" for i in range(n)],
+        depends_on=deps or [],
+    )
+
+
+def _queue(
+    jira: FakeJira, triage: list[Any], outcomes: dict[str, str] | None = None
+) -> tuple[WorkQueue, list[str]]:
+    built: list[str] = []
+
+    def run_item(key: str, sources: dict[str, str]) -> str:
+        built.append(key)
+        return (outcomes or {}).get(key, "released")
+
+    q = WorkQueue(jira, FakeRunner({"po_triage": triage}), run_item, log=lambda _: None)  # type: ignore[arg-type]
+    return q, built
+
+
+# ------------------------------------------------------------------ reglas del troceado
+
+
+def test_triage_rules() -> None:
+    ok = rules.triage_gate(single=False, slices=[("a", 2, []), ("b", 3, [0])], open_questions=0)
+    assert ok.outcome == "allow" and ok.action == "split"
+    assert rules.triage_gate(single=True, slices=[("a", 1, [])], open_questions=0).action == "build"
+    assert rules.triage_gate(single=False, slices=[], open_questions=2).rule_id == "SLICE-1"
+    bad = rules.triage_gate(single=True, slices=[("a", 0, []), ("a", 9, [1])], open_questions=0)
+    assert bad.outcome == "deny" and {r.split(":")[0] for r in bad.reasons} >= {
+        "SLICE-3",
+        "SLICE-4",
+        "SLICE-5",
+        "SLICE-6",
+    }
+
+
+# ------------------------------------------------------------------ cola
+
+
+def test_small_request_is_built_and_finished() -> None:
+    jira = FakeJira()
+    key = jira.add("Portada con el IPC")
+    q, built = _queue(jira, [TriageOutput(single=True, slices=[_slice("Portada")])])
+    assert q.tick().action == "built" and built == [key]
+    assert jira.status(key) == "Finalizada" and TRIAGED in jira.labels_of(key)
+    assert q.tick().action == "idle"
+
+
+def test_big_request_is_split_and_parts_run_in_order() -> None:
+    jira = FakeJira()
+    parent = jira.add("Web de datos del INE", "Quiero cuatro cruces…")
+    out = TriageOutput(single=False, slices=[_slice("Cruce IPC"), _slice("Cruce paro", deps=[0])])
+    q, built = _queue(jira, [out])
+    first = q.tick()
+    assert first.action == "built" and built == ["FACT-2"]  # trocea y sigue con la primera parte
+    assert SPLIT in jira.labels_of(parent) and depends_on(jira.issues["FACT-3"]) == ["FACT-2"]
+    assert "Parte de FACT-1" in jira.issues["FACT-3"]["fields"]["description"]
+    q.tick()
+    assert built == ["FACT-2", "FACT-3"]
+    assert q.tick().action == "closed_parents" and jira.status(parent) == "Finalizada"
+
+
+def test_part_waits_for_its_dependency() -> None:
+    jira = FakeJira()
+    jira.add("A", labels=(TRIAGED,))
+    jira.add("B", "Depende de: FACT-1", labels=(TRIAGED,), priority="Highest")
+    q, built = _queue(jira, [], outcomes={"FACT-1": "escalated"})
+    assert q.tick().key == "FACT-1"  # B tiene más prioridad, pero depende de A
+    assert NEEDS_HUMAN in jira.labels_of("FACT-1") and q.tick().action == "idle"
+
+
+def test_priority_then_age_and_pause() -> None:
+    jira = FakeJira()
+    jira.add("viejo", labels=(TRIAGED,))
+    jira.add("pausado", labels=(TRIAGED, "pausa"), priority="Highest")
+    jira.add("urgente", labels=(TRIAGED,), priority="High")
+    q, built = _queue(jira, [])
+    q.tick()
+    q.tick()
+    assert built == ["FACT-3", "FACT-1"]
+
+
+def test_open_questions_ask_a_person_and_human_answer_is_a_source() -> None:
+    jira = FakeJira()
+    key = jira.add("Algo ambiguo")
+    seen: list[str] = []
+
+    def second(call: AgentCall) -> TriageOutput:
+        seen.append(call.prompt)
+        return TriageOutput(single=True, slices=[_slice("Ya claro")])
+
+    q, built = _queue(
+        jira, [TriageOutput(single=False, slices=[], open_questions=["¿Para quién es?"]), second]
+    )
+    assert q.tick().action == "idle" and NEEDS_HUMAN in jira.labels_of(key)
+    assert "¿Para quién es?" in jira.comments[key][0]
+    jira.comments[key].append("Para el público general")  # responde una persona
+    jira.labels("po", key, remove=(NEEDS_HUMAN,))
+    assert q.tick().action == "built"
+    assert "Para el público general" in seen[0] and "¿Para quién es?" not in seen[0]
+
+
+def test_bad_slicing_retries_with_reasons_then_asks() -> None:
+    jira = FakeJira()
+    key = jira.add("Grande")
+    bad = TriageOutput(single=False, slices=[_slice("x", 20)])
+    prompts: list[str] = []
+
+    def bad_again(call: AgentCall) -> TriageOutput:
+        prompts.append(call.prompt)
+        return bad
+
+    q, _ = _queue(jira, [bad, bad_again])
+    q.tick()
+    assert "SLICE-5" in prompts[0] and NEEDS_HUMAN in jira.labels_of(key)
+
+
+# ------------------------------------------------------------------ entrada
+
+
+def test_request_from_text_and_long_transcript(tmp_path: Path) -> None:
+    jira = FakeJira()
+    short = submit(jira, text="Quiero una web con datos del INE\ncon estética editorial")  # type: ignore[arg-type]
+    assert jira.issues[short]["fields"]["summary"] == "Quiero una web con datos del INE"
+    transcript = tmp_path / "reunion.vtt"
+    transcript.write_text("WEBVTT\n\n" + "hablamos de datos " * (INLINE_LIMIT // 10))
+    key = submit(jira, documents=[transcript], title="Reunión de arranque")  # type: ignore[arg-type]
+    assert jira.attachments[key][0][0] == "reunion.md"
+    sources = issue_sources(jira.full_issue("po", key), jira)  # type: ignore[arg-type]
+    assert any("adjunto/reunion.md" in k for k in sources)
+
+
+def test_word_document_is_read(tmp_path: Path) -> None:
+    doc = tmp_path / "funcional.docx"
+    ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    with zipfile.ZipFile(doc, "w") as z:
+        z.writestr(
+            "word/document.xml",
+            f'<w:document xmlns:w="{ns}"><w:body><w:p><w:r><w:t>Hola</w:t></w:r>'
+            "<w:r><w:t> INE</w:t></w:r></w:p><w:p><w:r><w:t>Segundo</w:t></w:r></w:p></w:body></w:document>",
+        )
+    assert read_document(doc) == "Hola INE\nSegundo\n"
+
+
+def test_factory_comments_are_not_sources() -> None:
+    issue = {
+        "key": "FACT-1",
+        "fields": {
+            "summary": "s",
+            "description": "d",
+            "comment": {
+                "comments": [
+                    {"body": "Empiezo\n\n— Factory PO (rol: po, item: FACT-1)"},
+                    {"body": "Respuesta de Alex"},
+                ]
+            },
+        },
+    }
+    sources = issue_sources(issue)
+    assert sources["jira://FACT-1/respuestas"] == "Respuesta de Alex\n"
+
+
+def test_gateway_permissions_and_queries() -> None:
+    calls: list[tuple[str, str]] = []
+
+    def transport(method: str, path: str, body: dict[str, Any] | None) -> dict[str, Any]:
+        calls.append((method, path))
+        if path.endswith("/transitions") and method == "GET":
+            return {"transitions": [{"id": "31", "to": {"name": "Finalizada"}}]}
+        return {}
+
+    j = JiraGateway("s", "e", "t", "FACT", transport=transport)
+    assert j.move_to("po", "FACT-1", "finalizada")
+    assert ("POST", "/issue/FACT-1/transitions") in calls
+    j.labels("po", "FACT-1", add=("x",))
+    from factory.integrations.jira import JiraPermissionError
+
+    with pytest.raises(JiraPermissionError):
+        j.labels("developer", "FACT-1", add=("x",))
+
+
+# ------------------------------------------------------------------ nube
+
+
+@pytest.mark.skipif(shutil.which("openssl") is None, reason="sin openssl")
+def test_state_is_encrypted_and_restored(tmp_path: Path) -> None:
+    from factory import cloud
+
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "products.json").write_text('{"ine": 1}')
+    (home / "factory.db").write_bytes(b"sqlite")
+    (home / "products").mkdir()  # las copias de productos no viajan
+    blob = cloud.encrypt(cloud.pack(home), "clave")
+    assert b"products.json" not in blob
+    out = tmp_path / "out"
+    assert sorted(cloud.unpack(cloud.decrypt(blob, "clave"), out)) == ["factory.db", "products.json"]
+    assert (out / "products.json").read_text() == '{"ine": 1}'
+    with pytest.raises(cloud.CloudError):
+        cloud.decrypt(blob, "otra")
+
+
+def test_cloud_agents_use_the_token_without_putting_it_in_the_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from factory.agents.roles import ROLES
+    from factory.agents.runner import DockerClaudeRunner
+
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "secreto-123")
+    cmd = DockerClaudeRunner().docker_command(
+        AgentCall(role="po", model="m", prompt="p", output_model=ROLES["po"].output_model)
+    )
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in cmd and not any("secreto-123" in c for c in cmd)
+    assert not any(".credentials.json" in c for c in cmd)
