@@ -118,6 +118,7 @@ class _Session:
     """Todo lo necesario para trabajar sobre un producto (lo comparten `run` y `release`)."""
 
     def __init__(self, args: argparse.Namespace, *, need_sources: bool) -> None:
+        self.last_reason = ""  # motivo del último escalado (lo comenta la cola en el ticket)
         from factory.control_plane.registry import Registry
         from factory.integrations.github import GitHubGateway
         from factory.products import ProductStore, sync_clone
@@ -183,8 +184,9 @@ class _Session:
         except UsageLimitReached:
             ws.save_feature(item)  # lo ya hecho queda en GitHub para seguir en la próxima vuelta
             raise
+        self.last_reason = str(final.get("escalation_reason") or "")
         if final["status"] == "escalated":
-            print(f"{item}: escalado — {final.get('escalation_reason')}")
+            print(f"{item}: escalado — {self.last_reason}")
         return str(final["status"])
 
     def releaser(self) -> Releaser:
@@ -297,7 +299,7 @@ def cmd_cola(args: argparse.Namespace) -> int:
     s.db_path.parent.mkdir(parents=True, exist_ok=True)
     registry = Registry(s.db_path)
 
-    def run_item(key: str, sources: dict[str, str]) -> str:
+    def run_item(key: str, sources: dict[str, str]) -> tuple[str, str]:
         ns = argparse.Namespace(product=product, item=key, local=False, no_release=False, sources=None)
         session = _Session(ns, need_sources=False)
         status, history = run_with_release(
@@ -306,7 +308,11 @@ def cmd_cola(args: argparse.Namespace) -> int:
         )  # fmt: skip
         for r in history:
             print(f"{key} release: {r.status} {r.rule_id or ''}".rstrip())
-        return status
+        reason = session.last_reason
+        if history and history[-1].status != "released":  # se paró al pasar a producción
+            last = history[-1]
+            reason = "; ".join(x for x in (f"paso a producción: {last.detail}", *last.failures) if x)
+        return status, reason
 
     def event(item: str, kind: str, payload: dict[str, object]) -> None:
         registry.log_event(item, kind, payload, payload.get("rule_id"))  # type: ignore[arg-type]
