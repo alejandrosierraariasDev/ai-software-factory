@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.19.0 — Lo que el QE deduce no bloquea la spec en la última ronda (SPEC-7)
+Decisión del usuario (2026-12-09). FACT-2 y FACT-4 se paraban porque el QE echaba en falta cosas que él mismo reconocía como dudosas («puede ser solo contexto», «es una deducción mía»). Sus citas sí eran literales; lo dudoso era lo que deducía de ellas.
+- C06 `comparison.missing_inferred`: lo que falta pero la fuente no pide tal cual (deducción del QE o contexto). `missing_in_spec` queda para lo que la fuente pide tal cual.
+- **SPEC-7:** en la última ronda, `missing_inferred` no bloquea. Si no queda nada más, la spec se aprueba (o SPEC-5 si además hay elementos sin fuente) y los huecos quedan en el registro (`falta_deducido:`). Antes de la última ronda el PO los recibe para mejorar la spec.
+- Prompt de qe_compare: ante la duda, va a `missing_inferred`.
+
 ## 0.18.1 — La copia para las pruebas ocultas aguanta enlaces rotos
 - FACT-5 se paró en la verificación: la copia del producto seguía los enlaces de un entorno virtual que había dejado un agente, y estaban rotos. Ahora los enlaces se copian como enlaces y los borradores de los agentes (`.scratch`, `.qs`) no se copian.
 - APRENDIZAJE.md: puntos 13 a 16.

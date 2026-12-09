@@ -23,7 +23,8 @@ spec_quality_report:
     expected_invariants: [string]
     expected_risks: [string]          # para subject: design
   comparison:
-    missing_in_spec: [BD-...]         # lo que la fuente pide y la spec no recoge (el contexto no cuenta)
+    missing_in_spec: [BD-...]         # lo que la fuente pide tal cual y la spec no recoge (el contexto no cuenta)
+    missing_inferred: [BD-...]        # lo que falta pero es deducción del QE o contexto: no bloquea en la última ronda (SPEC-7)
     unsupported_in_spec: [ { refs: [REQ-|AC-|SC-|INV-...], reason: string } ]  # IDs exactos; los supuestos SUP-… declarados no cuentan
     divergent_interpretation: [ { bd: BD-..., req: REQ-..., difference: string } ]
   recommendation: PASS | FAIL | ESCALATE
