@@ -219,6 +219,7 @@ class Factory:
             disallowed_tools=role.disallowed_tools,
             cwd=self.workspace.repo if cwd else None,
             write_allowed_paths=write_paths,
+            timeout_s=role.timeout_s,
         )
         result = self.runner.run(call)
         self._event("agent_call", role.name, session=call.session_id, model=call.model)
@@ -243,7 +244,7 @@ class Factory:
         )
         d = exception_handler.handle(facts)
         self._event(
-            "exception", "orchestrator", rules.Decision("deny", d.action, d.row_id, (str(exc)[:300],))
+            "exception", "orchestrator", rules.Decision("deny", d.action, d.row_id, (str(exc)[:1000],))
         )
         if d.action in ("retry_new_session", "retry_backoff"):
             return {"invalid_outputs": n, "next": retry_to}
@@ -259,7 +260,7 @@ class Factory:
         from factory.product_template import refresh_managed_files
         from factory.products import developer_paths_ok
         from factory.quality.gates import export_plan, floor_plan
-        from factory.quality.presets import PHASES, PRESETS, missing_test_types, phases_for, validate_stacks
+        from factory.quality.presets import PRESETS, missing_test_types, validate_stacks
 
         n = state.get("stack_attempts", 0) + 1
         base = state.get("base_sha") or self._start_branch()
@@ -322,7 +323,15 @@ class Factory:
         before = self.workspace.commit_all(role="orchestrator", item=self.config.item, message=(
             f"{self.config.item}: plan de gates (suelo + QE + Architect)"), session_id="orchestrator",
             model=None)  # fmt: skip
+        return {"next": "harness", "base_sha": before, "stacks": stacks, "allowed_paths": paths}
 
+    def harness(self, state: SliceState) -> SliceState:
+        """El QE escribe los scripts de cada fase. Paso aparte para reintentarlo sin repetir el stack."""
+        from factory.quality.presets import PHASES, phases_for
+
+        repo = self.workspace.repo
+        stacks, paths, before = state["stacks"], state["allowed_paths"], state["base_sha"]
+        self.workspace.discard_changes()  # lo que dejara a medias un intento cortado no cuenta
         typed = cast("list[Stack]", stacks)
         tools = {
             stage: {ph: [t.model_dump() for t in ts] for ph, ts in phases_for(typed, stage).items() if ts}
@@ -338,7 +347,7 @@ class Factory:
                 write_paths=("qa/phases/*",),
             )
         except AgentError as exc:
-            return {"base_sha": before, **self._agent_failure(state, exc, "escalate")}
+            return self._agent_failure(state, exc, "harness")
         assert isinstance(hres.output, outputs.HarnessOutput)
         after = self.workspace.commit_all(role="qe_harness", item=self.config.item, message=(
             f"{self.config.item}: harness de calidad (fases del preset)"), session_id=hres.session_id,
@@ -856,6 +865,7 @@ class Factory:
         g: Any = StateGraph(SliceState)
         nodes: dict[str, Callable[[SliceState], SliceState]] = {
             "bootstrap": self.bootstrap,
+            "harness": self.harness,
             "specify": self.specify,
             "blind": self.blind,
             "compare": self.compare,
@@ -876,7 +886,12 @@ class Factory:
         g.add_conditional_edges(
             "bootstrap",
             lambda s: s["next"],
-            {"specify": "specify", "bootstrap": "bootstrap", "escalate": "escalate"},
+            {"specify": "specify", "bootstrap": "bootstrap", "harness": "harness", "escalate": "escalate"},
+        )
+        g.add_conditional_edges(
+            "harness",
+            lambda s: s["next"],
+            {"specify": "specify", "harness": "harness", "escalate": "escalate"},
         )
 
         spec_targets = {
