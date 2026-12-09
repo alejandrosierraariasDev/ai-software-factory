@@ -213,6 +213,26 @@ def test_architect_retry_gets_the_reasons_and_can_fix_it(repo: Path, tmp_path: P
     assert any(e["rule_id"] == "STACK-1" for e in f.registry.events("CALC-1"))
 
 
+def test_qe_harness_timeout_retries_only_the_harness(repo: Path, tmp_path: Path) -> None:
+    from factory.agents.runner import AgentError
+
+    def timeout(call: AgentCall) -> HarnessOutput:
+        assert call.cwd is not None
+        (call.cwd / "qa" / "phases").mkdir(parents=True, exist_ok=True)
+        (call.cwd / "qa" / "phases" / "a-medias.sh").write_text("#!/bin/sh\n")  # resto del intento cortado
+        raise AgentError("El agente qe_harness no respondió en 60 min", kind="infra")
+
+    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"])
+    script = _boot_script(decision, _harness(["python"])) | {"qe_harness": [timeout, _harness(["python"])]}
+    f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")], needs_stack=True)
+    assert f.run()["status"] == "merged"
+    roles = [c.role for c in f.runner.calls]
+    assert roles.count("architect_stack") == 1 and roles.count("qe_harness") == 2
+    assert not (repo / "qa" / "phases" / "a-medias.sh").exists()
+    exc = [e for e in f.registry.events("CALC-1") if e["kind"] == "exception"]
+    assert "no respondió en 60 min" in exc[0]["data"]["reasons"][0]
+
+
 def test_unknown_or_incomplete_stack_is_rejected(repo: Path, tmp_path: Path) -> None:
     mobile_only = StackDecisionOutput(stacks=["android"], developer_paths=["app/*"])
     script = _boot_script(mobile_only, _harness(["android"])) | {

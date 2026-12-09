@@ -1,6 +1,6 @@
 # AI-Native Software Factory — Adaptive SDD
 
-**Versión de la metodología: 0.13.1** · ver [CHANGELOG.md](CHANGELOG.md) (todo cambio de metodología cambia la versión).
+**Versión de la metodología: 0.14.0** · ver [CHANGELOG.md](CHANGELOG.md) (todo cambio de metodología cambia la versión).
 
 Fábrica de software con agentes de IA en la que un **orquestador sin IA** decide con reglas, **no se confía en ningún agente**, cada agente trabaja **sin el contexto de los demás** y el **QE vigila cada paso**. Una persona interviene solo como **última opción**.
 

@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.14.0 — El harness del QE se reintenta solo y los tiempos máximos por rol
+- **Tiempo máximo por rol:** 30 minutos por llamada en general; 60 para los que escriben mucho código (Developer y el QE cuando escribe los scripts de las fases).
+- **Si un agente no responde a tiempo,** se para su contenedor (antes seguía escribiendo en la copia del producto) y el motivo dice «El agente X no respondió en N min», en lugar del comando de Docker cortado.
+- **El harness del QE es un paso aparte:** si falla por infraestructura se reintenta solo ese paso, sin repetir la elección del stack ni el plan de gates, y descartando lo que dejara a medias el intento cortado. Antes el reintento iba por error a «escalar» y el ticket pedía una persona «sin motivo registrado» (FACT-23).
+
 ## 0.13.1 — Seguimiento en vivo, apuntado para más adelante
 - Nueva idea pendiente en [control-plane/futuro/seguimiento-en-vivo.md](control-plane/futuro/seguimiento-en-vivo.md): que la fábrica diga en Jira y en Actions en qué paso y con qué contrato está en cada momento. No cambia nada del funcionamiento actual.
 

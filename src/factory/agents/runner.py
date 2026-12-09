@@ -208,13 +208,23 @@ class ClaudeCodeRunner:
                 timeout=call.timeout_s,
                 check=False,
             )
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except subprocess.TimeoutExpired as exc:
+            raise AgentError(timeout_text(call), kind="infra") from exc
+        except OSError as exc:
             raise AgentError(f"No se pudo ejecutar Claude Code: {exc}", kind="infra") from exc
         if proc.returncode != 0:
             if limit := detect_limit(f"{proc.stdout}\n{proc.stderr}"):
                 raise limit
             raise AgentError(f"claude -p terminó con {proc.returncode}: {proc.stderr[-2000:]}", kind="infra")
         return parse_claude_output(proc.stdout, call)
+
+
+def timeout_text(call: AgentCall) -> str:
+    return f"El agente {call.role} no respondió en {call.timeout_s // 60} min"
+
+
+def container_name(call: AgentCall) -> str:
+    return f"factory-{call.role}-{call.session_id}"
 
 
 def parse_claude_output(stdout: str, call: AgentCall) -> AgentResult:
@@ -329,6 +339,8 @@ class DockerClaudeRunner(ClaudeCodeRunner):
             self.cpus,
             "--pids-limit",
             "512",
+            "--name",
+            container_name(call),
             "--label",
             f"factory.role={call.role}",
             "--label",
@@ -355,8 +367,14 @@ class DockerClaudeRunner(ClaudeCodeRunner):
                 timeout=call.timeout_s,
                 check=False,
             )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise AgentError(f"No se pudo ejecutar el contenedor del agente: {exc}", kind="infra") from exc
+        except subprocess.TimeoutExpired as exc:
+            # Matar el cliente no para el contenedor: se para por su nombre para que no siga escribiendo.
+            subprocess.run([self.docker, "kill", container_name(call)], capture_output=True, check=False)
+            raise AgentError(timeout_text(call), kind="infra") from exc
+        except OSError as exc:
+            raise AgentError(
+                f"No se pudo ejecutar el contenedor del agente: {exc.strerror or exc}", kind="infra"
+            ) from exc
         if proc.returncode != 0:
             if limit := detect_limit(f"{proc.stdout}\n{proc.stderr}"):
                 raise limit
