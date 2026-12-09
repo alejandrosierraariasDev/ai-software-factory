@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.17.2 — Retomar una entrega cortada sin perder la rama
+FACT-3 se paró con «bad object»: la vuelta anterior murió por un error sin subir su rama a GitHub, y la siguiente retomó el paso guardado apuntando a commits que ya no existían.
+- La rama del item se sube a GitHub ante **cualquier** corte (cupo, parada de GitHub o error), no solo por cupo.
+- Al retomar, si faltan los commits del avance guardado, se descarta ese avance y el item empieza de nuevo (evento `resume_discarded`).
+
 ## 0.17.1 — Un error interno ya no tumba la vuelta
 - La limpieza del harness (0.16.0) fallaba si el agente dejaba una **carpeta** suelta (p. ej. un repositorio git de prueba en `.scratch/demo`): ahora se borran también las carpetas.
 - Si un item falla por un error no previsto, la cola lo escala con el motivo («error interno de la fábrica: …», detalle en el registro como `internal_error`) y sigue con los demás, en vez de terminar la vuelta con error y sin lanzar la siguiente.
