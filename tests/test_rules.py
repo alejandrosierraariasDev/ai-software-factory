@@ -82,7 +82,10 @@ def test_spec_gate_allows_when_checks_and_blind_review_match() -> None:
 
 def test_spec_gate_new_round_then_escalate() -> None:
     assert rules.spec_gate(OK, review(False), round=1).action == "respecify"
-    assert rules.spec_gate(OK, review(False), round=3).action == "escalate"
+    assert (
+        rules.spec_gate(OK, review(False), round=3).action == "arbitrate"
+    )  # antes de una persona, el Architect
+    assert rules.spec_gate(OK, review(False), round=4, arbitrated=True).action == "escalate"
     assert rules.spec_gate(BAD, None, round=2).action == "respecify"
 
 
@@ -237,9 +240,10 @@ def test_spec_tie_break_only_removes_what_has_no_source() -> None:
     d = rules.spec_gate(OK, rev(only, [covered]), round=3)
     assert (d.outcome, d.action, d.rule_id) == ("allow", "strip_unsupported", "SPEC-5")
     with_missing = only.model_copy(update={"missing_in_spec": ["BD-1"]})
-    assert rules.spec_gate(OK, rev(with_missing), round=3).rule_id == "SPEC-4"
+    assert rules.spec_gate(OK, rev(with_missing), round=3).rule_id == "SPEC-8"
+    assert rules.spec_gate(OK, rev(with_missing), round=3, arbitrated=True).rule_id == "SPEC-4"
     other = ReviewFinding(id="F2", severity="blocker", refs=["REQ-X-9"], description="otra cosa")
-    assert rules.spec_gate(OK, rev(only, [other]), round=3).outcome == "escalate"
+    assert rules.spec_gate(OK, rev(only, [other]), round=3, arbitrated=True).outcome == "escalate"
 
 
 def test_inferred_gaps_do_not_block_on_the_last_round() -> None:
@@ -262,6 +266,31 @@ def test_inferred_gaps_do_not_block_on_the_last_round() -> None:
     assert rules.spec_gate(OK, rev(both), round=3).rule_id == "SPEC-5"
     # lo que la fuente pide tal cual sigue bloqueando
     literal = inferred.model_copy(update={"missing_in_spec": ["BD-1"]})
-    assert rules.spec_gate(OK, rev(literal), round=3).rule_id == "SPEC-4"
+    assert rules.spec_gate(OK, rev(literal), round=3, arbitrated=True).rule_id == "SPEC-4"
     blocker = ReviewFinding(id="F9", severity="blocker", refs=["REQ-X-9"], description="otra cosa")
-    assert rules.spec_gate(OK, rev(inferred, [blocker]), round=3).rule_id == "SPEC-4"
+    assert rules.spec_gate(OK, rev(inferred, [blocker]), round=3, arbitrated=True).rule_id == "SPEC-4"
+
+
+def test_architect_arbitration_dismisses_points() -> None:
+    from factory.contracts.models import Divergence, ReviewFinding
+
+    def rev(comp: Comparison, findings: list[ReviewFinding] | None = None) -> ReviewReport:
+        r = review()
+        return r.model_copy(
+            update={"payload": r.payload.model_copy(update={"comparison": comp, "findings": findings or []})}
+        )
+
+    comp = Comparison(
+        missing_in_spec=["BD-11 (parte funciones): falta"],
+        divergent=[
+            Divergence(expectation_id="BD-7", requirement_id="AC-PORT-4-2", difference="más estricta")
+        ],
+    )
+    r = rev(comp, [ReviewFinding(id="F1", severity="blocker", refs=["AC-PORT-4-2"], description="x")])
+    assert rules.dispute_refs(r) == ["BD-11", "AC-PORT-4-2"]
+    assert rules.spec_gate(OK, r, round=3).action == "arbitrate"
+    all_dismissed = frozenset({"BD-11", "AC-PORT-4-2"})
+    d = rules.spec_gate(OK, r, round=3, arbitrated=True, dismissed=all_dismissed)
+    assert (d.outcome, d.action, d.rule_id) == ("allow", "strategy", "SPEC-8")
+    d = rules.spec_gate(OK, r, round=4, arbitrated=True, dismissed=frozenset({"BD-11"}))
+    assert d.rule_id == "SPEC-4" and d.outcome == "escalate"  # lo que el Architect no descartó sigue

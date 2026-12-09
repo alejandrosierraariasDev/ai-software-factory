@@ -45,7 +45,7 @@ from factory.control_plane.firewall import evaluator_view
 from factory.control_plane.publisher import DeliveryOutcome, LocalPublisher, Publisher
 from factory.control_plane.registry import Registry
 from factory.control_plane.verifiers import verify_evidence, verify_spec, verify_strategy, verify_submission
-from factory.control_plane.verifiers.common import VerificationResult, Violation
+from factory.control_plane.verifiers.common import VerificationResult, Violation, contains_literally
 from factory.control_plane.verifiers.evidence import derive_requirement_results
 from factory.control_plane.verifiers.spec import priority_quotes_ok
 from factory.quality.metrics import factory_metrics
@@ -86,6 +86,12 @@ class SliceState(TypedDict, total=False):
     stack_attempts: int
     stack_problems: list[str]
     strategy_problems: list[str]
+    disputes: list[str]
+    arbitrated: bool
+    arbitration_attempts: int
+    arbitration_problems: list[str]
+    dismissed: list[str]
+    arbitration: list[dict[str, Any]]
     previous_ci: list[str]
     po_accepted: bool
     app_ratio: float
@@ -389,7 +395,13 @@ class Factory:
             f"# Ronda {rnd} de {self.config.max_rounds}\n"
             + (
                 f"# Diferencias detectadas en la ronda anterior (hechos)\n{self._dump(feedback[-1])}\n"
-                if feedback
+                if feedback and not state.get("arbitration")
+                else ""
+            )
+            + (
+                "# Decisiones del Architect (obligatorias: aplícalas tal cual y no cambies nada más)\n"
+                f"{self._dump(state['arbitration'])}\n"
+                if state.get("arbitration")
                 else ""
             )
         )
@@ -471,10 +483,15 @@ class Factory:
         review: ReviewReport | None = None
         if state.get("spec_ok"):
             review = self.registry.get_typed(ReviewReport, f"C06-{self.config.item}")
-        d = rules.spec_gate(ver, review, round=state["round"], max_rounds=self.config.max_rounds)
+        d = rules.spec_gate(
+            ver, review, round=state["round"], max_rounds=self.config.max_rounds,
+            arbitrated=bool(state.get("arbitrated")), dismissed=frozenset(state.get("dismissed", [])),
+        )  # fmt: skip
         self._event("spec_gate", "orchestrator", d)
         if d.action == "strip_unsupported" and review is not None:
             return self._strip_unsupported(review)
+        if d.action == "arbitrate" and review is not None:
+            return {"next": "arbitrate", "disputes": list(d.reasons)}
         nxt = {"allow": "strategy", "deny": "specify", "escalate": "escalate"}[d.outcome]
         return {"next": nxt, "escalation_reason": "; ".join(d.reasons)}
 
@@ -504,6 +521,52 @@ class Factory:
         if not ok:
             return {"next": "escalate", "escalation_reason": "; ".join(d.reasons)}
         return {"next": "strategy"}
+
+    def arbitrate(self, state: SliceState) -> SliceState:
+        """SPEC-8: el Architect decide cada punto en disputa entre PO y QE, con cita literal de la fuente."""
+        spec = self._spec()
+        review = self.registry.get_typed(ReviewReport, f"C06-{self.config.item}")
+        refs = rules.dispute_refs(review)
+        n = state.get("arbitration_attempts", 0) + 1
+        sources = self.workspace.sources()
+        prompt = (
+            f"# Fuentes autorizadas\n{self._dump(sources)}\n\n"
+            f"# Especificación del PO (solo hechos)\n{self._dump(evaluator_view(spec))}\n\n"
+            f"# Puntos en disputa (IDs a decidir: {', '.join(refs)})\n{self._dump(state.get('disputes', []))}"
+        )
+        if state.get("arbitration_problems"):
+            prompt += (
+                "\n\n# Tu arbitraje anterior no pasó la verificación; corrige esto\n"
+                f"{self._dump(state['arbitration_problems'])}"
+            )
+        try:
+            res = self._call("architect_arbiter", prompt)
+        except AgentError as exc:
+            return {"arbitration_attempts": n, **self._agent_failure(state, exc, "arbitrate")}
+        assert isinstance(res.output, outputs.ArbitrationOutput)
+        text = "\n".join(sources.values())
+        valid = [r for r in res.output.rulings if r.ref in refs and contains_literally(text, r.quote)]
+        problems = [
+            *(f"cita no literal en la fuente ({r.ref}): {r.quote}" for r in res.output.rulings
+              if r.ref in refs and not contains_literally(text, r.quote)),
+            *(f"ID que no está en disputa: {r.ref}" for r in res.output.rulings if r.ref not in refs),
+            *(f"punto sin decidir: {ref}" for ref in refs if ref not in {r.ref for r in valid}),
+        ]  # fmt: skip
+        if problems and n < 2:
+            return {"arbitration_attempts": n, "arbitration_problems": problems, "next": "arbitrate"}
+        dismissed = sorted({r.ref for r in valid if r.verdict == "keep_spec"})
+        changes = [r.model_dump() for r in valid if r.verdict == "change_spec"]
+        d = rules.Decision(
+            "allow", "respecify" if changes else "gate", "SPEC-8",
+            (*(f"cambiar {r['ref']}: {r['instruction']}" for r in changes),
+             *(f"descartado {ref}" for ref in dismissed), *problems),
+        )  # fmt: skip
+        self._event("arbitration", "architect_arbiter", d, dismissed=dismissed, changes=changes)
+        out: SliceState = {
+            "arbitrated": True, "arbitration_attempts": n, "arbitration_problems": [],
+            "dismissed": dismissed, "arbitration": changes,
+        }  # fmt: skip
+        return {**out, "next": "specify" if changes else "gate"}
 
     def strategy(self, state: SliceState) -> SliceState:
         spec = self._spec()
@@ -917,6 +980,7 @@ class Factory:
             "blind": self.blind,
             "compare": self.compare,
             "spec_gate": self.spec_gate,
+            "arbitrate": self.arbitrate,
             "strategy": self.strategy,
             "implement": self.implement,
             "verify": self.verify,
@@ -960,7 +1024,12 @@ class Factory:
         g.add_conditional_edges(
             "spec_gate",
             lambda s: s["next"],
-            {"strategy": "strategy", "specify": "specify", "escalate": "escalate"},
+            {"strategy": "strategy", "specify": "specify", "arbitrate": "arbitrate", "escalate": "escalate"},
+        )
+        g.add_conditional_edges(
+            "arbitrate",
+            lambda s: s["next"],
+            {"specify": "specify", "gate": "spec_gate", "arbitrate": "arbitrate", "escalate": "escalate"},
         )
         g.add_conditional_edges(
             "strategy",
