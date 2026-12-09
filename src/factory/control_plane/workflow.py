@@ -892,8 +892,7 @@ class Factory:
         )
         self.registry.publish(esc)
         self._event("escalated", "orchestrator", contract=esc.envelope.ref, reason=reason)
-        self._notify(f"Necesita a una persona: {reason}")
-        return {"status": "escalated", "next": "end"}
+        return {"status": "escalated", "next": "end"}  # el motivo lo comenta la cola en el ticket
 
     # ================================================================== grafo
     def build(self, checkpointer: Any = None) -> Any:

@@ -29,6 +29,16 @@ class JiraPermissionError(PermissionError):
     pass
 
 
+COMMENT_LIMIT = 8000  # Jira rechaza comentarios de más de ~32 000 caracteres; se deja margen y se lee mejor
+
+
+def shorten(text: str, limit: int = COMMENT_LIMIT) -> str:
+    """Recorta un texto largo para Jira; el detalle completo sigue en el registro (`factory audit`)."""
+    if len(text) <= limit:
+        return text
+    return text[:limit].rstrip() + "… (recortado; el detalle completo está en el registro: factory audit)"
+
+
 def _adf(text: str) -> dict[str, Any]:
     paragraphs = [p for p in text.split("\n\n") if p.strip()] or [text]
     return {
@@ -117,7 +127,7 @@ class JiraGateway:
         return self._send(role, "jira_read", "GET", f"/issue/{key}", None)
 
     def comment(self, role: str, key: str, text: str, *, item: str | None = None) -> dict[str, Any]:
-        body = {"body": _adf(f"{text}\n\n{signature(role, item)}")}
+        body = {"body": _adf(f"{shorten(text)}\n\n{signature(role, item)}")}
         return self._send(role, "jira_comment", "POST", f"/issue/{key}/comment", body)
 
     def transition(self, role: str, key: str, transition_id: str) -> dict[str, Any]:

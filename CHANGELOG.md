@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.15.1 — El motivo de una parada llega siempre a Jira
+- Al pararse una historia, el comentario de la cola dice siempre el **motivo** (recortado a 3000 caracteres si es largo; el detalle completo sigue en el registro). Antes el motivo iba en otro aviso que se perdía si era demasiado largo: Jira rechaza comentarios de más de ~32 000 caracteres y la fábrica solo lo apuntaba en el registro.
+- Todo comentario de la fábrica se recorta antes de enviarlo (8000 caracteres) en vez de perderse.
+- El paso de escalado ya no comenta por su cuenta: lo hace la cola, una sola vez, con el motivo (también si se para al pasar a producción).
+
 ## 0.15.0 — Desempate de la spec sin persona
 Las 6 historias de FACT-1 se paraban porque PO y QE no convergían en 3 rondas: el PO concretaba de más (cifras y formatos que la fuente no da) y el QE pedía lo que la fuente da solo como contexto. Decisión del usuario: reglas de desempate.
 - **Supuestos (C04 `assumptions`, `SUP-…`):** los valores concretos que la fuente no fija se declaran como supuestos y no cuentan como «sin fuente».

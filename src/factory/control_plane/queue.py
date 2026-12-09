@@ -32,7 +32,7 @@ from factory.agents import outputs
 from factory.agents.roles import ROLES
 from factory.agents.runner import AgentCall, AgentError, AgentRunner, UsageLimitReached
 from factory.control_plane import rules
-from factory.integrations.jira import JiraGateway, adf_text, issue_sources
+from factory.integrations.jira import JiraGateway, adf_text, issue_sources, shorten
 
 # Etiquetas que entiende la cola (las personas pueden poner o quitar `pausa` y `fabrica-necesita-persona`).
 PAUSED = "pausa"
@@ -47,7 +47,8 @@ _DEPENDS = re.compile(r"^Depende de: (.+)$", re.M)
 
 Event = Callable[[str, str, dict[str, Any]], None]
 WORK_TIME = "work_time"  # evento del registro con los segundos de un rato de trabajo
-RunItem = Callable[[str, dict[str, str]], str]  # (clave, fuentes) -> "released" | "merged" | "escalated"…
+# (clave, fuentes) -> estado ("released" | "merged" | "escalated"…) o (estado, motivo)
+RunItem = Callable[[str, dict[str, str]], "str | tuple[str, str]"]
 
 
 @dataclass
@@ -277,7 +278,7 @@ class WorkQueue:
         sources = issue_sources(issue, self.jira)
         started = self.clock()
         try:
-            status = self.run_item(key, sources)
+            outcome = self.run_item(key, sources)
         except UsageLimitReached as limit:
             # Todo se queda como está (estado, etiquetas y avance) y se sigue sola cuando se renueva el cupo.
             self.jira.comment(
@@ -287,6 +288,7 @@ class WorkQueue:
             raise
         finally:  # también si GitHub corta la vuelta: el rato trabajado se apunta
             self._count(key, started, "build")
+        status, reason = outcome if isinstance(outcome, tuple) else (outcome, "")
         spent = f"Tiempo de trabajo de la fábrica: {duration(self.worked(key))} ({PAUSES_NOTE})."
         if status == "released":
             self.jira.comment("po", key, f"Terminada y en producción.\n{spent}", item=key)
@@ -297,14 +299,16 @@ class WorkQueue:
         self.jira.labels("po", key, add=(NEEDS_HUMAN,))
         self.jira.comment(
             "po", key,
-            f"La fábrica no ha podido terminar esta entrega ({status}). Revisa los comentarios anteriores; "
-            f"cuando lo resuelvas, quita la etiqueta {NEEDS_HUMAN} y la retomaré.\n{spent}",
+            f"La fábrica no ha podido terminar esta entrega.\n"
+            f"Motivo: {shorten(reason, REASON_LIMIT) if reason else 'no registrado (' + status + ')'}\n"
+            f"Cuando lo resuelvas, quita la etiqueta {NEEDS_HUMAN} y la retomaré.\n{spent}",
             item=key,
         )  # fmt: skip
         return TickResult("escalated", key, status)
 
 
 MAX_HOPS = 20
+REASON_LIMIT = 3000  # el motivo completo queda en el registro (`factory audit`)
 PAUSES_NOTE = "sin contar pausas por cupo de Claude ni esperas entre vueltas"
 
 

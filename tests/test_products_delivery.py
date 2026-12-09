@@ -136,7 +136,7 @@ def test_product_problem_in_ci_escalates(repo: Path, tmp_path: Path) -> None:
     f, _, notes = _factory(repo, tmp_path, script, [broken])
     final = f.run()
     assert final["status"] == "escalated" and "plan de gates" in final["escalation_reason"]
-    assert "persona" in notes[-1]
+    assert not notes  # el motivo lo comenta la cola en el ticket, una sola vez
 
 
 # ------------------------------------------------------------------ arranque: stack + gates + harness

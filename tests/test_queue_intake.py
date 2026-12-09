@@ -441,3 +441,26 @@ def test_escalated_ticket_is_not_retaken_while_jira_search_lags() -> None:
     q, built = _queue(jira, [], outcomes={key: "escalated"})
     assert q.tick().action == "escalated"
     assert q.tick().action == "idle" and built == [key]  # el buscador aún no ve la etiqueta; no se repite
+
+
+def test_escalation_comment_always_says_why_even_if_very_long() -> None:
+    from factory.integrations.jira import COMMENT_LIMIT, shorten
+
+    jira = FakeJira()
+    key = jira.add("Portada", labels=(TRIAGED,))
+    long_reason = "HARNESS-2: " + "falta qa/phases/x.sh; " * 3000
+    q, _ = _queue(jira, [])
+    q.run_item = lambda k, s: ("escalated", long_reason)
+    assert q.tick().action == "escalated"
+    last = jira.comments[key][-1]
+    assert "Motivo: HARNESS-2: falta qa/phases/x.sh" in last and "recortado" in last
+    assert len(last) < 4000
+    assert len(shorten("x" * 50_000)) < COMMENT_LIMIT + 100
+
+
+def test_escalation_without_reason_says_so() -> None:
+    jira = FakeJira()
+    key = jira.add("Portada", labels=(TRIAGED,))
+    q, _ = _queue(jira, [], outcomes={key: "escalated"})
+    q.tick()
+    assert "Motivo: no registrado (escalated)" in jira.comments[key][-1]
