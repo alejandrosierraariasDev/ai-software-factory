@@ -69,6 +69,7 @@ specification:
 - **Desempate tras 3 rondas (SPEC-5):** si el QE solo objeta elementos **sin fuente**, el orquestador los quita (un criterio sin escenarios se va, un requisito sin criterios se va, las rebanadas se ajustan), publica la spec resultante como nueva versión y la aprueba. Si queda algo que **falta** o **contradice** la fuente, o un hallazgo bloqueante sobre otra cosa, se escala (SPEC-4).
 - Cada `assumption` (`SUP-…`) cita en `used_in` IDs que existen; no puede contradecir la fuente.
 - **Desempate de lo deducido (SPEC-7):** en la última ronda, lo que el QE echa en falta sin que la fuente lo pida tal cual (`missing_inferred`: deducción suya o contexto) no bloquea. Si no queda nada más, la spec se aprueba (o se aplica SPEC-5 si además hay elementos sin fuente) y esos huecos quedan en el registro.
+- **Arbitraje del Architect (SPEC-8):** si tras las reglas anteriores aún quedan desacuerdos en la última ronda, el Architect decide cada punto (`keep_spec` lo descarta; `change_spec` obliga al PO a una ronda más con sus instrucciones), siempre con cita literal de la fuente. Solo lo que siga en disputa tras el arbitraje se escala a una persona (SPEC-4).
 - La prioridad (`priority`) no decide nada (la cola ordena por Jira): si su cita no es literal, el orquestador la descarta en vez de bloquear (SPEC-6).
 - Lo que la fuente da como **contexto** (visión del producto, arquitectura, licencias, el porqué) no es un requisito de la entrega.
 - Secciones obligatorias según `C02.derived.required_artifacts`.
