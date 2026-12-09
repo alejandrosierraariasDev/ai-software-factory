@@ -369,3 +369,17 @@ def test_release_pipeline_takes_the_worst_evidence_of_all_items(tmp_path: Path) 
     env["GITHUB_HEAD_REF"] = "feature/A-1"
     subprocess.run(["bash", str(script), "dev"], cwd=repo, env=env, check=True, capture_output=True)
     assert json.loads((repo / "metrics" / "factory-evidence.json").read_text())["po_blind_acceptance"] == 1.0
+
+
+def test_copy_survives_broken_links_left_by_agents(tmp_path: Path) -> None:
+    repo = _product(tmp_path, stacks=["python"])
+    venv = repo / ".venv" / "bin"
+    venv.mkdir(parents=True)
+    (venv / "python3").symlink_to("/no/existe/python3")  # entorno virtual de otra máquina
+    (repo / ".scratch").mkdir()
+    (repo / ".scratch" / "cache.bin").write_text("x")
+    report = JUNIT.format(a="test_tc_calc_1_suma", b="test_tc_calc_2_tipo")
+    results = ContainerHarness(exec=FakeDocker(report=report)).run(
+        repo, _hidden(tmp_path, "blackbox"), strategy()
+    )
+    assert {r.test_id for r in results} == {"TC-CALC-1", "TC-CALC-2"}

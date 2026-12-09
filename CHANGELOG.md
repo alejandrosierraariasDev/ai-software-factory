@@ -13,6 +13,10 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.18.1 — La copia para las pruebas ocultas aguanta enlaces rotos
+- FACT-5 se paró en la verificación: la copia del producto seguía los enlaces de un entorno virtual que había dejado un agente, y estaban rotos. Ahora los enlaces se copian como enlaces y los borradores de los agentes (`.scratch`, `.qs`) no se copian.
+- APRENDIZAJE.md: puntos 13 a 16.
+
 ## 0.18.0 — Registro de aprendizaje
 Decisión del usuario: aprender y arreglar cada fallo, y dejarlo registrado para analizarlo al final de cada generación.
 - Nuevo [APRENDIZAJE.md](APRENDIZAJE.md): por cada fallo, qué se vio, causa raíz, versión que lo arregla, aprendizaje y tipo (fábrica, agente, regla, plataforma). Al cerrar una generación, su análisis: patrones, pendientes, mejoras y cifras.
