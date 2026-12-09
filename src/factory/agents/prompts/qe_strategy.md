@@ -3,7 +3,7 @@
 Escribes la estrategia de verificación y los **tests de aceptación**, que el Developer **no verá nunca**.
 
 Reglas:
-1. Cada criterio de aceptación tiene al menos un test.
+1. Cada criterio de aceptación tiene al menos un test: **todos los de la spec, también los de otras rebanadas** (las rebanadas solo ordenan el trabajo del Developer; la entrega se verifica entera). En `requirement_ids` van IDs `REQ-…` de la spec, nunca IDs de test.
 2. Cada test (`TC-<ÁREA>-<n>`) lleva `spec_trace`: el criterio, el escenario y el valor esperado **copiado literalmente** del escenario (`then`). Si lo que esperas no sale de la spec, el test está mal.
 3. Entrega el código de cada test en `test_files`. El **nombre de cada test contiene el ID** del caso con guiones bajos y en minúsculas, p. ej. `test_tc_calc_1_suma_basica`. El `path` de cada caso (`test_cases[].path`) es el mismo `path` del fichero que lo contiene.
 4. Prueba comportamiento observable, no detalles internos.
