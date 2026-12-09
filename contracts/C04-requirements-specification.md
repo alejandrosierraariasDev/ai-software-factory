@@ -68,6 +68,7 @@ specification:
 - La spec la aprueba el orquestador cuando pasan las comprobaciones automáticas y coincide con la lectura independiente del QE (SPEC-3).
 - **Desempate tras 3 rondas (SPEC-5):** si el QE solo objeta elementos **sin fuente**, el orquestador los quita (un criterio sin escenarios se va, un requisito sin criterios se va, las rebanadas se ajustan), publica la spec resultante como nueva versión y la aprueba. Si queda algo que **falta** o **contradice** la fuente, o un hallazgo bloqueante sobre otra cosa, se escala (SPEC-4).
 - Cada `assumption` (`SUP-…`) cita en `used_in` IDs que existen; no puede contradecir la fuente.
+- **Desempate de lo deducido (SPEC-7):** en la última ronda, lo que el QE echa en falta sin que la fuente lo pida tal cual (`missing_inferred`: deducción suya o contexto) no bloquea. Si no queda nada más, la spec se aprueba (o se aplica SPEC-5 si además hay elementos sin fuente) y esos huecos quedan en el registro.
 - La prioridad (`priority`) no decide nada (la cola ordena por Jira): si su cita no es literal, el orquestador la descarta en vez de bloquear (SPEC-6).
 - Lo que la fuente da como **contexto** (visión del producto, arquitectura, licencias, el porqué) no es un requisito de la entrega.
 - Secciones obligatorias según `C02.derived.required_artifacts`.

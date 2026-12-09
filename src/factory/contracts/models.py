@@ -156,13 +156,17 @@ class Unsupported(Strict):
 
 
 class Comparison(Strict):
-    missing_in_spec: list[str] = Field(default_factory=list)  # BD-... que la spec no recoge
+    missing_in_spec: list[str] = Field(default_factory=list)  # BD-... que la fuente pide y la spec no recoge
+    # BD-... que la spec no recoge pero la fuente no pide tal cual: deducciones del QE o contexto (SPEC-7)
+    missing_inferred: list[str] = Field(default_factory=list)
     unsupported_in_spec: list[Unsupported] = Field(default_factory=list)
     divergent: list[Divergence] = Field(default_factory=list)
 
     @property
     def matches(self) -> bool:
-        return not (self.missing_in_spec or self.unsupported_in_spec or self.divergent)
+        return not (
+            self.missing_in_spec or self.missing_inferred or self.unsupported_in_spec or self.divergent
+        )
 
 
 class ReviewFinding(Strict):
