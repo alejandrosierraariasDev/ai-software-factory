@@ -77,6 +77,11 @@ class GitWorkspace:
     def head(self) -> str:
         return self._git("rev-parse", "HEAD")
 
+    def discard_changes(self) -> None:
+        """Descarta lo no confirmado (respeta lo ignorado, como `.env`)."""
+        self._git("reset", "--hard")
+        self._git("clean", "-fd")
+
     def _has_remote(self) -> bool:
         return bool(self._git("remote"))
 

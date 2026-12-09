@@ -26,6 +26,7 @@ class Role:
     effort: str
     allowed_tools: tuple[str, ...] = READ_ONLY_TOOLS
     disallowed_tools: tuple[str, ...] = NEVER
+    timeout_s: int = 1800  # tiempo máximo de una llamada; los que escriben mucho código tienen más
 
     def system_prompt(self) -> str:
         common = resources.files("factory.agents.prompts").joinpath("_common.md").read_text(encoding="utf-8")
@@ -49,6 +50,7 @@ ROLES: dict[str, Role] = {
             "claude-sonnet-5-5",
             "medium",
             allowed_tools=DEVELOPER_TOOLS,
+            timeout_s=3600,
         ),
         Role("qe_verifier", "qe_verifier.md", outputs.VerifierOutput, "claude-opus-5-5", "medium"),
         Role("qe_gates", "qe_gates.md", outputs.GateProposalOutput, "claude-opus-5-5", "high"),
@@ -61,6 +63,7 @@ ROLES: dict[str, Role] = {
             "claude-opus-5-5",
             "high",
             allowed_tools=DEVELOPER_TOOLS,
+            timeout_s=3600,
         ),
         Role("qe_release", "qe_release.md", outputs.ReleaseVerdictOutput, "claude-opus-5-5", "high"),
         # Otro modelo distinto al del PO que escribió la spec, sin ver el código (aceptación a ciegas).
