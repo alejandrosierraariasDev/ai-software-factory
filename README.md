@@ -1,6 +1,6 @@
 # AI-Native Software Factory — Adaptive SDD
 
-**Versión de la metodología: 0.15.1** · ver [CHANGELOG.md](CHANGELOG.md) (todo cambio de metodología cambia la versión).
+**Versión de la metodología: 0.17.0** · ver [CHANGELOG.md](CHANGELOG.md) (todo cambio de metodología cambia la versión).
 
 Fábrica de software con agentes de IA en la que un **orquestador sin IA** decide con reglas, **no se confía en ningún agente**, cada agente trabaja **sin el contexto de los demás** y el **QE vigila cada paso**. Una persona interviene solo como **última opción**.
 
@@ -22,7 +22,7 @@ Después, **sin hacer nada más**: un PO trocea la petición en entregas pequeñ
 
 **Si se acaba el cupo de Claude.** No es un fallo ni te necesita: todo se queda como está (el ticket sigue «En curso», sin etiquetas) y la fábrica comenta en él a qué hora sigue. Cuando se renueva el cupo (a las 5 horas, o a la hora que diga Claude si es el límite semanal), retoma la entrega **en el paso exacto** en el que se cortó, sin repetir lo ya hecho.
 
-**Dónde trabaja.** En GitHub Actions, cada 15 minutos (también con el portátil apagado). `factory pedir` la despierta al momento.
+**Dónde trabaja.** En GitHub Actions (también con el portátil apagado). Cada vuelta lanza la siguiente mientras quede trabajo; además hay un aviso programado cada 15 minutos, que GitHub no siempre cumple. `factory pedir` la despierta al momento.
 
 **Configuración inicial (una vez):**
 

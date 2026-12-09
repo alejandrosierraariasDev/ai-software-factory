@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.17.0 — Cada vuelta en la nube lanza la siguiente
+El cron de cada 15 minutos casi nunca se cumplía (GitHub retrasa o se salta las ejecuciones programadas): en un día solo arrancó una vez sola. Ahora, al terminar bien una vuelta, si queda trabajo y no hay pausa por cupo, la propia vuelta lanza la siguiente (`gh workflow run`, permiso `actions: write`). El cron sigue como red de seguridad (por ejemplo, para salir de una pausa por cupo).
+
+## 0.16.0 — Los restos del harness se limpian y la estrategia del QE se reintenta con los motivos
+Tras 0.15.0, FACT-2 y FACT-3 se pararon por dos fallos de la fábrica:
+- **Harness (FACT-2):** al probar sus scripts, el QE dejó cachés y entornos en `.scratch/` (cientos de ficheros) y la fábrica lo escaló como «fuera de qa/phases». Ahora el orquestador borra lo que el agente deja fuera de `qa/phases/` sin declararlo antes de confirmar, y lo apunta en el registro (`harness_cleanup`). Si el agente **declara** ficheros fuera de su carpeta, se escala como antes.
+- **Estrategia del QE (FACT-3):** la spec tenía dos rebanadas y el QE solo cubrió los criterios de la primera; el reintento no sabía qué había fallado y lo repitió. Ahora el QE recibe la lista de criterios que debe cubrir (todos, de todas las rebanadas), el reintento recibe los motivos del rechazo y, si vuelve a fallar, el motivo de la parada los incluye.
+
 ## 0.15.1 — El motivo de una parada llega siempre a Jira
 - Al pararse una historia, el comentario de la cola dice siempre el **motivo** (recortado a 3000 caracteres si es largo; el detalle completo sigue en el registro). Antes el motivo iba en otro aviso que se perdía si era demasiado largo: Jira rechaza comentarios de más de ~32 000 caracteres y la fábrica solo lo apuntaba en el registro.
 - Todo comentario de la fábrica se recorta antes de enviarlo (8000 caracteres) en vez de perderse.

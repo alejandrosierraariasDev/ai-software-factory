@@ -13,3 +13,6 @@ Qué escribes, para cada stack y cada fase F1…F8: `qa/phases/<stack>/F<n>.sh`.
 - Si el producto aún no tiene la parte que una fase prueba (p. ej. aún no hay interfaz), la fase no escribe esas métricas: no se rellenan con valores optimistas.
 
 Solo puedes escribir en `qa/phases/`. No toques el código del producto ni `qa/gates.json`. Declara en `files_changed` exactamente los ficheros creados o modificados; se comprueba con git.
+
+
+Solo cuenta lo que dejes en `qa/phases/`. Lo demás que crees al probar (cachés, entornos, borradores) lo borra el orquestador antes de confirmar.

@@ -99,7 +99,7 @@ Las **respuestas de las personas** en los comentarios son fuente para el PO; lo 
 
 ## La fábrica en la nube
 
-El flujo `.github/workflows/fabrica.yml` del repositorio de la fábrica se ejecuta en GitHub Actions cada 15 minutos o al hacer `factory pedir`, con un solo trabajo a la vez:
+El flujo `.github/workflows/fabrica.yml` del repositorio de la fábrica se ejecuta en GitHub Actions al hacer `factory pedir`, al acabar una vuelta que deja trabajo pendiente (la propia vuelta lanza la siguiente si no hay pausa por cupo) y con un cron cada 15 minutos como red de seguridad (GitHub se salta muchas de esas ejecuciones), con un solo trabajo a la vez:
 - Si no hay nada en la cola, termina en menos de un minuto.
 - Si hay trabajo, construye las imágenes (con caché) y trabaja la cola.
 - No empieza tickets nuevos pasadas 2 horas y nunca supera las 6 horas que permite GitHub. Si se corta a mitad, el ticket se retoma desde el principio en la siguiente vuelta.
