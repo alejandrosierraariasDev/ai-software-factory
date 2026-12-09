@@ -96,13 +96,32 @@ def _worst(a: str | None, b: str) -> str:
     return b if a is None else max(a, b, key=lambda o: _ORDER[o])
 
 
-def map_to_test_cases(cases: dict[str, str], strategy: QualityStrategy) -> list[TestResult]:
+DETAIL_LIMIT = 1500
+
+
+def junit_messages(path: Path) -> dict[str, str]:
+    """{nombre del test: mensaje de su fallo o error} de un informe JUnit (recortado)."""
+    out: dict[str, str] = {}
+    for case in ET.parse(path).getroot().iter("testcase"):
+        bad = case.find("failure")
+        if bad is None:
+            bad = case.find("error")
+        if bad is not None:
+            text = f"{bad.get('message') or ''}\n{(bad.text or '').strip()}".strip()
+            out[case.get("name", "")] = text[-DETAIL_LIMIT:]
+    return out
+
+
+def map_to_test_cases(
+    cases: dict[str, str], strategy: QualityStrategy, details: dict[str, str] | None = None
+) -> list[TestResult]:
     """Agrupa tests por TC (el nombre contiene el ID). Un TC sin tests no aparece (cuenta como no probado)."""
     results: list[TestResult] = []
     for tc in strategy.payload.test_cases:
         pattern = re.compile(rf"(?:^|[_\s.]){re.escape(tc_key(tc.id))}(?:[_\s(\[]|$)")
-        outcomes = [o for name, o in cases.items() if pattern.search(name.lower())]
-        if outcomes:
-            worst = max(outcomes, key=lambda o: _ORDER[o])
-            results.append(TestResult(test_id=tc.id, outcome=worst))
+        names = [name for name in cases if pattern.search(name.lower())]
+        if names:
+            worst = max((cases[n] for n in names), key=lambda o: _ORDER[o])
+            detail = next((details[n] for n in names if details and n in details), None)
+            results.append(TestResult(test_id=tc.id, outcome=worst, detail=detail))
     return results
