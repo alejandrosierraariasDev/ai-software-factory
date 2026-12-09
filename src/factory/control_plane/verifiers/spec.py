@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 
-from factory.contracts.models import QualityStrategy, RequirementsSpecification, SourceRef
+from factory.contracts.models import PriorityScores, QualityStrategy, RequirementsSpecification, SourceRef
 from factory.control_plane.verifiers.common import VerificationResult, Violation, contains_literally
 
 # Términos sin métrica que hacen un criterio no verificable (ampliable).
@@ -34,11 +34,16 @@ _ID = {
     "INV": re.compile(r"^INV-[A-Z0-9]+(-[A-Z0-9]+)*$"),
     "SL": re.compile(r"^SL-[A-Z0-9]+(-[A-Z0-9]+)*$"),
     "TC": re.compile(r"^TC-[A-Z0-9]+(-[A-Z0-9]+)*$"),
+    "SUP": re.compile(r"^SUP-[A-Z0-9]+(-[A-Z0-9]+)*$"),
 }
 
 
 def _quote_ok(ref: SourceRef, sources: Mapping[str, str]) -> bool:
     return ref.uri in sources and contains_literally(sources[ref.uri], ref.quote)
+
+
+def priority_quotes_ok(priority: PriorityScores, sources: Mapping[str, str]) -> bool:
+    return all(_quote_ok(ref, sources) for ref in priority.sources)
 
 
 def verify_spec(spec: RequirementsSpecification, sources: Mapping[str, str]) -> VerificationResult:
@@ -78,6 +83,7 @@ def verify_spec(spec: RequirementsSpecification, sources: Mapping[str, str]) -> 
                 )
             )
     ids.extend(("SL", s.id) for s in p.slices)
+    ids.extend(("SUP", a.id) for a in p.assumptions)
 
     seen: set[str] = set()
     for kind, ident in ids:
@@ -94,6 +100,15 @@ def verify_spec(spec: RequirementsSpecification, sources: Mapping[str, str]) -> 
                     Violation("quote_not_found", "priority.sources", "Puntuación sin cita válida", ref.quote)
                 )
 
+    known = {i for _, i in ids}
+    for a in p.assumptions:
+        for used in a.used_in:
+            if used not in known:
+                v.append(
+                    Violation(
+                        "unknown_ref", f"{a.id}.used_in", f"El supuesto cita un ID que no existe: {used}"
+                    )
+                )
     v.extend(_check_slices(spec))
     return VerificationResult(tuple(v), frozenset())
 
