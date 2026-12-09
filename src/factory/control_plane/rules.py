@@ -50,6 +50,7 @@ def spec_gate(
     c = review.payload.comparison
     reasons = (
         *(f"falta:{x}" for x in c.missing_in_spec),
+        *(f"falta_deducido:{x}" for x in c.missing_inferred),
         *(f"sin_fuente:{'/'.join(u.refs)}: {u.reason}" for u in c.unsupported_in_spec),
         *(f"diverge:{d.requirement_id}: {d.difference}" for d in c.divergent),
         *(f"hallazgo:{x}" for x in blocking),
@@ -63,6 +64,10 @@ def spec_gate(
     ]
     if last and unsupported and not (c.missing_in_spec or c.divergent or uncovered):
         return Decision("allow", "strip_unsupported", "SPEC-5", reasons)
+    # SPEC-7 (desempate): en la última ronda, lo que el QE echa en falta sin que la fuente lo pida tal cual
+    # (deducción suya o contexto) no bloquea; queda en el registro como hueco aceptado.
+    if last and c.missing_inferred and not (c.missing_in_spec or c.divergent or uncovered):
+        return Decision("allow", "strategy", "SPEC-7", reasons)
     if last:
         return Decision("escalate", "escalate", "SPEC-4", reasons)
     return Decision("deny", "respecify", "SPEC-4", reasons)

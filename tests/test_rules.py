@@ -240,3 +240,28 @@ def test_spec_tie_break_only_removes_what_has_no_source() -> None:
     assert rules.spec_gate(OK, rev(with_missing), round=3).rule_id == "SPEC-4"
     other = ReviewFinding(id="F2", severity="blocker", refs=["REQ-X-9"], description="otra cosa")
     assert rules.spec_gate(OK, rev(only, [other]), round=3).outcome == "escalate"
+
+
+def test_inferred_gaps_do_not_block_on_the_last_round() -> None:
+    from factory.contracts.models import ReviewFinding, Unsupported
+
+    def rev(comp: Comparison, findings: list[ReviewFinding] | None = None) -> ReviewReport:
+        r = review()
+        return r.model_copy(
+            update={"payload": r.payload.model_copy(update={"comparison": comp, "findings": findings or []})}
+        )
+
+    inferred = Comparison(missing_inferred=["BD-7: caso negativo deducido"])
+    assert not inferred.matches
+    assert rules.spec_gate(OK, rev(inferred), round=2).action == "respecify"  # el PO aún puede recogerlo
+    d = rules.spec_gate(OK, rev(inferred), round=3)
+    assert (d.outcome, d.action, d.rule_id) == ("allow", "strategy", "SPEC-7")
+    assert any(r.startswith("falta_deducido:BD-7") for r in d.reasons)
+    # con algo sin fuente, además se quita (SPEC-5)
+    both = inferred.model_copy(update={"unsupported_in_spec": [Unsupported(refs=["AC-X-1-2"], reason="x")]})
+    assert rules.spec_gate(OK, rev(both), round=3).rule_id == "SPEC-5"
+    # lo que la fuente pide tal cual sigue bloqueando
+    literal = inferred.model_copy(update={"missing_in_spec": ["BD-1"]})
+    assert rules.spec_gate(OK, rev(literal), round=3).rule_id == "SPEC-4"
+    blocker = ReviewFinding(id="F9", severity="blocker", refs=["REQ-X-9"], description="otra cosa")
+    assert rules.spec_gate(OK, rev(inferred, [blocker]), round=3).rule_id == "SPEC-4"
