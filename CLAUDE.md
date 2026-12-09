@@ -11,6 +11,9 @@
 3. Actualiza la memoria de engram del proyecto (topic `architecture/software-factory-structure`) con las decisiones nuevas.
 4. Haz el commit y la etiqueta `vX.Y.Z`. El hook `pre-commit` ejecuta `engram sync` y añade `.engram/` al commit.
 
+## Aprender de cada fallo (obligatorio)
+Todo fallo de la fábrica durante una generación se **arregla** y se **apunta** en [APRENDIZAJE.md](APRENDIZAJE.md): qué se vio, causa raíz, versión que lo arregla, aprendizaje y tipo. Al terminar una generación se escribe su análisis (patrones, arreglos pendientes, mejoras, cifras) y las mejoras aprobadas pasan a versiones nuevas. Antes de arreglar algo, revisa si un aprendizaje anterior ya lo cubría y no se aplicó en todas partes.
+
 ## Memoria (engram)
 - Base de datos global en `~/.engram/`; la copia versionada del proyecto está en `.engram/` (se genera con `engram sync`).
 - Guarda solo decisiones duraderas (qué se decidió y por qué), nunca datos personales.

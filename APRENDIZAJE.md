@@ -1,0 +1,51 @@
+# Registro de aprendizaje de la fábrica
+
+**Para qué sirve:** cada vez que la fábrica falla mientras genera un producto, el fallo se **arregla** y se **apunta aquí**. Al terminar la generación, este registro se analiza para sacar aprendizajes, arreglos pendientes y mejoras.
+
+El [CHANGELOG](CHANGELOG.md) dice *qué cambió* en cada versión. Este registro dice *por qué hizo falta*: qué se vio, cuál era la causa de fondo y qué enseña.
+
+## Cómo se rellena
+
+**Al ocurrir un fallo:** se añade una entrada a la generación en curso, en este orden:
+1. **Qué se vio:** el síntoma, tal como lo vio la persona o la fábrica (ticket, comentario, registro).
+2. **Causa raíz:** la de verdad, no el síntoma.
+3. **Arreglo:** la versión que lo corrige (`vX.Y.Z`), o «pendiente».
+4. **Aprendizaje:** la regla general que deja, aplicable más allá de este caso.
+5. **Tipo:**
+   - `fábrica`: fallo del código del orquestador.
+   - `agente`: un agente no siguió su contrato y la fábrica no lo absorbió.
+   - `regla`: una regla de decisión faltaba o era incorrecta.
+   - `plataforma`: GitHub, Jira o Claude se comportan distinto de lo esperado.
+
+**Al cerrar la generación:** se escribe su análisis con estas partes:
+- **Patrones:** fallos que se repiten.
+- **Arreglos pendientes.**
+- **Mejoras propuestas.**
+- **Cifras:**
+  - número de paradas;
+  - cuántas fueron fallos de la propia fábrica y cuántas de la historia;
+  - tiempo de trabajo.
+
+Las mejoras aprobadas se convierten en versiones nuevas.
+
+---
+
+## Generación 1 — ine-explorer, a partir de FACT-1 (desde 2026-12-08)
+
+| # | Fecha | Qué se vio | Causa raíz | Arreglo | Aprendizaje | Tipo |
+|---|---|---|---|---|---|---|
+| 1 | 12-08 | `factory nube configurar` falla con HTTP 422 | GitHub no admite variables de Actions que empiezan por `GITHUB_` | v0.11.1 | Comprobar las restricciones de nombres de la plataforma antes de elegir un nombre | plataforma |
+| 2 | 12-08 | FACT-1 troceado dos veces (FACT-8..14 duplicados) | El buscador de Jira tarda unos segundos en ver las etiquetas recién puestas | v0.11.2 | Nunca fiarse del buscador para el estado recién escrito: leer el ticket directamente | plataforma |
+| 3 | 12-08 | FACT-16 parado por `.env.example`; el Arquitecto repitió el mismo error | El `.env` estaba prohibido sin matices, y el reintento no recibía el motivo del rechazo | v0.13.0 | **Todo reintento debe llevar los motivos del rechazo** | regla / fábrica |
+| 4 | 12-08 | FACT-23 parado «sin motivo registrado» | El harness del QE tardó más de 30 min; su reintento iba a «escalar» sin motivo y el motivo se recortaba a 300 caracteres | v0.14.0 | Cada paso con agente necesita su propio tiempo máximo y su propio reintento. Un motivo nunca puede quedar vacío | fábrica |
+| 5 | 12-09 | FACT-2..7 parados: el PO y el QE no convergen en 3 rondas | El PO concretaba de más (cifras sin fuente) y el QE pedía el contexto como requisito | v0.15.0 | Hacen falta reglas de desempate. El contexto no es un requisito, y lo que no tiene fuente se declara como supuesto | regla / agente |
+| 6 | 12-09 | FACT-2 parado sin motivo en Jira | El aviso con el motivo pasaba de 32 000 caracteres y Jira lo rechazaba sin que nadie se enterase | v0.15.1 | Recortar todo lo que se envía a un sistema externo, y poner el motivo en el mensaje que siempre sale | plataforma |
+| 7 | 12-09 | FACT-2 parado: «fuera de qa/phases» con cientos de ficheros | Al probar sus scripts, el QE dejó cachés y entornos en `.scratch/` | v0.16.0 | Lo que un agente deja sin declarar fuera de su carpeta son restos: se limpian, no se escalan | agente / fábrica |
+| 8 | 12-09 | FACT-3 y FACT-4: «Estrategia del QE inválida dos veces» | La spec tenía dos rebanadas y el QE solo cubrió la primera. El reintento iba a ciegas (otra vez el punto 3) | v0.16.0 | Decirle al agente explícitamente qué tiene que cubrir. El aprendizaje del punto 3 no se aplicó en todos los reintentos | agente / fábrica |
+| 9 | 12-09 | La fábrica solo arrancó una vez sola en un día | El cron de GitHub Actions se salta casi todas las ejecuciones programadas | v0.17.0 | No depender del cron: cada vuelta lanza la siguiente si queda trabajo | plataforma |
+| 10 | 12-09 | La vuelta termina con `IsADirectoryError` y no lanza la siguiente | La limpieza del punto 7 no sabía borrar carpetas (el QE dejó un repositorio git de prueba) | v0.17.1 | Un error en un item no debe tumbar toda la vuelta: se escala ese item y se sigue. Probar los arreglos con casos reales (carpetas, repositorios anidados) | fábrica |
+| 11 | 12-09 | FACT-3 parado: «bad object» | La vuelta del punto 10 murió sin subir su rama, y la siguiente retomó el avance guardado apuntando a commits que ya no existían | v0.17.2 | Guardar la rama ante cualquier corte. Al retomar, comprobar que el avance guardado sigue siendo válido | fábrica |
+| 12 | 12-09 | FACT-2 parado otra vez: «falta» en la spec | El QE pide como «falta» cosas que él mismo reconoce como posible contexto (web en español, pública y sin cuentas). El desempate solo quita lo que no tiene fuente | pendiente | El desempate no cubre lo que «falta» cuando es dudoso | regla / agente |
+
+### Análisis al cerrar la generación
+*(pendiente: se escribe cuando FACT-1 esté en producción)*
