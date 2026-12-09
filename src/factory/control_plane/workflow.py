@@ -1019,10 +1019,19 @@ class Factory:
         if checkpointer is not None:
             thread = f"{self.config.product}:{self.config.item}"
             config["configurable"] = {"thread_id": thread}
-            if graph.get_state(config).next:
+            saved = graph.get_state(config)
+            if saved.next:
                 self.workspace.restore_feature(self.config.item)
-                self._event("resumed", "orchestrator")
-                start = None
+                lost = [
+                    sha for sha in (saved.values.get("base_sha"), saved.values.get("head_sha"))
+                    if sha and not self.workspace.has_commit(sha)
+                ]  # fmt: skip
+                if lost:  # la vuelta anterior se cortó sin guardar la rama: se empieza de nuevo
+                    self._event("resume_discarded", "orchestrator", missing=lost)
+                    checkpointer.delete_thread(thread)
+                else:
+                    self._event("resumed", "orchestrator")
+                    start = None
             else:
                 checkpointer.delete_thread(thread)
         final: SliceState = graph.invoke(start, config)

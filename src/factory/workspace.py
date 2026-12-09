@@ -103,6 +103,13 @@ class GitWorkspace:
                 parent = parent.parent
         return sorted(out_t + out_l)
 
+    def has_commit(self, sha: str) -> bool:
+        try:
+            self._git("cat-file", "-e", f"{sha}^{{commit}}")
+            return True
+        except WorkspaceError:
+            return False
+
     def _has_remote(self) -> bool:
         return bool(self._git("remote"))
 
