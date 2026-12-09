@@ -245,3 +245,30 @@ def test_priority_without_valid_quote_is_dropped_not_blocking(repo: Path, tmp_pa
     assert f.run()["status"] == "merged"
     assert f.registry.get_typed(RequirementsSpecification, "C04-CALC-1").payload.priority is None
     assert any(e["kind"] == "priority_dropped" for e in f.registry.events("CALC-1"))
+
+
+def _strategy_missing_last_case() -> StrategyOutput:
+    full = strategy_payload()
+    payload = full.model_copy(update={"test_cases": full.test_cases[:-1]})
+    return StrategyOutput(strategy=payload, test_files=STRATEGY.test_files)
+
+
+def test_strategy_retry_gets_the_reasons_and_can_fix_it(repo: Path, tmp_path: Path) -> None:
+    script = base_script() | {
+        "qe_strategy": [_strategy_missing_last_case(), STRATEGY],
+        "developer": [developer(GOOD_CODE)],
+        "qe_verifier": [PASS],
+    }
+    f, runner = build(repo, tmp_path, script)
+    assert f.run()["status"] == "merged"
+    prompts = [c.prompt for c in runner.calls if c.role == "qe_strategy"]
+    assert "Criterios que debes cubrir" in prompts[0] and "no pasó la verificación" not in prompts[0]
+    assert "no pasó la verificación" in prompts[1] and "ac_not_covered" in prompts[1]
+
+
+def test_strategy_invalid_twice_says_why(repo: Path, tmp_path: Path) -> None:
+    bad = _strategy_missing_last_case()
+    f, _ = build(repo, tmp_path, base_script() | {"qe_strategy": [bad, bad]})
+    final = f.run()
+    assert final["status"] == "escalated"
+    assert "ac_not_covered" in final["escalation_reason"]

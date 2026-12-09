@@ -154,6 +154,9 @@ def _harness(stacks: list[str], *, stray: bool = False) -> Any:
                 files.append(FileChange(path=f"qa/phases/{st}/F{n}.sh", change="add"))
         if stray:
             (call.cwd / "src" / "colado.py").write_text("x = 1\n")
+            cache = call.cwd / ".scratch" / "cache" / "venv"
+            cache.mkdir(parents=True)
+            (cache / "x.so").write_text("bin")
         return HarnessOutput(files_changed=files)
 
     return write
@@ -242,10 +245,26 @@ def test_unknown_or_incomplete_stack_is_rejected(repo: Path, tmp_path: Path) -> 
     assert f.run()["status"] == "escalated"
 
 
-def test_qe_writing_outside_its_folder_is_escalated(repo: Path, tmp_path: Path) -> None:
+def test_qe_leftovers_outside_its_folder_are_discarded(repo: Path, tmp_path: Path) -> None:
     decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"])
-    f, _, _ = _factory(repo, tmp_path, _boot_script(decision, _harness(["python"], stray=True)), [],
-                       needs_stack=True)  # fmt: skip
+    f, _, _ = _factory(repo, tmp_path, _boot_script(decision, _harness(["python"], stray=True)),
+                       [DeliveryOutcome("merged")], needs_stack=True)  # fmt: skip
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert not (repo / "src" / "colado.py").exists() and not (repo / ".scratch").exists()
+    assert "colado.py" not in git(repo, "log", "--all", "--name-only", "--format=")
+    cleanup = [e for e in f.registry.events("CALC-1") if e["kind"] == "harness_cleanup"]
+    assert cleanup and {"src/colado.py", ".scratch/cache/venv/x.so"} <= set(cleanup[0]["data"]["removed"])
+
+
+def test_qe_declaring_files_outside_its_folder_is_escalated(repo: Path, tmp_path: Path) -> None:
+    def declares(call: AgentCall) -> HarnessOutput:
+        out = _harness(["python"])(call)
+        extra = FileChange(path="src/colado.py", change="add")
+        return HarnessOutput(files_changed=[*out.files_changed, extra])
+
+    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"])
+    f, _, _ = _factory(repo, tmp_path, _boot_script(decision, declares), [], needs_stack=True)
     final = f.run()
     assert final["status"] == "escalated" and "src/colado.py" in final["escalation_reason"]
 

@@ -85,6 +85,7 @@ class SliceState(TypedDict, total=False):
     stacks: list[str]
     stack_attempts: int
     stack_problems: list[str]
+    strategy_problems: list[str]
     previous_ci: list[str]
     po_accepted: bool
     app_ratio: float
@@ -350,6 +351,9 @@ class Factory:
         except AgentError as exc:
             return self._agent_failure(state, exc, "harness")
         assert isinstance(hres.output, outputs.HarnessOutput)
+        stray = self.workspace.discard_outside("qa/phases/")  # borradores y cachés del agente
+        if stray:
+            self._event("harness_cleanup", "orchestrator", removed=stray[:50], total=len(stray))
         after = self.workspace.commit_all(role="qe_harness", item=self.config.item, message=(
             f"{self.config.item}: harness de calidad (fases del preset)"), session_id=hres.session_id,
             model=hres.model)  # fmt: skip
@@ -506,8 +510,15 @@ class Factory:
         n = state.get("strategy_attempts", 0) + 1
         prompt = (
             f"# Especificación aprobada (solo hechos)\n{self._dump(evaluator_view(spec))}\n\n"
+            f"# Criterios que debes cubrir (todos, de todas las rebanadas)\n"
+            f"{self._dump(sorted(spec.acceptance_criteria()))}\n\n"
             f"# Producto\n{self._dump(self._app_facts())}"
         )
+        if state.get("strategy_problems"):
+            prompt += (
+                "\n\n# Tu estrategia anterior no pasó la verificación; corrige esto\n"
+                f"{self._dump(state['strategy_problems'])}"
+            )
         try:
             res = self._call("qe_strategy", prompt)
         except AgentError as exc:
@@ -529,19 +540,21 @@ class Factory:
             violations=[f"{v.code}:{v.field}" for v in ver.violations],
         )
         if not ver.ok:
+            problems = [f"{v.code} {v.field}: {v.message}" for v in ver.violations]
             if n >= 2:
                 return {
                     "strategy_attempts": n,
                     "next": "escalate",
-                    "escalation_reason": "Estrategia del QE inválida dos veces",
+                    "escalation_reason": "Estrategia del QE inválida dos veces: " + "; ".join(problems),
                 }
-            return {"strategy_attempts": n, "next": "strategy"}
+            return {"strategy_attempts": n, "strategy_problems": problems, "next": "strategy"}
         self.workspace.write_hidden_tests(res.output.test_files)
         if state.get("fixing_tests"):  # se corrigió un test: el código no cambia, se vuelve a verificar
-            return {"strategy_attempts": 0, "fixing_tests": False, "next": "verify"}
+            return {"strategy_attempts": 0, "strategy_problems": [], "fixing_tests": False, "next": "verify"}
         base = state.get("base_sha") or self._start_branch()
         return {
             "strategy_attempts": 0,
+            "strategy_problems": [],
             "next": "implement",
             "base_sha": base,
             "attempt": 0,

@@ -82,6 +82,22 @@ class GitWorkspace:
         self._git("reset", "--hard")
         self._git("clean", "-fd")
 
+    def discard_outside(self, prefix: str) -> list[str]:
+        """Deshace lo que un agente dejó fuera de `prefix` (borradores, cachés). Devuelve qué quitó."""
+        tracked = [p for p in self._git("diff", "--name-only", "HEAD").splitlines() if p]
+        loose = [p for p in self._git("ls-files", "--others", "--exclude-standard").splitlines() if p]
+        out_t = [p for p in tracked if not p.startswith(prefix)]
+        out_l = [p for p in loose if not p.startswith(prefix)]
+        if out_t:
+            self._git("checkout", "HEAD", "--", *out_t)
+        for p in out_l:
+            (self.repo / p).unlink(missing_ok=True)
+            parent = (self.repo / p).parent
+            while parent != self.repo and parent.is_dir() and not any(parent.iterdir()):
+                parent.rmdir()
+                parent = parent.parent
+        return sorted(out_t + out_l)
+
     def _has_remote(self) -> bool:
         return bool(self._git("remote"))
 
