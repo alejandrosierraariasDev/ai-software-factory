@@ -464,3 +464,23 @@ def test_escalation_without_reason_says_so() -> None:
     q, _ = _queue(jira, [], outcomes={key: "escalated"})
     q.tick()
     assert "Motivo: no registrado (escalated)" in jira.comments[key][-1]
+
+
+def test_unexpected_error_escalates_that_item_and_the_queue_goes_on() -> None:
+    jira = FakeJira()
+    first = jira.add("Portada", labels=(TRIAGED,))
+    second = jira.add("Fuente", labels=(TRIAGED,))
+    built: list[str] = []
+
+    def run_item(key: str, sources: dict[str, str]) -> str:
+        built.append(key)
+        if key == first:
+            raise IsADirectoryError("Is a directory: .scratch/demo")
+        return "released"
+
+    q, _ = _queue(jira, [])
+    q.run_item = run_item
+    assert q.tick().action == "escalated"
+    assert "error interno de la fábrica: IsADirectoryError" in jira.comments[first][-1]
+    assert NEEDS_HUMAN in jira.issues[first]["fields"]["labels"]
+    assert q.tick().action == "built" and built == [first, second]

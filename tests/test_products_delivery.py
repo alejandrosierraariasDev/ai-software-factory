@@ -157,6 +157,10 @@ def _harness(stacks: list[str], *, stray: bool = False) -> Any:
             cache = call.cwd / ".scratch" / "cache" / "venv"
             cache.mkdir(parents=True)
             (cache / "x.so").write_text("bin")
+            nested = call.cwd / ".scratch" / "demo"  # un repositorio git de prueba dentro del producto
+            nested.mkdir()
+            subprocess.run(["git", "init", "-q", str(nested)], check=True)
+            (nested / "a.txt").write_text("x")
         return HarnessOutput(files_changed=files)
 
     return write
@@ -254,7 +258,9 @@ def test_qe_leftovers_outside_its_folder_are_discarded(repo: Path, tmp_path: Pat
     assert not (repo / "src" / "colado.py").exists() and not (repo / ".scratch").exists()
     assert "colado.py" not in git(repo, "log", "--all", "--name-only", "--format=")
     cleanup = [e for e in f.registry.events("CALC-1") if e["kind"] == "harness_cleanup"]
-    assert cleanup and {"src/colado.py", ".scratch/cache/venv/x.so"} <= set(cleanup[0]["data"]["removed"])
+    assert cleanup and {"src/colado.py", ".scratch/cache/venv/x.so", ".scratch/demo/"} <= set(
+        cleanup[0]["data"]["removed"]
+    )
 
 
 def test_qe_declaring_files_outside_its_folder_is_escalated(repo: Path, tmp_path: Path) -> None:

@@ -286,6 +286,13 @@ class WorkQueue:
             )
             self.event(key, "usage_limit", {"role": "orchestrator", "resets_at": limit.resets_at})
             raise
+        except Exception as exc:  # lo no previsto se escala; la cola sigue con lo demás
+            import traceback
+
+            self.event(
+                key, "internal_error", {"role": "orchestrator", "trace": traceback.format_exc()[-4000:]}
+            )
+            outcome = ("error", f"error interno de la fábrica: {type(exc).__name__}: {exc}")
         finally:  # también si GitHub corta la vuelta: el rato trabajado se apunta
             self._count(key, started, "build")
         status, reason = outcome if isinstance(outcome, tuple) else (outcome, "")
