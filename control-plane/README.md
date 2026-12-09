@@ -28,6 +28,7 @@
 | **Motor de métricas** | Calcula todas las cifras (entrega, calidad, agentes); el QE solo las interpreta | [metrics-engine.md](metrics-engine.md) |
 | Concurrencia | Reservas de ámbito, cola de merge | [concurrency.md](futuro/concurrency.md) |
 | Modelo de seguridad | Prompt injection, mínimo privilegio, sandbox | [security-model.md](futuro/security-model.md) |
+| Seguimiento en vivo | Qué paso y qué contrato se hace en cada momento, en Jira y Actions | [seguimiento-en-vivo.md](futuro/seguimiento-en-vivo.md) |
 
 ## Flujo de un artefacto por el control plane
 
