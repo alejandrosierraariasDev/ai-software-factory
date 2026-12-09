@@ -13,6 +13,9 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.13.1 — Seguimiento en vivo, apuntado para más adelante
+- Nueva idea pendiente en [control-plane/futuro/seguimiento-en-vivo.md](control-plane/futuro/seguimiento-en-vivo.md): que la fábrica diga en Jira y en Actions en qué paso y con qué contrato está en cada momento. No cambia nada del funcionamiento actual.
+
 ## 0.13.0 — `.env` editable en local y el Architect reintenta con los motivos
 - **`.env` en local:** el Architect puede dejar al Developer crear y editar `.env` (y la plantilla `.env.example`). El `.env` nunca se sube: además del `.gitignore`, la verificación de la entrega rechaza cualquier `.env` o `.env.*` subido, salvo `.env.example`. `qa/` y `.github/` siguen prohibidos.
 - **Reintento del Architect con motivos:** si su elección de stack o de rutas no cumple las reglas, el segundo intento recibe los motivos del rechazo (antes repetía a ciegas y escalaba).
