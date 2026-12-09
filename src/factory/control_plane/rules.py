@@ -6,6 +6,7 @@ Cada Decision indica qué regla se aplicó, para el *replay test* (POL-028).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -32,10 +33,26 @@ class Decision:
 
 
 # ------------------------------------------------------------------ spec y diseño
+DISPUTE_ID = re.compile(r"(?:BD|REQ|AC|SC|INV)-[A-Za-z0-9-]*[A-Za-z0-9]")
+
+
+def dispute_id(text: str) -> str:
+    """ID del punto en disputa al principio de un texto del QE («BD-11 (parte…): …» → «BD-11»)."""
+    m = DISPUTE_ID.match(text.strip())
+    return m.group(0) if m else text.strip()
+
+
 def spec_gate(
-    verification: VerificationResult, review: ReviewReport | None, *, round: int, max_rounds: int = 3
+    verification: VerificationResult,
+    review: ReviewReport | None,
+    *,
+    round: int,
+    max_rounds: int = 3,
+    arbitrated: bool = False,
+    dismissed: frozenset[str] = frozenset(),
 ) -> Decision:
-    """La spec se aprueba si pasan las comprobaciones Y coincide con la lectura a ciegas del QE."""
+    """La spec se aprueba si pasan las comprobaciones Y coincide con la lectura a ciegas del QE.
+    `dismissed`: puntos que el Architect descartó en su arbitraje (SPEC-8); ya no bloquean."""
     last = round >= max_rounds
     if not verification.ok:
         reasons = tuple(f"{x.code}:{x.field}" for x in verification.violations)
@@ -44,10 +61,23 @@ def spec_gate(
         return Decision("deny", "respecify", "SPEC-1", reasons)
     if review is None:
         return Decision("deny", "review", "SPEC-2", ("sin revisión del QE",))
-    blocking = [f.id for f in review.payload.findings if f.severity in BLOCKING]
-    if review.payload.comparison.matches and not blocking:
-        return Decision("allow", "strategy", "SPEC-3")
     c = review.payload.comparison
+    findings = [f for f in review.payload.findings if f.severity in BLOCKING]
+    if dismissed:  # lo que el Architect descartó deja de contar
+        c = c.model_copy(
+            update={
+                "missing_in_spec": [x for x in c.missing_in_spec if dispute_id(x) not in dismissed],
+                "missing_inferred": [x for x in c.missing_inferred if dispute_id(x) not in dismissed],
+                "divergent": [d for d in c.divergent if d.requirement_id not in dismissed],
+                "unsupported_in_spec": [u for u in c.unsupported_in_spec if not set(u.refs) <= dismissed],
+            }
+        )
+        findings = [
+            f for f in findings if not (f.refs and set(f.refs) <= dismissed) and f.id not in dismissed
+        ]
+    blocking = [f.id for f in findings]
+    if c.matches and not blocking:
+        return Decision("allow", "strategy", "SPEC-8" if dismissed else "SPEC-3")
     reasons = (
         *(f"falta:{x}" for x in c.missing_in_spec),
         *(f"falta_deducido:{x}" for x in c.missing_inferred),
@@ -57,20 +87,32 @@ def spec_gate(
     )
     # SPEC-5 (desempate): en la última ronda, si solo queda lo que no tiene fuente, se quita y se aprueba.
     unsupported = {r for u in c.unsupported_in_spec for r in u.refs}
-    uncovered = [
-        f.id
-        for f in review.payload.findings
-        if f.severity in BLOCKING and not (f.refs and set(f.refs) <= unsupported)
-    ]
+    uncovered = [f.id for f in findings if not (f.refs and set(f.refs) <= unsupported)]
     if last and unsupported and not (c.missing_in_spec or c.divergent or uncovered):
         return Decision("allow", "strip_unsupported", "SPEC-5", reasons)
     # SPEC-7 (desempate): en la última ronda, lo que el QE echa en falta sin que la fuente lo pida tal cual
     # (deducción suya o contexto) no bloquea; queda en el registro como hueco aceptado.
     if last and c.missing_inferred and not (c.missing_in_spec or c.divergent or uncovered):
         return Decision("allow", "strategy", "SPEC-7", reasons)
+    # SPEC-8 (arbitraje): antes de recurrir a una persona, el Architect decide cada punto en disputa.
+    if last and not arbitrated:
+        return Decision("deny", "arbitrate", "SPEC-8", reasons)
     if last:
         return Decision("escalate", "escalate", "SPEC-4", reasons)
     return Decision("deny", "respecify", "SPEC-4", reasons)
+
+
+def dispute_refs(review: ReviewReport) -> list[str]:
+    """IDs de los puntos en disputa de una revisión del QE, sin repetir y en orden."""
+    c = review.payload.comparison
+    refs = [
+        *(dispute_id(x) for x in c.missing_in_spec),
+        *(dispute_id(x) for x in c.missing_inferred),
+        *(d.requirement_id for d in c.divergent),
+        *(r for u in c.unsupported_in_spec for r in u.refs),
+        *(r for f in review.payload.findings if f.severity in BLOCKING for r in (f.refs or [f.id])),
+    ]
+    return list(dict.fromkeys(refs))
 
 
 # ------------------------------------------------------------------ merge

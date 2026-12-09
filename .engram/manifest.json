@@ -160,6 +160,14 @@
       "sessions": 1,
       "memories": 1,
       "prompts": 0
+    },
+    {
+      "id": "f434c298",
+      "created_by": "alex",
+      "created_at": "2026-12-09T21:07:29.526433199Z",
+      "sessions": 1,
+      "memories": 1,
+      "prompts": 0
     }
   ]
 }

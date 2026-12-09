@@ -102,6 +102,25 @@ class AcceptanceOutput(Strict):
     reasoning: str | None = argument(None, description="Opcional; nunca llega a otro agente")
 
 
+class Ruling(Strict):
+    """Decisión del Architect sobre un punto en disputa entre el PO y el QE."""
+
+    ref: str = Field(
+        description="ID del punto en disputa tal como aparece en la lista (BD-…, REQ-…, AC-…, SC-…)"
+    )
+    verdict: Literal["change_spec", "keep_spec"] = Field(
+        description="change_spec: el QE tiene razón y la spec cambia; keep_spec: la objeción se descarta"
+    )
+    instruction: str = Field(description="Qué debe decir la spec (si change_spec) o por qué se descarta")
+    quote: str = Field(description="Frase copiada literalmente de la fuente que respalda la decisión")
+
+
+class ArbitrationOutput(Strict):
+    """El Architect resuelve los desacuerdos que quedan tras las rondas entre el PO y el QE."""
+
+    rulings: list[Ruling] = Field(min_length=1)
+
+
 class StackDecisionOutput(Strict):
     """Primer item de un producto: el Architect fija el stack y qué puede escribir el Developer."""
 

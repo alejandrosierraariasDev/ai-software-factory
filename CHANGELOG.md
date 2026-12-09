@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.20.0 — El Architect arbitra la spec antes de recurrir a una persona (SPEC-8)
+Decisión del usuario (2026-12-09), a raíz de FACT-7: «el arquitecto debe resolver esa cuestión».
+- Nuevo rol `architect_arbiter` y nodo `arbitrate`. En la última ronda, si tras SPEC-5 y SPEC-7 aún hay desacuerdos, el Architect decide cada punto en disputa:
+  - `keep_spec`: la objeción se descarta y deja de bloquear.
+  - `change_spec`: el PO hace una ronda más aplicando las instrucciones tal cual.
+- Cada decisión lleva una cita literal de la fuente, comprobada con código. Si falla, se reintenta una vez con los motivos. Lo que siga en disputa después del arbitraje se escala a una persona (SPEC-4).
+- APRENDIZAJE.md: puntos 17 a 19.
+
 ## 0.19.0 — Lo que el QE deduce no bloquea la spec en la última ronda (SPEC-7)
 Decisión del usuario (2026-12-09). FACT-2 y FACT-4 se paraban porque el QE echaba en falta cosas que él mismo reconocía como dudosas («puede ser solo contexto», «es una deducción mía»). Sus citas sí eran literales; lo dudoso era lo que deducía de ellas.
 - C06 `comparison.missing_inferred`: lo que falta pero la fuente no pide tal cual (deducción del QE o contexto). `missing_in_spec` queda para lo que la fuente pide tal cual.
