@@ -5,6 +5,7 @@ El directorio oculto vive FUERA del repositorio del Developer (no lo tiene monta
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -91,8 +92,12 @@ class GitWorkspace:
         if out_t:
             self._git("checkout", "HEAD", "--", *out_t)
         for p in out_l:
-            (self.repo / p).unlink(missing_ok=True)
-            parent = (self.repo / p).parent
+            target = self.repo / p.rstrip("/")
+            if target.is_dir() and not target.is_symlink():
+                shutil.rmtree(target)  # p. ej. un repositorio git de prueba anidado
+            else:
+                target.unlink(missing_ok=True)
+            parent = target.parent
             while parent != self.repo and parent.is_dir() and not any(parent.iterdir()):
                 parent.rmdir()
                 parent = parent.parent
@@ -177,7 +182,6 @@ class GitWorkspace:
     # ------------------------------------------------------------------ tests ocultos (QE)
     def write_hidden_tests(self, files: list[HiddenTestFile]) -> None:
         """Sustituye por completo los tests ocultos (no quedan restos de versiones anteriores)."""
-        import shutil
 
         if self.hidden_dir.exists():
             shutil.rmtree(self.hidden_dir)

@@ -13,6 +13,10 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.17.1 — Un error interno ya no tumba la vuelta
+- La limpieza del harness (0.16.0) fallaba si el agente dejaba una **carpeta** suelta (p. ej. un repositorio git de prueba en `.scratch/demo`): ahora se borran también las carpetas.
+- Si un item falla por un error no previsto, la cola lo escala con el motivo («error interno de la fábrica: …», detalle en el registro como `internal_error`) y sigue con los demás, en vez de terminar la vuelta con error y sin lanzar la siguiente.
+
 ## 0.17.0 — Cada vuelta en la nube lanza la siguiente
 El cron de cada 15 minutos casi nunca se cumplía (GitHub retrasa o se salta las ejecuciones programadas): en un día solo arrancó una vez sola. Ahora, al terminar bien una vuelta, si queda trabajo y no hay pausa por cupo, la propia vuelta lanza la siguiente (`gh workflow run`, permiso `actions: write`). El cron sigue como red de seguridad (por ejemplo, para salir de una pausa por cupo).
 
