@@ -173,16 +173,17 @@ class _Session:
 
         from langgraph.checkpoint.sqlite import SqliteSaver
 
-        from factory.agents.runner import UsageLimitReached
-
         saver = SqliteSaver(sqlite3.connect(self.settings.home / "checkpoints.db", check_same_thread=False))
         try:
             final = Factory(
                 _runner(self.settings), self.registry, ws, config,
                 publisher=publisher, on_stack=on_stack, notify=self.notify,
             ).run(checkpointer=saver)  # fmt: skip
-        except UsageLimitReached:
-            ws.save_feature(item)  # lo ya hecho queda en GitHub para seguir en la próxima vuelta
+        except BaseException:  # cupo, corte de GitHub o error: lo ya hecho queda en GitHub para seguir
+            try:
+                ws.save_feature(item)
+            except Exception as exc:  # noqa: BLE001 - no tapar el error original
+                print(f"{item}: no se pudo guardar la rama ({exc})")
             raise
         self.last_reason = str(final.get("escalation_reason") or "")
         if final["status"] == "escalated":

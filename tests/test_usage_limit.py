@@ -23,7 +23,7 @@ from factory.control_plane.registry import Registry
 from factory.control_plane.release import Progress, ReleaseResult, release_progress, run_with_release
 from factory.control_plane.workflow import Factory, SliceConfig
 from factory.workspace import GitWorkspace
-from tests.conftest import GOOD_CODE
+from tests.conftest import GOOD_CODE, git
 from tests.test_queue_intake import FakeJira, _queue
 from tests.test_workflow_e2e import PASS, SOURCES, base_script, developer
 
@@ -151,3 +151,22 @@ def test_release_resumes_without_repeating_or_opening_more_fixes() -> None:
     assert status == "released" and slices == []  # el arreglo ya estaba en dev: solo falta subir
     reg.log_event("FACT-1", "released", {})
     assert release_progress(reg, "FACT-1").released
+
+
+def test_resume_without_the_saved_commits_starts_again(repo: Path, tmp_path: Path) -> None:
+    saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
+    registry = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    first = FakeRunner(base_script() | {"developer": [developer(GOOD_CODE)], "qe_verifier": [_limit]})
+    with pytest.raises(UsageLimitReached):
+        Factory(first, registry, ws, SliceConfig(item="CALC-1")).run(checkpointer=saver)
+    # La vuelta se cortó sin guardar la rama: sus commits no existen en la copia nueva.
+    git(repo, "checkout", "-q", "dev")
+    git(repo, "branch", "-q", "-D", "feature/CALC-1")
+    git(repo, "reflog", "expire", "--expire=now", "--all")
+    git(repo, "gc", "-q", "--prune=now")
+    again = FakeRunner(base_script() | {"developer": [developer(GOOD_CODE)], "qe_verifier": [PASS]})
+    final = Factory(again, registry, ws, SliceConfig(item="CALC-1")).run(checkpointer=saver)
+    assert final["status"] == "merged"
+    assert [c.role for c in again.calls][0] == "po"  # empieza de nuevo, sin «bad object»
+    assert any(e["kind"] == "resume_discarded" for e in registry.events("CALC-1"))
