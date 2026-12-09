@@ -1,5 +1,7 @@
 # La fábrica trabajando sola: cada 15 minutos mira la cola de Jira y, si hay algo, lo trocea, lo construye
 # y lo sube a producción. De uno en uno (un solo trabajo a la vez en todo el repositorio).
+# El cron de GitHub se salta muchas ejecuciones: por eso cada vuelta que acaba bien lanza la siguiente si queda
+# trabajo (y no hay pausa por cupo). El cron queda como red de seguridad.
 # Los registros públicos solo llevan el resumen; el detalle de auditoría viaja cifrado en `fabrica-estado`.
 name: fabrica
 
@@ -14,6 +16,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: write  # solo para lanzar la siguiente vuelta
 
 jobs:
   cola:
@@ -94,3 +97,14 @@ jobs:
       - name: Guardar el estado (cifrado)
         if: always() && steps.cola.outputs.trabajo == 'si'
         run: uv run factory nube subir
+
+      - name: ¿Queda trabajo para otra vuelta?
+        id: queda
+        if: success() && steps.cola.outputs.trabajo == 'si'
+        run: uv run factory cola --hay-trabajo --github-output
+
+      - name: Lanzar la siguiente vuelta
+        if: success() && steps.queda.outputs.trabajo == 'si'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run fabrica.yml --repo "$GITHUB_REPOSITORY" --ref main
