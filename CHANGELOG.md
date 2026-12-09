@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.18.0 — Registro de aprendizaje
+Decisión del usuario: aprender y arreglar cada fallo, y dejarlo registrado para analizarlo al final de cada generación.
+- Nuevo [APRENDIZAJE.md](APRENDIZAJE.md): por cada fallo, qué se vio, causa raíz, versión que lo arregla, aprendizaje y tipo (fábrica, agente, regla, plataforma). Al cerrar una generación, su análisis: patrones, pendientes, mejoras y cifras.
+- Rellenado con los 12 fallos de la generación 1 (ine-explorer, FACT-1).
+- `CLAUDE.md`: es obligatorio apuntar cada fallo y revisar antes si un aprendizaje anterior ya lo cubría.
+
 ## 0.17.2 — Retomar una entrega cortada sin perder la rama
 FACT-3 se paró con «bad object»: la vuelta anterior murió por un error sin subir su rama a GitHub, y la siguiente retomó el paso guardado apuntando a commits que ya no existían.
 - La rama del item se sube a GitHub ante **cualquier** corte (cupo, parada de GitHub o error), no solo por cupo.
