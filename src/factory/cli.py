@@ -165,7 +165,8 @@ class _Session:
             item=item,
             product=product.name,
             allowed_paths=tuple(product.allowed_paths),
-            needs_stack=not product.has_stack,
+            # Manda el repositorio (dev): el stack solo cuenta si su item llegó a integrarse.
+            needs_stack=not (self.repo / "qa" / "stack.json").is_file(),
         )
         import sqlite3
 

@@ -82,6 +82,15 @@ class Invariant(Strict):
     source_ref: SourceRef
 
 
+class Assumption(Strict):
+    """Detalle concreto que el PO fija sin que la fuente lo diga (cifras, formatos, datos de ejemplo).
+    No es un requisito de la fuente: está declarado, así que no cuenta como «sin fuente»."""
+
+    id: str  # SUP-...
+    statement: str
+    used_in: list[str] = Field(default_factory=list)  # IDs de REQ/AC/SC/INV que lo usan
+
+
 class Slice(Strict):
     id: str  # SL-...
     acceptance_criteria: list[str]
@@ -105,6 +114,7 @@ class PriorityScores(Strict):
 class RequirementsSpecificationPayload(Strict):
     requirements: list[Requirement]
     invariants: list[Invariant] = Field(default_factory=list)
+    assumptions: list[Assumption] = Field(default_factory=list)
     slices: list[Slice]
     priority: PriorityScores | None = None
     out_of_scope: list[str] = Field(default_factory=list)
@@ -140,9 +150,14 @@ class Divergence(Strict):
     difference: str
 
 
+class Unsupported(Strict):
+    refs: list[str]  # IDs de la spec (REQ/AC/SC/INV) sin respaldo en la fuente
+    reason: str
+
+
 class Comparison(Strict):
     missing_in_spec: list[str] = Field(default_factory=list)  # BD-... que la spec no recoge
-    unsupported_in_spec: list[str] = Field(default_factory=list)  # REQ-... sin respaldo en la fuente
+    unsupported_in_spec: list[Unsupported] = Field(default_factory=list)
     divergent: list[Divergence] = Field(default_factory=list)
 
     @property

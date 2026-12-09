@@ -433,3 +433,11 @@ def test_time_is_counted_when_github_cuts_the_run() -> None:
     with pytest.raises(KeyboardInterrupt):
         q.tick()
     assert reg.worked_seconds(key) == 3600
+
+
+def test_escalated_ticket_is_not_retaken_while_jira_search_lags() -> None:
+    jira = LaggingSearchJira()
+    key = jira.add("Portada", labels=(TRIAGED,))
+    q, built = _queue(jira, [], outcomes={key: "escalated"})
+    assert q.tick().action == "escalated"
+    assert q.tick().action == "idle" and built == [key]  # el buscador aún no ve la etiqueta; no se repite

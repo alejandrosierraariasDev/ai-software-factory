@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.15.0 — Desempate de la spec sin persona
+Las 6 historias de FACT-1 se paraban porque PO y QE no convergían en 3 rondas: el PO concretaba de más (cifras y formatos que la fuente no da) y el QE pedía lo que la fuente da solo como contexto. Decisión del usuario: reglas de desempate.
+- **Supuestos (C04 `assumptions`, `SUP-…`):** los valores concretos que la fuente no fija se declaran como supuestos y no cuentan como «sin fuente».
+- **El contexto no es un requisito:** la visión del producto, la arquitectura, las licencias o el porqué no se convierten en criterios (PO) ni en expectativas (lectura a ciegas del QE).
+- **SPEC-5:** tras 3 rondas, si el QE solo objeta lo que no tiene fuente, el orquestador lo quita de la spec, publica la versión resultante y la aprueba. Si falta o se contradice algo de la fuente, se escala como antes (SPEC-4). C06 indica los IDs exactos de lo que no tiene fuente.
+- **SPEC-6:** la prioridad del PO sin cita literal se descarta en vez de bloquear (no decide nada: la cola ordena por Jira).
+- **Cola:** antes de construir se lee el ticket directamente; si ya espera a una persona o está en pausa, se salta. Antes, por el retraso del buscador de Jira, cada historia escalada se volvía a intentar en la misma vuelta.
+- **Stack del producto:** la fábrica decide si hay que elegir el stack mirando el repositorio (`qa/stack.json` en `dev`), no el registro local. Antes el registro lo daba por fijado aunque el item que lo eligió no se hubiera integrado.
+
 ## 0.14.0 — El harness del QE se reintenta solo y los tiempos máximos por rol
 - **Tiempo máximo por rol:** 30 minutos por llamada en general; 60 para los que escriben mucho código (Developer y el QE cuando escribe los scripts de las fases).
 - **Si un agente no responde a tiempo,** se para su contenedor (antes seguía escribiendo en la copia del producto) y el motivo dice «El agente X no respondió en N min», en lugar del comando de Docker cortado.

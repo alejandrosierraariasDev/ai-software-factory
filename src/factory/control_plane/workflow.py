@@ -47,6 +47,7 @@ from factory.control_plane.registry import Registry
 from factory.control_plane.verifiers import verify_evidence, verify_spec, verify_strategy, verify_submission
 from factory.control_plane.verifiers.common import VerificationResult, Violation
 from factory.control_plane.verifiers.evidence import derive_requirement_results
+from factory.control_plane.verifiers.spec import priority_quotes_ok
 from factory.quality.metrics import factory_metrics
 from factory.quality.ratchet import updated_baseline
 from factory.workspace import GitWorkspace
@@ -393,8 +394,13 @@ class Factory:
         except AgentError as exc:
             return {"round": rnd - 1, **self._agent_failure(state, exc, "specify")}
         assert isinstance(res.output, outputs.PoOutput)
+        payload = res.output
+        if payload.priority and not priority_quotes_ok(payload.priority, self.workspace.sources()):
+            # La puntuación no decide nada (la cola ordena por Jira): sin cita válida se descarta, no bloquea.
+            payload = payload.model_copy(update={"priority": None})
+            self._event("priority_dropped", "orchestrator", rules.Decision("allow", "drop", "SPEC-6"))
         spec = RequirementsSpecification(
-            envelope=self._envelope("C04", f"C04-{self.config.item}", "po", res, []), payload=res.output
+            envelope=self._envelope("C04", f"C04-{self.config.item}", "po", res, []), payload=payload
         )
         ver = verify_spec(spec, self.workspace.sources())
         self.registry.publish(spec)
@@ -463,8 +469,37 @@ class Factory:
             review = self.registry.get_typed(ReviewReport, f"C06-{self.config.item}")
         d = rules.spec_gate(ver, review, round=state["round"], max_rounds=self.config.max_rounds)
         self._event("spec_gate", "orchestrator", d)
+        if d.action == "strip_unsupported" and review is not None:
+            return self._strip_unsupported(review)
         nxt = {"allow": "strategy", "deny": "specify", "escalate": "escalate"}[d.outcome]
         return {"next": nxt, "escalation_reason": "; ".join(d.reasons)}
+
+    def _strip_unsupported(self, review: ReviewReport) -> SliceState:
+        """SPEC-5: el orquestador quita lo que no tiene fuente y publica la spec resultante."""
+        from factory.control_plane.spec_trim import strip_unsupported
+
+        spec = self._spec()
+        refs = {r for u in review.payload.comparison.unsupported_in_spec for r in u.refs}
+        payload, removed = strip_unsupported(spec.payload, refs)
+        trimmed = RequirementsSpecification(
+            envelope=self._envelope(
+                "C04", f"C04-{self.config.item}", "orchestrator", None, [spec.envelope.ref]
+            ),
+            payload=payload,
+        )
+        ver = verify_spec(trimmed, self.workspace.sources())
+        ok = ver.ok and bool(payload.requirements)
+        self.registry.publish(trimmed)
+        d = rules.Decision(
+            "allow" if ok else "escalate", "strategy" if ok else "escalate", "SPEC-5",
+            tuple(f"quitado sin fuente: {r}" for r in removed)
+            if ok else ("tras quitar lo que no tiene fuente la spec no es válida",
+                        *(f"{v.code}:{v.field}" for v in ver.violations)),
+        )  # fmt: skip
+        self._event("spec_trim", "orchestrator", d, contract=trimmed.envelope.ref, removed=removed)
+        if not ok:
+            return {"next": "escalate", "escalation_reason": "; ".join(d.reasons)}
+        return {"next": "strategy"}
 
     def strategy(self, state: SliceState) -> SliceState:
         spec = self._spec()

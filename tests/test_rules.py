@@ -218,3 +218,25 @@ def test_release_gate() -> None:
     assert rules.release_gate(**{**ok, "main_gates_passed": False}).action == "remediate"  # type: ignore[arg-type]
     assert rules.release_gate(**{**ok, "main_gates_passed": None}).rule_id == "RELEASE-4"  # type: ignore[arg-type]
     assert rules.release_gate(**{**ok, "open_incidents": 1}).rule_id == "RELEASE-3"  # type: ignore[arg-type]
+
+
+def test_spec_tie_break_only_removes_what_has_no_source() -> None:
+    from factory.contracts.models import ReviewFinding, Unsupported
+
+    def rev(comp: Comparison, findings: list[ReviewFinding] | None = None) -> ReviewReport:
+        r = review()
+        return r.model_copy(
+            update={"payload": r.payload.model_copy(update={"comparison": comp, "findings": findings or []})}
+        )
+
+    only = Comparison(unsupported_in_spec=[Unsupported(refs=["AC-X-1-2"], reason="no lo pide")])
+    covered = ReviewFinding(id="F1", severity="blocker", refs=["AC-X-1-2"], description="sin fuente")
+    assert (
+        rules.spec_gate(OK, rev(only), round=2).rule_id == "SPEC-4"
+    )  # antes de la última ronda, se reescribe
+    d = rules.spec_gate(OK, rev(only, [covered]), round=3)
+    assert (d.outcome, d.action, d.rule_id) == ("allow", "strip_unsupported", "SPEC-5")
+    with_missing = only.model_copy(update={"missing_in_spec": ["BD-1"]})
+    assert rules.spec_gate(OK, rev(with_missing), round=3).rule_id == "SPEC-4"
+    other = ReviewFinding(id="F2", severity="blocker", refs=["REQ-X-9"], description="otra cosa")
+    assert rules.spec_gate(OK, rev(only, [other]), round=3).outcome == "escalate"

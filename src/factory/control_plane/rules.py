@@ -50,10 +50,19 @@ def spec_gate(
     c = review.payload.comparison
     reasons = (
         *(f"falta:{x}" for x in c.missing_in_spec),
-        *(f"sin_fuente:{x}" for x in c.unsupported_in_spec),
-        *(f"diverge:{d.requirement_id}" for d in c.divergent),
+        *(f"sin_fuente:{'/'.join(u.refs)}: {u.reason}" for u in c.unsupported_in_spec),
+        *(f"diverge:{d.requirement_id}: {d.difference}" for d in c.divergent),
         *(f"hallazgo:{x}" for x in blocking),
     )
+    # SPEC-5 (desempate): en la última ronda, si solo queda lo que no tiene fuente, se quita y se aprueba.
+    unsupported = {r for u in c.unsupported_in_spec for r in u.refs}
+    uncovered = [
+        f.id
+        for f in review.payload.findings
+        if f.severity in BLOCKING and not (f.refs and set(f.refs) <= unsupported)
+    ]
+    if last and unsupported and not (c.missing_in_spec or c.divergent or uncovered):
+        return Decision("allow", "strip_unsupported", "SPEC-5", reasons)
     if last:
         return Decision("escalate", "escalate", "SPEC-4", reasons)
     return Decision("deny", "respecify", "SPEC-4", reasons)

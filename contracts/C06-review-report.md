@@ -23,8 +23,8 @@ spec_quality_report:
     expected_invariants: [string]
     expected_risks: [string]          # para subject: design
   comparison:
-    missing_in_spec: [BD-...]         # lo que la fuente pide y la spec no recoge
-    unsupported_in_spec: [REQ-...]    # lo que la spec dice y la fuente no respalda
+    missing_in_spec: [BD-...]         # lo que la fuente pide y la spec no recoge (el contexto no cuenta)
+    unsupported_in_spec: [ { refs: [REQ-|AC-|SC-|INV-...], reason: string } ]  # IDs exactos; los supuestos SUP-… declarados no cuentan
     divergent_interpretation: [ { bd: BD-..., req: REQ-..., difference: string } ]
   recommendation: PASS | FAIL | ESCALATE
   summary: string
@@ -59,6 +59,7 @@ spec_quality_report:
 - Solo hay PASS o FAIL; no existe "aprobado con comentarios".
 - Un hallazgo `blocker` o `critical` ⇒ `recommendation` tiene que ser FAIL.
 - Cada hallazgo referencia al menos un ID de C04.
+- Los IDs de `unsupported_in_spec` son los que el orquestador puede quitar en el desempate (SPEC-5, ver C04).
 
 ## Relaciones
 - **Depende de:** C03 (→ C04).

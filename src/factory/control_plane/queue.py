@@ -241,7 +241,9 @@ class WorkQueue:
     # ------------------------------------------------------------------ una vuelta
     def tick(self) -> TickResult:
         closed = self.close_parents()
-        handled: set[str] = set()  # lo tratado en esta vuelta no se repite aunque el buscador vaya atrasado
+        # El buscador de Jira va atrasado: lo tratado en esta pasada no se repite, y antes de construir
+        # se lee el ticket directamente (si ya espera a una persona o está en pausa, se salta).
+        handled: set[str] = set()
         for _ in range(MAX_HOPS):
             issue = self.next_issue(frozenset(handled))
             if issue is None:
@@ -256,11 +258,16 @@ class WorkQueue:
                     self._count(key, started, "triage")
                 if outcome is not None:
                     continue  # troceado o a la espera: se sigue con el siguiente ticket
-            return self.build(key)
+            result = self.build(key)
+            if result.action == "skipped":
+                continue
+            return result
         return TickResult("idle", detail="demasiados saltos en una vuelta")
 
     def build(self, key: str) -> TickResult:
         issue = self.jira.full_issue("po", key)
+        if _done(issue) or _labels(issue) & {NEEDS_HUMAN, PAUSED, SPLIT}:  # lectura directa, no el buscador
+            return TickResult("skipped", key)
         resuming = issue.get("fields", {}).get("status", {}).get("name") == IN_PROGRESS
         if not resuming:
             self.jira.move_to("po", key, IN_PROGRESS)
