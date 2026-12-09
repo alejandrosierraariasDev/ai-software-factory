@@ -13,6 +13,9 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.17.0 — Cada vuelta en la nube lanza la siguiente
+El cron de cada 15 minutos casi nunca se cumplía (GitHub retrasa o se salta las ejecuciones programadas): en un día solo arrancó una vez sola. Ahora, al terminar bien una vuelta, si queda trabajo y no hay pausa por cupo, la propia vuelta lanza la siguiente (`gh workflow run`, permiso `actions: write`). El cron sigue como red de seguridad (por ejemplo, para salir de una pausa por cupo).
+
 ## 0.16.0 — Los restos del harness se limpian y la estrategia del QE se reintenta con los motivos
 Tras 0.15.0, FACT-2 y FACT-3 se pararon por dos fallos de la fábrica:
 - **Harness (FACT-2):** al probar sus scripts, el QE dejó cachés y entornos en `.scratch/` (cientos de ficheros) y la fábrica lo escaló como «fuera de qa/phases». Ahora el orquestador borra lo que el agente deja fuera de `qa/phases/` sin declararlo antes de confirmar, y lo apunta en el registro (`harness_cleanup`). Si el agente **declara** ficheros fuera de su carpeta, se escala como antes.
