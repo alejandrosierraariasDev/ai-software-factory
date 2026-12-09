@@ -67,6 +67,11 @@ class FakeDocker:
 
     def __call__(self, cmd: Sequence[str], cwd: Path | None, timeout: int) -> int:
         self.calls.append(list(cmd))
+        if cmd[0] == "sh" and "logs" in cmd[-1]:  # registro de la app
+            Path(cmd[-1].rsplit("> ", 1)[1].split(" ")[0].strip("'")).write_text(
+                "Error: Cannot find module dist/main.js"
+            )
+            return 0
         if "up" in cmd:
             return 0 if self.app_starts else 1
         if "run" in cmd and self.report is not None:
@@ -383,3 +388,24 @@ def test_copy_survives_broken_links_left_by_agents(tmp_path: Path) -> None:
         repo, _hidden(tmp_path, "blackbox"), strategy()
     )
     assert {r.test_id for r in results} == {"TC-CALC-1", "TC-CALC-2"}
+
+
+def test_why_the_tests_errored_reaches_the_evidence(tmp_path: Path) -> None:
+    results = ContainerHarness(exec=FakeDocker(app_starts=False)).run(
+        _product(tmp_path), _hidden(tmp_path, "blackbox"), strategy()
+    )
+    assert {r.outcome for r in results} == {"error"}
+    assert all("no arranca" in (r.detail or "") and "dist/main.js" in (r.detail or "") for r in results)
+
+
+def test_failure_message_of_each_test_is_kept(tmp_path: Path) -> None:
+    report = (
+        '<testsuite><testcase name="test_tc_calc_1_suma"/>'
+        '<testcase name="test_tc_calc_2_tipo"><failure message="assert 3 == 4">trace</failure></testcase>'
+        "</testsuite>"
+    )
+    results = ContainerHarness(exec=FakeDocker(report=report)).run(
+        _product(tmp_path), _hidden(tmp_path, "blackbox"), strategy()
+    )
+    by_id = {r.test_id: r for r in results}
+    assert by_id["TC-CALC-1"].detail is None and "assert 3 == 4" in (by_id["TC-CALC-2"].detail or "")

@@ -270,6 +270,7 @@ class TestResult(Strict):
     __test__ = False
     test_id: str
     outcome: Literal["passed", "failed", "error", "skipped"]
+    detail: str | None = None  # por qué falló o dio error (mensaje del test o registro de la app), recortado
 
 
 class RequirementResult(Strict):

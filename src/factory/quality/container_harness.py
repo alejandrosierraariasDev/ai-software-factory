@@ -15,6 +15,7 @@ Los resultados salen de informes JUnit XML o TRX, no de lo que diga nadie.
 from __future__ import annotations
 
 import json
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -24,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from factory.contracts.models import QualityStrategy, TestResult
-from factory.quality.harness import map_to_test_cases, parse_junit, parse_trx
+from factory.quality.harness import DETAIL_LIMIT, junit_messages, map_to_test_cases, parse_junit, parse_trx
 
 # Contrato de empaquetado que todo producto cumple (lo exige el Developer y lo comprueba este harness).
 APP_SERVICE = "app"
@@ -119,9 +120,12 @@ class ContainerHarness:
 
     def run(self, repo: Path, hidden_dir: Path, strategy: QualityStrategy) -> list[TestResult]:
         cases: dict[str, str] = {}
+        self._details: dict[str, str] = {}
+        self._why = ""  # por qué no se pudieron ni ejecutar (p. ej. la app no arranca), con su registro
         failed_files: set[str] = set()  # tests que no pudieron ni ejecutarse (cuentan como error)
         blackbox, native = hidden_dir / "blackbox", hidden_dir / "native"
-        with tempfile.TemporaryDirectory(prefix="factory-qe-") as tmp:
+        # Los contenedores pueden dejar ficheros de root: se limpian aparte (ver _cleanup).
+        with tempfile.TemporaryDirectory(prefix="factory-qe-", ignore_cleanup_errors=True) as tmp:
             work = Path(tmp) / "repo"
             # Los enlaces se copian como enlaces (un entorno virtual suelto los tiene rotos) y los
             # borradores de los agentes no viajan.
@@ -134,11 +138,27 @@ class ContainerHarness:
                 ok = self._blackbox(work, blackbox, Path(tmp) / "out-blackbox", cases)
                 if not ok:
                     failed_files |= _files(blackbox)
-        results = {r.test_id: r for r in map_to_test_cases(cases, strategy)}
+        self._cleanup(Path(tmp))
+        results = {r.test_id: r for r in map_to_test_cases(cases, strategy, self._details)}
         for tc in strategy.payload.test_cases:
             if tc.id not in results and tc.path in failed_files:
-                results[tc.id] = TestResult(test_id=tc.id, outcome="error")
+                results[tc.id] = TestResult(test_id=tc.id, outcome="error", detail=self._why or None)
         return [results[tc.id] for tc in strategy.payload.test_cases if tc.id in results]
+
+    def _cleanup(self, tmp: Path) -> None:
+        if not tmp.exists():
+            return
+        self.exec([self.docker, "run", "--rm", "-v", f"{tmp}:/t", "--entrypoint", "sh", self.qe_image,
+                   "-c", "rm -rf /t/* /t/.[!.]* 2>/dev/null; true"], None, 300)  # fmt: skip
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    def _app_log(self, base: list[str], work: Path, out: Path) -> str:
+        """Últimas líneas del registro de la app, para saber por qué no arranca."""
+        out.mkdir(parents=True, exist_ok=True)
+        log = out / "app.log"
+        cmd = " ".join(shlex.quote(a) for a in [*base, "logs", "--no-color", "--tail", "60"])
+        self.exec(["sh", "-c", f"{cmd} > {shlex.quote(str(log))} 2>&1"], work, 120)
+        return log.read_text(errors="replace")[-DETAIL_LIMIT:] if log.is_file() else ""
 
     # ------------------------------------------------------------------ nativos
     def _native(self, work: Path, native: Path, out: Path, cases: dict[str, str]) -> bool:
@@ -156,7 +176,7 @@ class ContainerHarness:
                "--memory", "4g", "--pids-limit", "1024",
                runner.image, "sh", "-c", runner.command]  # fmt: skip
         self.exec(cmd, None, self.timeout_s)
-        return _collect(out, cases)
+        return _collect(out, cases, self._details)
 
     # ------------------------------------------------------------------ caja negra
     def _blackbox(self, work: Path, blackbox: Path, out: Path, cases: dict[str, str]) -> bool:
@@ -169,6 +189,10 @@ class ContainerHarness:
         try:
             if self.exec([*base, "up", "-d", "--build", "--wait"], work, self.timeout_s) != 0:
                 self._say("la app no arranca o no pasa su healthcheck")
+                log = self._app_log(base, work, out)
+                self._why = "la app no arranca o no pasa su healthcheck" + (
+                    f"; registro:\n{log}" if log else ""
+                )
                 return False
             out.mkdir(parents=True)
             cmd = [self.docker, "run", "--rm", "--network", f"{project}_default",
@@ -177,7 +201,10 @@ class ContainerHarness:
                    "python", "-m", "pytest", "/qe", "-q", "-p", "no:cacheprovider", "--rootdir", "/qe",
                    "--junitxml=/out/blackbox.xml"]  # fmt: skip
             self.exec(cmd, None, self.timeout_s)
-            return _collect(out, cases)
+            found = _collect(out, cases, self._details)
+            if not found:
+                self._why = "los tests no llegaron a ejecutarse (sin informe)"
+            return found
         finally:
             self.exec([*base, "down", "-v", "--remove-orphans"], work, 300)
 
@@ -190,11 +217,13 @@ def _files(d: Path) -> set[str]:
     return {str(p.relative_to(d)) for p in d.rglob("*") if p.is_file()}
 
 
-def _collect(out: Path, cases: dict[str, str]) -> bool:
+def _collect(out: Path, cases: dict[str, str], details: dict[str, str] | None = None) -> bool:
     found = False
     for f in sorted(out.rglob("*")):
         if f.suffix == ".xml":
             parsed = parse_junit(f)
+            if details is not None:
+                details.update(junit_messages(f))
         elif f.suffix == ".trx":
             parsed = parse_trx(f)
         else:
