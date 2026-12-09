@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.20.1 — Las pruebas dicen por qué fallan y la limpieza no rompe la verificación
+- La copia temporal de las pruebas ocultas puede tener ficheros de root creados por los contenedores. Ahora se borra con un contenedor, y un fallo al limpiar ya no tumba la verificación. Por esto se pararon FACT-3 y FACT-4.
+- C10 `TestResult.detail`: el mensaje de cada fallo, sacado del informe JUnit. Si los tests no llegan a ejecutarse, el motivo y las últimas líneas del registro de la app. FACT-5 escaló con 7 «error» sin ningún motivo.
+- Prompt del verificador: si la app no arranca, es `implementation` (FAIL para el Developer), no `environment` ni ESCALATE.
+- APRENDIZAJE.md: puntos 20 y 21.
+
 ## 0.20.0 — El Architect arbitra la spec antes de recurrir a una persona (SPEC-8)
 Decisión del usuario (2026-12-09), a raíz de FACT-7: «el arquitecto debe resolver esa cuestión».
 - Nuevo rol `architect_arbiter` y nodo `arbitrate`. En la última ronda, si tras SPEC-5 y SPEC-7 aún hay desacuerdos, el Architect decide cada punto en disputa:
