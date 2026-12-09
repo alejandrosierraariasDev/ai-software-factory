@@ -35,6 +35,9 @@ COMPOSE_FILES = ("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-c
 Exec = Callable[[Sequence[str], Path | None, int], int]
 
 
+COPY_SKIP = (".git", ".scratch", ".qs")  # nunca viajan a la copia de pruebas
+
+
 @dataclass(frozen=True)
 class NativeRunner:
     image: str
@@ -120,7 +123,9 @@ class ContainerHarness:
         blackbox, native = hidden_dir / "blackbox", hidden_dir / "native"
         with tempfile.TemporaryDirectory(prefix="factory-qe-") as tmp:
             work = Path(tmp) / "repo"
-            shutil.copytree(repo, work, ignore=shutil.ignore_patterns(".git"))
+            # Los enlaces se copian como enlaces (un entorno virtual suelto los tiene rotos) y los
+            # borradores de los agentes no viajan.
+            shutil.copytree(repo, work, symlinks=True, ignore=shutil.ignore_patterns(*COPY_SKIP))
             if _has_files(native):
                 ok = self._native(work, native, Path(tmp) / "out-native", cases)
                 if not ok:
