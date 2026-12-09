@@ -169,3 +169,79 @@ def test_spec_with_invented_quote_never_reaches_development(repo: Path, tmp_path
     assert final["status"] == "escalated"
     assert {c.role for c in runner.calls} == {"po"}
     assert isinstance(f.registry.get("C04-CALC-1"), RequirementsSpecification)
+
+
+def _with_unsourced_criterion() -> Any:
+    from factory.contracts.models import AcceptanceCriterion, Assumption, Scenario, Slice
+
+    base = spec_payload()
+    extra = AcceptanceCriterion(
+        id="AC-CALC-1-2",
+        statement="add responde en menos de 1 ms",
+        scenarios=[
+            Scenario(id="SC-CALC-1-2-1", given="a=1 y b=1", when="se llama a add", then="tarda < 1 ms")
+        ],
+    )
+    req = base.requirements[0].model_copy(
+        update={"acceptance_criteria": [*base.requirements[0].acceptance_criteria, extra]}
+    )
+    return base.model_copy(
+        update={
+            "requirements": [req, base.requirements[1]],
+            "slices": [Slice(id="SL-1", acceptance_criteria=["AC-CALC-1-1", "AC-CALC-1-2", "AC-CALC-2-1"])],
+            "assumptions": [Assumption(id="SUP-1", statement="1 ms de límite", used_in=["SC-CALC-1-2-1"])],
+        }
+    )
+
+
+def test_after_three_rounds_only_unsourced_is_removed_and_approved(repo: Path, tmp_path: Path) -> None:
+    from factory.contracts.models import Unsupported
+
+    unsourced = SpecComparisonOutput(
+        comparison=Comparison(
+            unsupported_in_spec=[Unsupported(refs=["AC-CALC-1-2"], reason="la fuente no pide tiempos")]
+        ),
+        recommendation="FAIL",
+    )
+    spec = _with_unsourced_criterion()
+    script = base_script() | {
+        "po": [spec] * 3,
+        "qe_compare": [unsourced] * 3,
+        "developer": [developer(GOOD_CODE)],
+        "qe_verifier": [PASS],
+    }
+    f, _ = build(repo, tmp_path, script)
+    result = f.run()
+    assert result["status"] == "merged", result.get("escalation_reason")
+    final = f.registry.get_typed(RequirementsSpecification, "C04-CALC-1")
+    assert final.envelope.produced_by.agent == "orchestrator"
+    assert "AC-CALC-1-2" not in final.acceptance_criteria() and final.payload.assumptions == []
+    trim = next(e for e in f.registry.events("CALC-1") if e["kind"] == "spec_trim")
+    assert trim["rule_id"] == "SPEC-5" and trim["data"]["removed"] == ["AC-CALC-1-2", "SC-CALC-1-2-1"]
+
+
+def test_missing_behaviour_still_blocks_after_three_rounds(repo: Path, tmp_path: Path) -> None:
+    missing = SpecComparisonOutput(
+        comparison=Comparison(missing_in_spec=["BD-2: falta"]), recommendation="FAIL"
+    )
+    f, _ = build(repo, tmp_path, base_script() | {"po": [spec_payload()] * 3, "qe_compare": [missing] * 3})
+    final = f.run()
+    assert final["status"] == "escalated" and "falta:BD-2" in final["escalation_reason"]
+
+
+def test_priority_without_valid_quote_is_dropped_not_blocking(repo: Path, tmp_path: Path) -> None:
+    from factory.contracts.models import PriorityScores, SourceRef
+
+    bad = PriorityScores(
+        business_value=5, urgency=5, risk_reduction=5, effort=5,
+        sources=[SourceRef(uri="jira://CALC-1", quote="esto no está en la fuente")],
+    )  # fmt: skip
+    script = base_script() | {
+        "po": [spec_payload(priority=bad)],
+        "developer": [developer(GOOD_CODE)],
+        "qe_verifier": [PASS],
+    }
+    f, _ = build(repo, tmp_path, script)
+    assert f.run()["status"] == "merged"
+    assert f.registry.get_typed(RequirementsSpecification, "C04-CALC-1").payload.priority is None
+    assert any(e["kind"] == "priority_dropped" for e in f.registry.events("CALC-1"))

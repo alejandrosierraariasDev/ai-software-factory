@@ -48,7 +48,7 @@ specification:
   constraints: [string]
   dependencies: [ { ref: string, kind: blocking | informative } ]
   data_classification: [PII | PAYMENT | CREDENTIALS | NONE]
-  assumptions: [ { id: ASM-..., statement: string, business: bool } ]   # business=true ⇒ requiere C05
+  assumptions: [ { id: SUP-..., statement: string, used_in: [REQ-|AC-|SC-|INV-...] } ]  # valores concretos que la fuente no fija (cifras, formatos, datos de ejemplo); declarados, no cuentan como «sin fuente»
   out_of_scope: [string]
   slices:                                              # rebanadas verticales (P3: no es una cascada)
     - id: SL-1
@@ -65,8 +65,11 @@ specification:
 ## Validación
 - POL-001: cada `REQ` tiene al menos un AC; cada AC es medible (checklist de QE-A4a).
 - POL-016: cada `REQ` tiene `source_ref.quote` y **la cita existe literalmente en la fuente** (lo comprueba un script, no un LLM).
-- La spec la aprueba el orquestador cuando pasan las comprobaciones automáticas y coincide con la lectura independiente del QE; una persona solo si no coinciden tras 3 rondas.
-- Ninguna `assumption` con `business: true` sin un C05 resuelto.
+- La spec la aprueba el orquestador cuando pasan las comprobaciones automáticas y coincide con la lectura independiente del QE (SPEC-3).
+- **Desempate tras 3 rondas (SPEC-5):** si el QE solo objeta elementos **sin fuente**, el orquestador los quita (un criterio sin escenarios se va, un requisito sin criterios se va, las rebanadas se ajustan), publica la spec resultante como nueva versión y la aprueba. Si queda algo que **falta** o **contradice** la fuente, o un hallazgo bloqueante sobre otra cosa, se escala (SPEC-4).
+- Cada `assumption` (`SUP-…`) cita en `used_in` IDs que existen; no puede contradecir la fuente.
+- La prioridad (`priority`) no decide nada (la cola ordena por Jira): si su cita no es literal, el orquestador la descarta en vez de bloquear (SPEC-6).
+- Lo que la fuente da como **contexto** (visión del producto, arquitectura, licencias, el porqué) no es un requisito de la entrega.
 - Secciones obligatorias según `C02.derived.required_artifacts`.
 - Rebanadas: cada AC pertenece a una sola rebanada, el grafo `depends_on` es acíclico y QE-A4a confirma que cada rebanada es verificable por separado.
 - Cualquier `rationale` o justificación del PO es `argument`: no llega a QE-A4a (POL-021).
