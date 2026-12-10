@@ -374,9 +374,9 @@ class Factory:
         claimed = {fc.path for fc in hres.output.files_changed}
         issues = [f"fuera de qa/phases: {p}" for p in sorted(changed) if not p.startswith("qa/phases/")]
         issues += [f"falta {p}" for p in expected if not (repo / p).is_file()]
-        if claimed != changed:
-            issues.append(f"declaró {sorted(claimed ^ changed)} distinto de git")
-        hd = rules.Decision("allow", "apply", "HARNESS-1") if not issues else rules.Decision(
+        # Manda git: si la lista que declara el agente no coincide, se avisa pero no se para la historia.
+        mismatch = (f"declaró {sorted(claimed ^ changed)} distinto de git",) if claimed != changed else ()
+        hd = rules.Decision("allow", "apply", "HARNESS-1", mismatch) if not issues else rules.Decision(
             "escalate", "escalate", "HARNESS-2", tuple(issues))  # fmt: skip
         self._event("harness", "qe_harness", hd, sha=after)
         if issues:

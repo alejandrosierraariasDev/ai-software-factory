@@ -263,16 +263,34 @@ def test_qe_leftovers_outside_its_folder_are_discarded(repo: Path, tmp_path: Pat
     )
 
 
-def test_qe_declaring_files_outside_its_folder_is_escalated(repo: Path, tmp_path: Path) -> None:
+def test_qe_file_list_different_from_git_only_warns(repo: Path, tmp_path: Path) -> None:
+    """Manda git: una lista declarada que no cuadra se avisa, no para la historia (FACT-4, 0.24.0)."""
+
     def declares(call: AgentCall) -> HarnessOutput:
         out = _harness(["python"])(call)
-        extra = FileChange(path="src/colado.py", change="add")
+        extra = FileChange(path="qa/phases/python/zap-rules.tsv", change="modify")  # no lo tocó
         return HarnessOutput(files_changed=[*out.files_changed, extra])
 
     decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"])
-    f, _, _ = _factory(repo, tmp_path, _boot_script(decision, declares), [], needs_stack=True)
+    f, _, _ = _factory(repo, tmp_path, _boot_script(decision, declares), [DeliveryOutcome("merged")],
+                       needs_stack=True)  # fmt: skip
     final = f.run()
-    assert final["status"] == "escalated" and "src/colado.py" in final["escalation_reason"]
+    assert final["status"] == "merged", final.get("escalation_reason")
+    ev = [e for e in f.registry.events("CALC-1") if e["rule_id"] == "HARNESS-1"]
+    assert "zap-rules.tsv" in ev[0]["data"]["reasons"][0]
+
+
+def test_qe_missing_phase_script_is_escalated(repo: Path, tmp_path: Path) -> None:
+    def partial(call: AgentCall) -> HarnessOutput:
+        out = _harness(["python"])(call)
+        assert call.cwd is not None
+        (call.cwd / "qa" / "phases" / "python" / "F8.sh").unlink()
+        return HarnessOutput(files_changed=out.files_changed[:-1])
+
+    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"])
+    f, _, _ = _factory(repo, tmp_path, _boot_script(decision, partial), [], needs_stack=True)
+    final = f.run()
+    assert final["status"] == "escalated" and "falta qa/phases/python/F8.sh" in final["escalation_reason"]
 
 
 # ------------------------------------------------------------------ GitHub y Jira (sin red)
