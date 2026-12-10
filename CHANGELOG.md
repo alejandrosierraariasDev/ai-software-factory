@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.29.0 — Una corrección rota de la spec ya no bloquea (SPEC-11)
+FACT-8 se bloqueó en el análisis: la única corrección del PO dejó la spec rota (un criterio «AC-PLACEHOLDER» y criterios en la rebanada equivocada) y, tras quitar lo inválido (SPEC-9), no quedaba nada válido.
+- Regla SPEC-11: si tras SPEC-9 la spec sigue sin ser válida, el orquestador sigue con la última versión válida de la spec de ese item (la que el QE ya revisó), con avisos. Solo se escala si no hubo nunca una versión válida.
+- APRENDIZAJE.md: punto 48.
+
 ## 0.28.1 — Lo que faltaba a FACT-8 para entrar en dev
 Con 0.28.0 la CI de FACT-8 pasó de 11 gates en rojo a 2; las dos que quedaban no dependían del código:
 - `acceptance_criteria_verified_on_app_ratio`: la fábrica ya comprueba cada criterio contra la app arrancada (caja negra del QE) pero solo lo escribía con el nombre del item completo; ahora también con el de la entrega.
