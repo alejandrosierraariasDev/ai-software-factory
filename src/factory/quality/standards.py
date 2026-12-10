@@ -9,7 +9,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-SELF_CHECK_PHASES = ("F1", "F2", "F3")  # las que no necesitan la app arrancada
+SELF_CHECK_PHASES = ("F1", "F2", "F3")  # obligatorias antes de entregar (no necesitan la app arrancada)
+ALL_PHASES = ("F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8")
+HEADER_LINES = 14
 SCRATCH = ("metrics", "reports", "coverage", ".stryker-tmp", "reports-mutation")  # lo que dejan las fases
 
 
@@ -50,6 +52,21 @@ def developer_standards(repo: Path) -> str:
         f"STAGE=dev ITEM=local bash qa/phases/{s}/{ph}.sh"
         for s in stacks for ph in SELF_CHECK_PHASES if (repo / "qa" / "phases" / s / f"{ph}.sh").is_file()
     ]  # fmt: skip
+    headers = []
+    for s in stacks:
+        for ph in ALL_PHASES:
+            f = repo / "qa" / "phases" / s / f"{ph}.sh"
+            if f.is_file():
+                head = [ln[1:].strip() for ln in f.read_text(encoding="utf-8").splitlines()[:40]
+                        if ln.startswith("#") and not ln.startswith("#!")][:HEADER_LINES]  # fmt: skip
+                if head:
+                    headers.append(f"### {s} {ph}\n" + "\n".join(head))
+    if headers:
+        lines += [
+            "",
+            "## Qué mide cada fase y qué espera de tu código (si falta, la gate falla «sin evidencia»)",
+            *headers,
+        ]
     if scripts:
         lines += [
             "",
@@ -57,7 +74,9 @@ def developer_standards(repo: Path) -> str:
             "```", *scripts,
             "python3 qa/evaluate_gates.py --plan qa/gates.json --stage dev --metrics metrics/*.json",
             "```",
-            "Lo que necesita la app arrancada (fases F4–F8) sale aquí «sin evidencia»: se mide después. "
+            "Puedes ejecutar también F4–F8 (construyen la web y la sirven): un «sin evidencia» por algo que "
+            "debes aportar tú (p. ej. «no hay tests de interfaz») hay que arreglarlo; si es por falta "
+            "de Docker o navegador aquí, se mide después. "
             "Todo lo demás tiene que salir OK. Si algo sale MAL, arréglalo y vuelve a medir "
             "antes de terminar. "
             "Lo que dejan estas fases (metrics/, reports/, coverage/…) lo borra la fábrica; no lo declares.",

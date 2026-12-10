@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.28.1 — Lo que faltaba a FACT-8 para entrar en dev
+Con 0.28.0 la CI de FACT-8 pasó de 11 gates en rojo a 2; las dos que quedaban no dependían del código:
+- `acceptance_criteria_verified_on_app_ratio`: la fábrica ya comprueba cada criterio contra la app arrancada (caja negra del QE) pero solo lo escribía con el nombre del item completo; ahora también con el de la entrega.
+- `regression_failures`: la fase F7 del QE pide tests de interfaz en `e2e/` y el Developer no lo sabía. Su encargo trae ahora la cabecera de cada script de fase (qué mide y qué espera encontrar) y puede ejecutar también F4–F8.
+- Una historia que empieza de nuevo sustituye su propia rama `feature/<item>` en GitHub (antes: «non-fast-forward» y bloqueo). dev y main siguen sin poder forzarse.
+- APRENDIZAJE.md: puntos 46 y 47.
+
 ## 0.28.0 — Los mínimos de calidad son parte del desarrollo, no deuda
 Decisión del usuario (2026-12-10): el Developer trabaja con los estándares desde el principio; los intentos de la CI son una red de seguridad, no la forma de llegar al mínimo.
 - El encargo del Developer trae «Mínimos de calidad»: los umbrales técnicos de `qa/gates.json` para dev (sin los que no aplican), el comando de construcción de `qa/publish.json` y los comandos para medirse con las mismas herramientas que la CI (fases F1–F3 del QE + `qa/evaluate_gates.py`).

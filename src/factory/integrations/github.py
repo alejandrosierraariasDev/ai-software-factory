@@ -66,7 +66,10 @@ class GitHubGateway:
         d = gitflow.push_policy(branch, "agent", own_item=item)
         if d.outcome != "allow":
             raise GitHubError("; ".join(d.reasons))
-        self.exec(["git", "-C", workdir, "push", "--set-upstream", "origin", branch])
+        # La rama feature/<item> es solo de este item: si la historia empezó de nuevo, la remota es la
+        # versión vieja y se sustituye (dev y main nunca llegan aquí: push_policy no lo permite).
+        force = ["--force"] if branch.startswith("feature/") else []
+        self.exec(["git", "-C", workdir, "push", *force, "--set-upstream", "origin", branch])
 
     def open_pr(self, head: str, base: str, title: str, body: str) -> str:
         if (
