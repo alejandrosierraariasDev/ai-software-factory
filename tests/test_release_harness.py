@@ -409,3 +409,31 @@ def test_failure_message_of_each_test_is_kept(tmp_path: Path) -> None:
     )
     by_id = {r.test_id: r for r in results}
     assert by_id["TC-CALC-1"].detail is None and "assert 3 == 4" in (by_id["TC-CALC-2"].detail or "")
+
+
+def test_report_folder_is_writable_by_another_user(tmp_path: Path) -> None:
+    seen: list[int] = []
+
+    class Spy(FakeDocker):
+        def __call__(self, cmd: Sequence[str], cwd: Path | None, timeout: int) -> int:
+            if "run" in cmd and any(a.endswith(":/out") for a in cmd):
+                out = Path(next(a.split(":")[0] for a in cmd if a.endswith(":/out")))
+                seen.append(out.stat().st_mode & 0o777)
+            return super().__call__(cmd, cwd, timeout)
+
+    ContainerHarness(exec=Spy()).run(_product(tmp_path), _hidden(tmp_path, "blackbox"), strategy())
+    assert seen == [0o777]
+
+
+def test_no_report_keeps_the_test_output(tmp_path: Path) -> None:
+    class NoReport(FakeDocker):
+        def __call__(self, cmd: Sequence[str], cwd: Path | None, timeout: int) -> int:
+            if "run" in cmd and any(a.endswith(":/out") for a in cmd):
+                out = Path(next(a.split(":")[0] for a in cmd if a.endswith(":/out")))
+                (out / "pytest.log").write_text("PermissionError: [Errno 13] /out/blackbox.xml")
+            return super().__call__(cmd, cwd, timeout)
+
+    results = ContainerHarness(exec=NoReport()).run(
+        _product(tmp_path), _hidden(tmp_path, "blackbox"), strategy()
+    )
+    assert results and all("Errno 13" in (r.detail or "") for r in results)

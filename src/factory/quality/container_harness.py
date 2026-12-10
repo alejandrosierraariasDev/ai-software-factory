@@ -171,7 +171,7 @@ class ContainerHarness:
         if target.exists():
             shutil.rmtree(target)
         shutil.copytree(native, target)
-        out.mkdir(parents=True)
+        _writable_dir(out)
         cmd = [self.docker, "run", "--rm", "-v", f"{work}:/work", "-v", f"{out}:/out", "-w", "/work",
                "--memory", "4g", "--pids-limit", "1024",
                runner.image, "sh", "-c", runner.command]  # fmt: skip
@@ -194,19 +194,31 @@ class ContainerHarness:
                     f"; registro:\n{log}" if log else ""
                 )
                 return False
-            out.mkdir(parents=True)
+            _writable_dir(out)
+            pytest = ("python -m pytest /qe -q -p no:cacheprovider --rootdir /qe "
+                      "--junitxml=/out/blackbox.xml > /out/pytest.log 2>&1")  # fmt: skip
             cmd = [self.docker, "run", "--rm", "--network", f"{project}_default",
                    "-e", f"APP_URL=http://{APP_SERVICE}:{APP_PORT}", "-e", f"APP_HEALTH={APP_HEALTH}",
                    "-v", f"{blackbox}:/qe:ro", "-v", f"{out}:/out", self.qe_image,
-                   "python", "-m", "pytest", "/qe", "-q", "-p", "no:cacheprovider", "--rootdir", "/qe",
-                   "--junitxml=/out/blackbox.xml"]  # fmt: skip
+                   "sh", "-c", pytest]  # fmt: skip
             self.exec(cmd, None, self.timeout_s)
             found = _collect(out, cases, self._details)
             if not found:
-                self._why = "los tests no llegaron a ejecutarse (sin informe)"
+                output = out / "pytest.log"
+                tail = output.read_text(errors="replace")[-DETAIL_LIMIT:] if output.is_file() else ""
+                self._why = "los tests no llegaron a ejecutarse (sin informe)" + (
+                    f"; salida:\n{tail}" if tail else ""
+                )
             return found
         finally:
             self.exec([*base, "down", "-v", "--remove-orphans"], work, 300)
+
+
+def _writable_dir(d: Path) -> None:
+    """Carpeta de informes en la que puede escribir el contenedor aunque corra con otro usuario
+    (el kit del QE usa el uid 1000 y el runner de GitHub el 1001)."""
+    d.mkdir(parents=True, exist_ok=True)
+    d.chmod(0o777)
 
 
 def _has_files(d: Path) -> bool:

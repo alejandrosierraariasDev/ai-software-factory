@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.20.2 — El kit del QE puede escribir su informe en la nube
+- Las seis historias llegaban a las pruebas ocultas con la app arrancada, pero las de caja negra daban «error» sin informe. Causa: el contenedor del kit del QE (uid 1000) no podía escribir en la carpeta de informes, creada por el runner de GitHub (uid 1001). En local los dos uid coinciden y no se veía.
+- Las carpetas de informes se abren a cualquier usuario antes de lanzar el contenedor (caja negra y nativos).
+- La salida de pytest se guarda (`/out/pytest.log`). Si no hay informe, su final va en el `detail` de cada resultado.
+- APRENDIZAJE.md: puntos 22 y 23.
+
 ## 0.20.1 — Las pruebas dicen por qué fallan y la limpieza no rompe la verificación
 - La copia temporal de las pruebas ocultas puede tener ficheros de root creados por los contenedores. Ahora se borra con un contenedor, y un fallo al limpiar ya no tumba la verificación. Por esto se pararon FACT-3 y FACT-4.
 - C10 `TestResult.detail`: el mensaje de cada fallo, sacado del informe JUnit. Si los tests no llegan a ejecutarse, el motivo y las últimas líneas del registro de la app. FACT-5 escaló con 7 «error» sin ningún motivo.
