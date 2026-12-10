@@ -171,6 +171,10 @@ class ContainerHarness:
         if target.exists():
             shutil.rmtree(target)
         shutil.copytree(native, target)
+        nested = target / runner.test_dir  # el QE puso la carpeta en la ruta: no se duplica
+        if nested.is_dir():
+            shutil.copytree(nested, target, dirs_exist_ok=True)
+            shutil.rmtree(target / Path(runner.test_dir).parts[0])
         _writable_dir(out)
         cmd = [self.docker, "run", "--rm", "-v", f"{work}:/work", "-v", f"{out}:/out", "-w", "/work",
                "--memory", "4g", "--pids-limit", "1024",

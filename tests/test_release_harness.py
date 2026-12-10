@@ -437,3 +437,20 @@ def test_no_report_keeps_the_test_output(tmp_path: Path) -> None:
         _product(tmp_path), _hidden(tmp_path, "blackbox"), strategy()
     )
     assert results and all("Errno 13" in (r.detail or "") for r in results)
+
+
+def test_native_tests_with_the_folder_in_their_path_are_not_nested(tmp_path: Path) -> None:
+    repo = _product(tmp_path, stacks=["python"])
+    hidden = tmp_path / "hidden"
+    (hidden / "native" / "tests" / "_qe_hidden").mkdir(parents=True)
+    (hidden / "native" / "tests" / "_qe_hidden" / "conftest.py").write_text("# raíz")
+    seen: list[list[str]] = []
+
+    class Look(FakeDocker):
+        def __call__(self, cmd: Sequence[str], cwd: Path | None, timeout: int) -> int:
+            work = Path(next(a.split(":")[0] for a in cmd if a.endswith(":/work")))
+            seen.append(sorted(str(p.relative_to(work)) for p in (work / "tests").rglob("*.py")))
+            return super().__call__(cmd, cwd, timeout)
+
+    ContainerHarness(exec=Look()).run(repo, hidden, strategy())
+    assert seen == [["tests/_qe_hidden/conftest.py"]]
