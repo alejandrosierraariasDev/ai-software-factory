@@ -91,6 +91,7 @@ class SliceState(TypedDict, total=False):
     strategy_problems: list[str]
     submission_problems: list[str]
     previous_ci: list[str]
+    ci_attempt: int  # vueltas de CI en rojo (cupo propio, 0.27.0)
     po_accepted: bool
     app_ratio: float
     previous_rejections: list[str]
@@ -362,7 +363,7 @@ class Factory:
 
         outcome, gd = plan_gates(
             self.runner,
-            floor_plan(self.config.product, stacks),
+            floor_plan(self.config.product, stacks, api=False),  # solo GitHub Pages: web estática, sin API
             stacks=stacks,  # type: ignore[arg-type]
             spec_facts={"fuentes": sorted(self.workspace.sources())},
             design_facts={"stacks": stacks, "developer_paths": paths},
@@ -896,12 +897,19 @@ class Factory:
         return self._after_ci_failure(state, out, head)
 
     def _ladder(
-        self, state: SliceState, behaviors: list[dict[str, Any]], *, source: str, key: str, reason: str
+        self,
+        state: SliceState,
+        behaviors: list[dict[str, Any]],
+        *,
+        source: str,
+        key: str,
+        reason: str,
+        attempt: int | None = None,
     ) -> SliceState:
         """Misma escalera para cualquier fallo que deba arreglar el Developer (QE, CI o PO)."""
         found = sorted(b["input"] for b in behaviors)
         d = rules.remediation_step(
-            attempt=state.get("attempt", 1),
+            attempt=state.get("attempt", 1) if attempt is None else attempt,
             max_attempts=self.config.max_attempts,
             model_tier=state.get("model_tier", 0),
             has_design=self.config.has_design,
@@ -935,10 +943,14 @@ class Factory:
             Behavior(requirement_id="quality-gate", input=f, expected="gate en verde", actual=f).model_dump()
             for f in failures
         ]
-        return {
-            "head_sha": head,
-            **self._ladder(state, behaviors, source="ci", key="previous_ci", reason=out.detail),
-        }
+        # La CI tiene su propio cupo: lo que solo se ve en la CI llega cuando el Developer ya ha gastado sus
+        # intentos con el QE. Cada vuelta de CI le da una ronda nueva de intentos (0.27.0).
+        ci_round = state.get("ci_attempt", 0) + 1
+        nxt = self._ladder(
+            state, behaviors, source="ci", key="previous_ci", reason=out.detail, attempt=ci_round
+        )
+        fresh: SliceState = {"attempt": 0} if nxt.get("next") == "implement" else {}
+        return {"head_sha": head, "ci_attempt": ci_round, **nxt, **fresh}
 
     # ================================================================== aceptación a ciegas del PO
     def acceptance(self, state: SliceState) -> SliceState:

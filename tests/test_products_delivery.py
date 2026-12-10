@@ -516,3 +516,43 @@ def test_publish_pages_enables_pages_and_waits_for_the_dev_run() -> None:
     assert any("-X POST repos/o/p/pages -f build_type=workflow" in c for c in flat)  # activa Pages
     assert any("deployment-branch-policies -f name=dev" in c for c in flat)  # dev puede publicar
     assert any(c.startswith("gh workflow run pages.yml") for c in flat)  # lo lanza si no había flujo
+
+
+def test_red_ci_after_the_developer_used_all_attempts_still_goes_back(repo: Path, tmp_path: Path) -> None:
+    """FACT-8: el Developer gastó sus intentos con el QE y la CI (que solo ve las gates) lo paró en seco.
+    La CI tiene su propio cupo: el Developer recibe lo que falló y una ronda nueva de intentos."""
+    from tests.test_workflow_e2e import BUGGY_CODE, FAIL
+
+    def fix(call: AgentCall) -> DeveloperOutput:
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE)
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    def fix_from_ci(call: AgentCall) -> DeveloperOutput:
+        assert "mutation_score_new_code" in call.prompt
+        assert call.cwd is not None
+        (call.cwd / "tests" / "test_more.py").write_text("def test_x():\n    assert True\n")
+        return DeveloperOutput(files_changed=[FileChange(path="tests/test_more.py", change="add")])
+
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE), fix, fix_from_ci],
+        "qe_verifier": [FAIL, PASS, PASS],
+    }
+    f, pub, _ = _factory(repo, tmp_path, script, [RED, DeliveryOutcome("merged")], max_attempts=2)
+    final = f.run()
+    assert final["status"] == "merged"
+    assert len(pub.delivered) == 2
+
+
+def test_static_web_without_api_does_not_require_api_gates() -> None:
+    from factory.quality.gates import NO_API_EXEMPTIONS, below_floor, export_plan, floor_plan
+
+    plan = floor_plan("p", ["typescript"], api=False)
+    names = {g.name for g in plan.gates}
+    assert not names & NO_API_EXEMPTIONS and "lint_errors" in names
+    assert below_floor(plan) == []
+    exported = export_plan(plan)
+    assert exported["api"] is False and "idor_failures" in exported["exemptions"]
+    assert not {g["name"] for g in exported["gates"]} & NO_API_EXEMPTIONS  # type: ignore[union-attr]
+    assert exported["ratchet_exemptions"] == []
+    assert "idor_failures" in {g.name for g in floor_plan("p", ["typescript"]).gates}  # con API, se exigen
