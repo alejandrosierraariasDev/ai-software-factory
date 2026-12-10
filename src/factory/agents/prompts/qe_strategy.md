@@ -16,3 +16,12 @@ Recibes el stack del producto (si ya está fijado) y el contrato de la app. Tus 
 - **`native` (solo si hace falta comprobar algo que no se ve desde fuera):** en el framework del stack, en la carpeta que te indique el mensaje. Se inyectan en una copia desechable del proyecto.
 
 Si el producto aún no tiene stack ni app (primer item), escribe igualmente los tests `blackbox` contra el contrato de la app: el Developer debe entregarla así.
+
+## Dobles de prueba de las dependencias externas
+
+Si un criterio exige que una dependencia externa falle (apagada, con error, lenta) o cambie sus datos, no dependas del servicio real: escribe un **doble** siguiendo `dobles_de_prueba` del mensaje, para una dependencia de `dependencias_externas`.
+- **El doble:** un fichero `doubles/<dependencia>.py`, de la suite `blackbox`.
+- **Qué hace la fábrica:** lo arranca junto a la app y apunta la app a él.
+- **Cómo lo controlan tus tests:** con sus rutas `/__qe/…`, en la URL de la variable `QE_DOUBLE_<DEPENDENCIA>`.
+
+El doble no es un test: no lleva ID de caso ni aparece en `test_cases`.

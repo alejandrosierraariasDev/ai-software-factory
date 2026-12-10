@@ -13,6 +13,17 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.22.0 — Dobles de prueba controlables para las dependencias externas
+Decisión del usuario (2026-12-10), a raíz de FACT-5: las pruebas tienen que poder simular que el INE falla.
+- **Architect:** `StackDecisionOutput.dependencies` declara cada dependencia externa y la variable de entorno de la que la app lee su URL. Se guarda en `qa/dependencies.json`.
+- **Developer:** recibe esas dependencias como obligatorias: la URL sale siempre de la variable, sin valor fijo en el código.
+- **QE:** recibe las dependencias y el contrato de los dobles.
+  - Puede escribir `doubles/<dependencia>.py` en la suite de caja negra: un servidor con `PORT`, `PATH`, control en `/__qe/…` y salud en `GET /__qe/health`.
+  - Sus tests encuentran el doble en `QE_DOUBLE_<DEP>`.
+- **Harness:** arranca cada doble como servicio `double-<dep>` con un compose adicional, apunta la variable de la app a él y no ejecuta los dobles como tests.
+- Probado con Docker real: app y doble, apagando y encendiendo la dependencia.
+- APRENDIZAJE.md: puntos 31 (resuelto), 32 y 33.
+
 ## 0.21.1 — La fábrica aguanta las caídas de Jira
 - Jira dio errores 503 durante horas y rompió dos vueltas. Las llamadas a Jira reintentan los errores pasajeros (429 y 5xx, y fallos de red) con esperas de 5 s a 2 min.
 - Si al final de una vuelta no se puede saber si queda trabajo, se lanza otra vuelta igualmente.

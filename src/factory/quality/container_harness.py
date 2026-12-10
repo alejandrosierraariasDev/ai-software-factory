@@ -15,6 +15,7 @@ Los resultados salen de informes JUnit XML o TRX, no de lo que diga nadie.
 from __future__ import annotations
 
 import json
+import re
 import shlex
 import shutil
 import subprocess
@@ -32,6 +33,23 @@ APP_SERVICE = "app"
 APP_PORT = 8080
 APP_HEALTH = "/health"
 COMPOSE_FILES = ("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml")
+DOUBLES_DIR = "doubles"  # dentro de la suite de caja negra: doubles/<dependencia>.py
+DOUBLES_CONTRACT = {
+    "para_que": "simular una dependencia externa (apagada, con error, lenta o con otros datos) "
+    "en los tests de caja negra",
+    "fichero": "test_files con suite 'blackbox' y path 'doubles/<dependencia>.py' "
+    "(el nombre de dependencias_externas)",
+    "servidor": "script de Python (biblioteca estándar y el kit del QE) que sirve la API de la "
+    "dependencia en el puerto de su constante PORT = <número> y con el prefijo de su constante "
+    "PATH = '<ruta>' (o '')",
+    "control": "tú defines el control en rutas /__qe/… del mismo puerto (p. ej. POST /__qe/mode); "
+    "obligatorio GET /__qe/health → 200",
+    "en_tus_tests": "variable QE_DOUBLE_<DEPENDENCIA en mayúsculas> con la URL base del doble "
+    "(http://double-<dep>:<PORT>)",
+    "la_app": "la fábrica pone la variable de entorno de la dependencia a http://double-<dep>:<PORT><PATH>",
+}
+_DOUBLE_PORT = re.compile(r"^PORT\s*=\s*(\d{2,5})\s*$", re.M)
+_DOUBLE_PATH = re.compile(r"^PATH\s*=\s*[\"']([^\"']*)[\"']\s*$", re.M)
 
 Exec = Callable[[Sequence[str], Path | None, int], int]
 
@@ -99,6 +117,48 @@ def _run(cmd: Sequence[str], cwd: Path | None, timeout_s: int) -> int:
         ).returncode
     except subprocess.TimeoutExpired:
         return 124
+
+
+def read_dependencies(repo: Path) -> dict[str, str]:
+    """Dependencias externas declaradas por el Architect: nombre → variable de entorno con su URL."""
+    f = repo / "qa" / "dependencies.json"
+    return dict(json.loads(f.read_text(encoding="utf-8"))) if f.is_file() else {}
+
+
+def doubles_override(repo: Path, blackbox: Path) -> tuple[dict[str, object], dict[str, str]]:
+    """Compose extra que arranca los dobles del QE y apunta la app a ellos; y las variables para los tests."""
+    deps = read_dependencies(repo)
+    services: dict[str, object] = {}
+    app_env: dict[str, str] = {}
+    test_env: dict[str, str] = {}
+    folder = blackbox / DOUBLES_DIR
+    for name, env in sorted(deps.items()):
+        script = folder / f"{name}.py"
+        if not script.is_file():
+            continue
+        text = script.read_text(encoding="utf-8")
+        port = int(m.group(1)) if (m := _DOUBLE_PORT.search(text)) else 8000
+        path = m.group(1) if (m := _DOUBLE_PATH.search(text)) else ""
+        host = f"double-{name.replace('_', '-')}"
+        services[host] = {
+            "image": "__QE_IMAGE__",
+            "command": ["python", f"/doubles/{name}.py"],
+            "volumes": [f"{folder}:/doubles:ro"],
+            "healthcheck": {
+                "test": ["CMD", "python", "-c", "import urllib.request as u; "
+                         f"u.urlopen('http://localhost:{port}/__qe/health', timeout=3)"],
+                "interval": "2s", "timeout": "3s", "retries": 15,
+            },
+        }  # fmt: skip
+        app_env[env] = f"http://{host}:{port}{path}"
+        test_env[f"QE_DOUBLE_{name.upper()}"] = f"http://{host}:{port}"
+    if not services:
+        return {}, {}
+    app = {
+        "environment": app_env,
+        "depends_on": {h: {"condition": "service_healthy"} for h in services},
+    }
+    return {"services": {APP_SERVICE: app, **services}}, test_env
 
 
 def read_stacks(repo: Path) -> list[str]:
@@ -190,6 +250,12 @@ class ContainerHarness:
             return False
         project = f"qe-{uuid.uuid4().hex[:10]}"
         base = [self.docker, "compose", "-p", project, "-f", str(compose)]
+        override, test_env = doubles_override(work, blackbox)
+        if override:  # dobles del QE en lugar de las dependencias reales
+            extra = work / "compose.qe-doubles.json"  # JSON es YAML válido para compose
+            extra.write_text(json.dumps(override).replace("__QE_IMAGE__", self.qe_image))
+            base += ["-f", str(extra)]
+            self._say(f"dobles de prueba: {', '.join(sorted(test_env))}")
         try:
             if self.exec([*base, "up", "-d", "--build", "--wait"], work, self.timeout_s) != 0:
                 self._say("la app no arranca o no pasa su healthcheck")
@@ -199,10 +265,11 @@ class ContainerHarness:
                 )
                 return False
             _writable_dir(out)
-            pytest = ("python -m pytest /qe -q -p no:cacheprovider --rootdir /qe "
+            pytest = (f"python -m pytest /qe -q -p no:cacheprovider --rootdir /qe --ignore=/qe/{DOUBLES_DIR} "
                       "--junitxml=/out/blackbox.xml > /out/pytest.log 2>&1")  # fmt: skip
             cmd = [self.docker, "run", "--rm", "--network", f"{project}_default",
                    "-e", f"APP_URL=http://{APP_SERVICE}:{APP_PORT}", "-e", f"APP_HEALTH={APP_HEALTH}",
+                   *(a for k, v in sorted(test_env.items()) for a in ("-e", f"{k}={v}")),
                    "-v", f"{blackbox}:/qe:ro", "-v", f"{out}:/out", self.qe_image,
                    "sh", "-c", pytest]  # fmt: skip
             self.exec(cmd, None, self.timeout_s)
