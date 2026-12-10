@@ -148,6 +148,28 @@ def test_lying_developer_is_escalated(repo: Path, tmp_path: Path) -> None:
     ]  # 2 reintentos y escalado
 
 
+def test_false_claim_retries_do_not_use_up_the_developer_attempts(repo: Path, tmp_path: Path) -> None:
+    """FACT-2: dos entregas mal declaradas gastaban los intentos y el primer fallo de la verificación
+    escalaba sin que el Developer lo viera. Ahora el fallo vuelve al Developer."""
+
+    def fix(call: AgentCall) -> DeveloperOutput:
+        assert "devuelve 3.5" in call.prompt
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE)
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    liar = developer(BUGGY_CODE, lie=True)
+    script = base_script() | {
+        "developer": [liar, liar, developer(BUGGY_CODE), fix],
+        "qe_verifier": [FAIL, PASS],
+    }
+    f, _ = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    kinds = [e["rule_id"] for e in f.registry.events("CALC-1") if e["kind"] == "remediation"]
+    assert kinds and "FIX-7" not in kinds
+
+
 def test_qe_and_rules_disagree_triggers_second_qe(repo: Path, tmp_path: Path) -> None:
     script = base_script() | {
         "developer": [developer(GOOD_CODE)],
@@ -258,7 +280,13 @@ def test_developer_retry_gets_the_reasons(repo: Path, tmp_path: Path) -> None:
     def honest(call: AgentCall) -> DeveloperOutput:
         assert call.cwd is not None
         (call.cwd / "src" / "calc.py").write_text(GOOD_CODE + "\n")
-        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+        # declara todo el intento, también lo que dejó la entrega rechazada en la rama
+        return DeveloperOutput(
+            files_changed=[
+                FileChange(path="src/calc.py", change="add"),
+                FileChange(path="tests/test_calc.py", change="add"),
+            ]
+        )
 
     script = base_script() | {"developer": [liar, honest], "qe_verifier": [PASS]}
     f, runner = build(repo, tmp_path, script)

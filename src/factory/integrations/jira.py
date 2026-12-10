@@ -24,6 +24,7 @@ Transport = Callable[[str, str, dict[str, Any] | None], dict[str, Any]]
 
 # Lo que la fábrica escribe en Jira lleva esta firma; así distingue sus comentarios de los de una persona.
 _SIGNATURE = re.compile(r"— Factory [^\n]*\(rol: ")
+_BOARD_LINE = re.compile(r"^\s*\d\d/\d\d \d\d:\d\d · ")  # las líneas del tablero (0.26.0) son de la fábrica
 TEXT_ATTACHMENT = (".md", ".txt", ".vtt", ".srt", ".csv", ".json")
 
 
@@ -174,6 +175,7 @@ class JiraGateway:
         item: str | None = None,
         labels: tuple[str, ...] = (),
         priority: str | None = None,
+        parent: str | None = None,
     ) -> dict[str, Any]:
         fields: dict[str, Any] = {
             "project": {"key": self.project},
@@ -184,6 +186,8 @@ class JiraGateway:
         }
         if priority:
             fields["priority"] = {"name": priority}
+        if parent:
+            fields["parent"] = {"key": parent}
         return self._send(role, "jira_create", "POST", "/issue", {"fields": fields})
 
     def search(
@@ -208,6 +212,51 @@ class JiraGateway:
                 self.transition(role, key, str(t["id"]))
                 return True
         return False
+
+    # ------------------------------------------------------------------ tablero (0.26.0)
+    def setup_call(self, method: str, path: str, body: dict[str, Any] | None) -> Any:
+        """Llamada de administración para `factory jira preparar` (estados, flujo y campo)."""
+        return (self.transport or self._http)(method, path, body)
+
+    def go_to(self, role: str, key: str, state: str) -> bool:
+        """Mueve la historia al estado con una llamada. Las transiciones globales del tablero son las mismas
+        para todas las historias: se leen una vez y se recuerdan. «Por hacer» y «Finalizada» se buscan por
+        su categoría, porque Jira las muestra traducidas."""
+        cache: dict[str, str] = self.__dict__.setdefault("_to_state", {})
+        alias = {"por hacer": "@new", "finalizada": "@done"}
+
+        def lookup() -> str | None:
+            return cache.get(state.lower()) or cache.get(alias.get(state.lower(), "-"))
+
+        if lookup() is None:  # la lista de una historia no trae el paso a su propio estado: se relee
+            options = self._send(role, "jira_read", "GET", f"/issue/{key}/transitions", None)
+            for t in options.get("transitions", []):
+                to = t.get("to", {})
+                cache.setdefault(str(to.get("name", "")).lower(), str(t["id"]))
+                cat = to.get("statusCategory", {}).get("key")
+                if cat in ("new", "done"):
+                    cache.setdefault(f"@{cat}", str(t["id"]))
+        tid = lookup()
+        if tid is None:
+            return False
+        try:
+            self.transition(role, key, tid)
+        except Exception:  # noqa: BLE001 - una transición desde un estado sin ese paso: se vuelve a leer
+            self.__dict__["_to_state"] = {}
+            return False
+        return True
+
+    def set_agent(self, role: str, key: str, field_id: str | None, agent: str, line: str) -> None:
+        """Campo «Agente» y una línea corta de comentario, en una sola llamada."""
+        body: dict[str, Any] = {"update": {"comment": [{"add": {"body": _adf(line)}}]}}
+        if field_id:
+            body["fields"] = {field_id: agent}
+        self._send(role, "jira_edit", "PUT", f"/issue/{key}", body)
+
+    def field_id(self, name: str) -> str | None:
+        found = (self.transport or self._http)("GET", "/field", None)
+        items = found if isinstance(found, list) else found.get("fields", [])
+        return next((str(f["id"]) for f in items if f.get("custom") and f.get("name") == name), None)
 
     def labels(self, role: str, key: str, *, add: tuple[str, ...] = (), remove: tuple[str, ...] = ()) -> None:
         ops = [{"add": a} for a in add] + [{"remove": r} for r in remove]
@@ -258,7 +307,7 @@ def issue_sources(issue: dict[str, Any], jira: JiraGateway | None = None) -> dic
     human = [
         adf_text(c.get("body")).strip()
         for c in (fields.get("comment") or {}).get("comments", [])
-        if not _SIGNATURE.search(adf_text(c.get("body")))
+        if not _SIGNATURE.search(adf_text(c.get("body"))) and not _BOARD_LINE.match(adf_text(c.get("body")))
     ]
     if any(human):
         sources[f"jira://{key}/respuestas"] = "\n\n---\n\n".join(h for h in human if h) + "\n"

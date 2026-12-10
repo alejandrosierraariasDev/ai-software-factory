@@ -49,7 +49,7 @@ def write_skeleton(target: Path, product: str) -> list[Path]:
     return created
 
 
-MANAGED = ("qa/run-phases.sh", ".github/workflows/pipeline.yml")
+MANAGED = ("qa/run-phases.sh", ".github/workflows/pipeline.yml", ".github/workflows/pages.yml")
 
 
 def refresh_managed_files(target: Path, product: str) -> None:

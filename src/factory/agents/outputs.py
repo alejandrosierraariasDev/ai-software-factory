@@ -120,6 +120,16 @@ class StackDecisionOutput(Strict):
         "nombre corto en minúsculas → variable de entorno de la que la app lee su URL "
         "(p. ej. {'ine_mcp': 'INE_MCP_URL'}). En las pruebas ocultas la fábrica la apunta a un doble del QE",
     )
+    publish_build: str = Field(
+        default="",
+        description="Orden de shell que construye la web ESTÁTICA que se publica en GitHub Pages, desde la "
+        "raíz del repo en ubuntu-latest con Node 22 y Python 3.12 (p. ej. 'npm ci && npm run build'). Si "
+        "necesita datos externos, los obtiene aquí, en la construcción",
+    )
+    publish_dir: str = Field(
+        default="",
+        description="Carpeta que deja publish_build con index.html (p. ej. 'dist'); la sirve GitHub Pages",
+    )
     rationale: str | None = argument(None, description="Opcional; nunca llega a otro agente")
 
 
@@ -159,6 +169,6 @@ class TriageOutput(Strict):
     single: bool = Field(description="true si la petición ya es UNA entrega pequeña")
     slices: list[SliceProposal]
     open_questions: list[str] = Field(
-        default_factory=list, description="Solo lo que sin respuesta de una persona impide trocear"
+        default_factory=list, description="Dudas resueltas con un supuesto (solo constancia: no paran nada)"
     )
     reasoning: str = argument("")
