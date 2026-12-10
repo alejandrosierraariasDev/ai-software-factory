@@ -49,7 +49,7 @@ Código: `src/factory/control_plane/gitflow.py`, `identity.py`, `src/factory/int
 | GIT-10 | Borrar `dev` o `main` |
 | RELEASE-1..8 | Las condiciones de `dev` → `main` |
 | ACCEPT-1..3 | Aceptación a ciegas del PO: aceptada, rechazada (vuelve al Developer) o incoherente con la evidencia |
-| STACK-1..2 / HARNESS-1..2 | Stack aceptado o rechazado; harness del QE aceptado o escalado (escribió fuera de `qa/phases/`, faltan fases o declaró algo distinto de git) |
+| STACK-1..2 / HARNESS-1..2 | Stack aceptado o rechazado; harness del QE aceptado o escalado (escribió fuera de `qa/phases/`, o faltan fases; si declara algo distinto de git se avisa y manda git) |
 
 En GitHub se refuerzan con protección de rama en `dev` y `main`: PR obligatoria, checks obligatorios, sin force-push y sin borrado (`scripts/protect_branches.sh <owner/repo> "<check>"...`).
 
