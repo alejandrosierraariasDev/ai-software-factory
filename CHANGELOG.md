@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.24.0 — Manda git en el arnés del QE
+A raíz de FACT-4 (2026-12-10): se escaló porque el QE declaró un fichero (`zap-rules.tsv`) que git no veía cambiado.
+- **HARNESS-1** acepta el arnés aunque la lista de ficheros declarada no coincida con git. La diferencia queda como aviso en el evento, y manda git.
+- **HARNESS-2** solo escala si el QE escribió fuera de `qa/phases/` o falta algún script de fase.
+- APRENDIZAJE.md: punto 37.
+
 ## 0.23.0 — Ir rápido y sin bloqueos
 Decisión del usuario (2026-12-10). Tras dos días sin nada construido, el 70 % de las llamadas a agentes eran el PO y el QE discutiendo la spec. El usuario aprobó los cuatro cambios:
 - **La especificación nunca bloquea (SPEC-10):** el QE revisa una vez y el PO corrige una vez. La corrección pasa a construirse sin otra revisión, y lo que señaló el QE queda como aviso en el ticket.
