@@ -852,7 +852,8 @@ class Factory:
             strategy_check=verify_strategy(strat, spec),
             po_acceptance=state.get("po_accepted"),
         )
-        if "app_ratio" in state:
+        if "app_ratio" in state:  # criterios comprobados contra la app arrancada (caja negra del QE)
+            metrics["acceptance_criteria_verified_on_app_ratio"] = state["app_ratio"]
             metrics["item_acceptance_criteria_verified_on_app_ratio"] = state["app_ratio"]
         return metrics
 
