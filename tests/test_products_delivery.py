@@ -556,3 +556,24 @@ def test_static_web_without_api_does_not_require_api_gates() -> None:
     assert not {g["name"] for g in exported["gates"]} & NO_API_EXEMPTIONS  # type: ignore[union-attr]
     assert exported["ratchet_exemptions"] == []
     assert "idor_failures" in {g.name for g in floor_plan("p", ["typescript"]).gates}  # con API, se exigen
+
+
+def test_developer_gets_quality_minimums_and_self_check(tmp_path: Path) -> None:
+    """0.28.0: los mínimos de la CI llegan al Developer en su encargo, con cómo medirlos él mismo."""
+    from factory.quality.gates import export_plan, floor_plan
+    from factory.quality.standards import developer_standards
+
+    assert developer_standards(tmp_path) == ""  # sin plan de gates, nada que añadir
+    qa = tmp_path / "qa"
+    (qa / "phases" / "typescript").mkdir(parents=True)
+    for ph in ("F1", "F2", "F3", "F4"):
+        (qa / "phases" / "typescript" / f"{ph}.sh").write_text("true\n")
+    (qa / "gates.json").write_text(json.dumps(export_plan(floor_plan("p", ["typescript"], api=False))))
+    (qa / "stack.json").write_text(json.dumps({"stacks": ["typescript"]}))
+    (qa / "publish.json").write_text(json.dumps({"build": "npm run build", "dir": "dist"}))
+    text = developer_standards(tmp_path)
+    assert "lint_errors ≤ 0" in text and "line_coverage_new_code ≥ 0.9" in text
+    assert "idor_failures" not in text  # sin API no aplica
+    assert "`npm run build`" in text
+    assert "qa/phases/typescript/F2.sh" in text and "F4.sh" not in text
+    assert "evaluate_gates.py" in text

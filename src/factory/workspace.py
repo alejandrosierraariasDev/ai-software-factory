@@ -143,6 +143,12 @@ class GitWorkspace:
         self._git("checkout", "-B", branch, base)
         return self.head()
 
+    def discard_untracked(self, paths: tuple[str, ...]) -> None:
+        """Borra lo no versionado (también lo ignorado) bajo esas rutas: restos de mediciones locales."""
+        present = [p for p in paths if (self.repo / p).exists()]
+        if present:
+            self._git("clean", "-fdxq", "--", *present)
+
     def commit_all(
         self,
         *,
