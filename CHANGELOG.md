@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.26.1 — El preparador de Jira recupera «Por hacer»
+Al limpiar el proyecto, el flujo de FACT se quedó sin «Tareas por hacer» y las historias nuevas nacían en Análisis.
+- `factory jira preparar`: si el flujo no tiene un estado de la categoría «por hacer», recupera el global (o lo crea) y lo hace inicial, con su transición global. Las historias nuevas empiezan siempre en «Por hacer».
+- APRENDIZAJE.md: punto 42.
+
 ## 0.26.0 — Tablero de Jira, conversaciones fuera de Jira, GitHub Pages y vigilante
 Decisión del usuario (2026-12-10): no se veía qué agente tenía cada historia ni en qué estado estaba, salvo leyendo comentarios. Entran las mejoras M1 a M6, todas a la vez.
 - **Tablero de Jira (M1):**

@@ -46,6 +46,18 @@ def ensure_statuses(call: Call, log: Callable[[str], None] = print) -> dict[str,
     return {n: str(have[n.lower()]["id"]) for n, _ in NEW_STATES}
 
 
+def _category(status: dict[str, Any]) -> str:
+    cat = status.get("statusCategory")
+    return str(cat.get("key") if isinstance(cat, dict) else cat).upper().replace("NEW", "TODO")
+
+
+def ensure_todo(call: Call) -> dict[str, Any]:
+    """Crea el estado global «Por hacer» si no existe ninguno de esa categoría."""
+    new = {"name": "Por hacer", "statusCategory": "TODO", "description": "Tablero de la fábrica"}
+    call("POST", "/statuses", {"scope": {"type": "GLOBAL"}, "statuses": [new]})
+    return _statuses_by_name(call)["por hacer"]
+
+
 def _workflow_name(call: Call, project: str) -> str:
     pid = call("GET", f"/project/{project}", None)["id"]
     schemes = call("GET", f"/workflowscheme/project?projectId={pid}", None)["values"]
@@ -62,16 +74,36 @@ def ensure_workflow(
     wf = got["workflows"][0]
     statuses = {s["statusReference"]: s for s in wf["statuses"]}
     defs = {s["id"]: s for s in got.get("statuses", [])}
-    todo = next(s["id"] for s in defs.values() if s["statusCategory"] == "TODO")
+    changed = False
+    todo = next((s["id"] for s in defs.values() if s["statusCategory"] == "TODO"), None)
+    if todo is None:  # alguien quitó «Por hacer» del flujo: se recupera el estado global de esa categoría
+        found = [s for s in _statuses_by_name(call).values() if _category(s) == "TODO"]
+        found.sort(
+            key=lambda s: (s["name"].lower() not in ("to do", "tareas por hacer", "por hacer"), s["id"])
+        )
+        if not found:
+            ids_new = ensure_todo(call)
+            found = [ids_new]
+        pick = found[0]
+        todo = str(pick["id"])
+        defs[todo] = {"id": todo, "statusReference": todo, "name": pick["name"], "statusCategory": "TODO",
+                      "scope": {"type": "GLOBAL"}}  # fmt: skip
+        statuses[todo] = {"statusReference": todo, "layout": {"x": 0.0, "y": 80.0}, "properties": {},
+                          "deprecated": False}  # fmt: skip
+        changed = True
+        log(f"flujo «{name}»: recuperado el estado «{pick['name']}» (por hacer)")
     done = next(s["id"] for s in defs.values() if s["statusCategory"] == "DONE")
     targets = [*ids.values(), todo, done]
-    changed = False
     for n, sid in enumerate(ids.values()):
         if sid not in statuses:
             layout = {"x": 300.0 * (n % 5), "y": 500.0 + 120 * (n // 5)}
             statuses[sid] = {"statusReference": sid, "layout": layout, "properties": {}, "deprecated": False}
             changed = True
     transitions = list(wf["transitions"])
+    for t in transitions:  # las historias nuevas empiezan en «Por hacer»
+        if t["type"] == "INITIAL" and t["toStatusReference"] != todo:
+            t["toStatusReference"] = todo
+            changed = True
     globals_to = {t["toStatusReference"] for t in transitions if t["type"] == "GLOBAL"}
     used = {int(t["id"]) for t in transitions}
     done_actions: list[dict[str, Any]] = next(
