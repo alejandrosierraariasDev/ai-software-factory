@@ -139,7 +139,27 @@ class GitHubGateway:
         """Descarga la evidencia de la CI y devuelve qué gates fallaron (lista vacía si no hay informe)."""
         from factory.control_plane.publisher import read_gate_report
 
-        return [line for d in self._download(failed_checks) for line in read_gate_report(d)]
+        gates = [line for d in self._download(failed_checks) for line in read_gate_report(d)]
+        return gates + self.log_errors(failed_checks)
+
+    def log_errors(self, failed_checks: list[dict[str, str]], limit: int = 25) -> list[str]:
+        """Líneas de error del registro de la CI (p. ej. «Missing script: build»): el porqué de una gate
+        «sin evidencia», para que el Developer sepa qué arreglar."""
+        runs = {m.group(1) for c in failed_checks if (m := re.search(r"/runs/(\d+)", c.get("link", "")))}
+        out: list[str] = []
+        for run in sorted(runs):
+            try:
+                log = self.exec(["gh", "run", "view", run, "--repo", self.repo, "--log-failed"])
+            except GitHubError:
+                continue
+            for line in log.splitlines():
+                text = line.split("\t")[-1]
+                text = re.sub(r"^\S+Z ", "", text).strip()
+                if ("##[error]" in text or "npm error" in text) and "Process completed" not in text:
+                    text = "CI: " + text.replace("##[error]", "").strip()
+                    if text not in out:
+                        out.append(text[:300])
+        return out[:limit]
 
     def branch_sha(self, branch: str) -> str:
         return self.exec(["gh", "api", f"repos/{self.repo}/branches/{branch}", "--jq", ".commit.sha"])
