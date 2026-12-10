@@ -164,11 +164,21 @@ def test_spec_with_invented_quote_never_reaches_development(repo: Path, tmp_path
         }
     )
     invented = bad.model_copy(update={"requirements": [req, bad.requirements[1]]})
-    f, runner = build(repo, tmp_path, {"po": [invented, invented, invented]})
+    script = {
+        "po": [invented, invented, invented],
+        "qe_blind": [BLIND],
+        "qe_compare": [MATCH],
+        "qe_strategy": [STRATEGY, STRATEGY],  # aún cita el criterio quitado: no vale
+    }
+    f, runner = build(repo, tmp_path, script)
     final = f.run()
     assert final["status"] == "escalated"
-    assert {c.role for c in runner.calls} == {"po"}
-    assert isinstance(f.registry.get("C04-CALC-1"), RequirementsSpecification)
+    assert "developer" not in {c.role for c in runner.calls}
+    # SPEC-9: tras la última ronda, lo que no tiene cita literal se quita; el resto lo revisa el QE
+    spec = f.registry.get_typed(RequirementsSpecification, "C04-CALC-1")
+    assert [r.id for r in spec.payload.requirements] == ["REQ-CALC-2"]
+    assert spec.envelope.produced_by.agent == "orchestrator"
+    assert any(e["rule_id"] == "SPEC-9" for e in f.registry.events("CALC-1"))
 
 
 def _with_unsourced_criterion() -> Any:
@@ -317,3 +327,18 @@ def test_strategy_invalid_twice_says_why(repo: Path, tmp_path: Path) -> None:
     final = f.run()
     assert final["status"] == "escalated"
     assert "ac_not_covered" in final["escalation_reason"]
+
+
+def test_developer_retry_gets_the_reasons(repo: Path, tmp_path: Path) -> None:
+    liar = developer(GOOD_CODE, lie=True)
+
+    def honest(call: AgentCall) -> DeveloperOutput:
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE + "\n")
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    script = base_script() | {"developer": [liar, honest], "qe_verifier": [PASS]}
+    f, runner = build(repo, tmp_path, script)
+    assert f.run()["status"] == "merged"
+    prompts = [c.prompt for c in runner.calls if c.role == "developer"]
+    assert "no pasó la verificación" not in prompts[0] and "no pasó la verificación" in prompts[1]

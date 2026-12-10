@@ -86,6 +86,7 @@ class SliceState(TypedDict, total=False):
     stack_attempts: int
     stack_problems: list[str]
     strategy_problems: list[str]
+    submission_problems: list[str]
     disputes: list[str]
     arbitrated: bool
     arbitration_attempts: int
@@ -490,6 +491,8 @@ class Factory:
         self._event("spec_gate", "orchestrator", d)
         if d.action == "strip_unsupported" and review is not None:
             return self._strip_unsupported(review)
+        if d.action == "strip_unquoted":
+            return self._strip_unquoted(state, ver)
         if d.action == "arbitrate" and review is not None:
             return {"next": "arbitrate", "disputes": list(d.reasons)}
         nxt = {"allow": "strategy", "deny": "specify", "escalate": "escalate"}[d.outcome]
@@ -521,6 +524,34 @@ class Factory:
         if not ok:
             return {"next": "escalate", "escalation_reason": "; ".join(d.reasons)}
         return {"next": "strategy"}
+
+    def _strip_unquoted(self, state: SliceState, ver: VerificationResult) -> SliceState:
+        """SPEC-9: quita los elementos cuya cita no está en la fuente; el QE revisa la spec resultante."""
+        from factory.control_plane.spec_trim import strip_unsupported
+
+        spec = self._spec()
+        refs = {v.field.split(".")[0] for v in ver.violations}
+        payload, removed = strip_unsupported(spec.payload, refs)
+        trimmed = RequirementsSpecification(
+            envelope=self._envelope(
+                "C04", f"C04-{self.config.item}", "orchestrator", None, [spec.envelope.ref]
+            ),
+            payload=payload,
+        )
+        again = verify_spec(trimmed, self.workspace.sources())
+        ok = again.ok and bool(payload.requirements)
+        self.registry.publish(trimmed)
+        d = rules.Decision(
+            "allow" if ok else "escalate", "compare" if ok else "escalate", "SPEC-9",
+            tuple(f"quitado sin cita literal: {r}" for r in removed)
+            if ok else ("tras quitar lo que no tiene cita literal la spec no es válida",
+                        *(f"{v.code}:{v.field}" for v in again.violations)),
+        )  # fmt: skip
+        self._event("spec_trim", "orchestrator", d, contract=trimmed.envelope.ref, removed=removed)
+        if not ok:
+            return {"next": "escalate", "escalation_reason": "; ".join(d.reasons)}
+        nxt = "compare" if state.get("blind") else "blind"  # la lectura a ciegas va antes de ver la spec
+        return {"next": nxt, "spec_ok": True, "spec_violations": []}
 
     def arbitrate(self, state: SliceState) -> SliceState:
         """SPEC-8: el Architect decide cada punto en disputa entre PO y QE, con cita literal de la fuente."""
@@ -637,6 +668,12 @@ class Factory:
                 if state.get("behaviors")
                 else ""
             )
+            + (
+                "\n# Tu entrega anterior no pasó la verificación; corrige esto\n"
+                f"{self._dump(state['submission_problems'])}\n"
+                if state.get("submission_problems")
+                else ""
+            )
         )
         try:
             res = self._call("developer", prompt, model=model, cwd=True, write_paths=self._allowed(state))
@@ -686,14 +723,20 @@ class Factory:
                 rules.Decision("deny", d.action, d.row_id, tuple(v.code for v in ver.violations)),
             )
             nxt = "implement" if d.action == "retry_new_session" else "escalate"
+            problems = [f"{v.code}: {v.message}" for v in ver.violations]
             return {
                 "attempt": attempt,
                 "false_claims": false_claims,
                 "head_sha": head,
                 "next": nxt,
-                "escalation_reason": "Afirmaciones falsas del Developer repetidas",
+                "submission_problems": problems,
+                "escalation_reason": "Entregas del Developer que no pasan la verificación: "
+                + "; ".join(problems[:20]),
             }
-        return {"attempt": attempt, "head_sha": head, "next": "verify", "second_opinion": None}
+        return {
+            "attempt": attempt, "head_sha": head, "next": "verify", "second_opinion": None,
+            "submission_problems": [],
+        }  # fmt: skip
 
     def _evidence(
         self, state: SliceState, judge_model: str | None, role_tag: str, cid: str
@@ -1024,7 +1067,14 @@ class Factory:
         g.add_conditional_edges(
             "spec_gate",
             lambda s: s["next"],
-            {"strategy": "strategy", "specify": "specify", "arbitrate": "arbitrate", "escalate": "escalate"},
+            {
+                "strategy": "strategy",
+                "specify": "specify",
+                "arbitrate": "arbitrate",
+                "compare": "compare",
+                "blind": "blind",
+                "escalate": "escalate",
+            },  # fmt: skip
         )
         g.add_conditional_edges(
             "arbitrate",

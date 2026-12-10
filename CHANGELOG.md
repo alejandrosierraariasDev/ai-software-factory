@@ -13,6 +13,17 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.21.0 — Rutas con `**`, reintento del Developer con motivos, kit del QE y SPEC-9
+Primera vuelta con las pruebas ocultas ejecutándose de verdad. Fallos de la fábrica que aparecieron:
+- **Rutas:** `**/` vale por cero o más carpetas, como en git (`src/app/**/*.py` incluye `src/app/web.py`). Por esto FACT-2 se paraba con entregas válidas.
+- **Reintento del Developer:**
+  - recibe los motivos del rechazo;
+  - el motivo de la parada los lista, en lugar de «afirmaciones falsas».
+- **Pruebas nativas:** si el QE pone la carpeta de los nativos en la ruta, ya no se duplica.
+- **Kit del QE:** los navegadores de Playwright se instalan en `/ms-playwright`, legibles por el usuario `qe`.
+- **SPEC-9:** en la última ronda, lo que solo falla por una cita que no está en la fuente se quita y el QE revisa el resto. Antes se escalaba.
+- APRENDIZAJE.md: puntos 24 a 29.
+
 ## 0.20.2 — El kit del QE puede escribir su informe en la nube
 - Las seis historias llegaban a las pruebas ocultas con la app arrancada, pero las de caja negra daban «error» sin informe. Causa: el contenedor del kit del QE (uid 1000) no podía escribir en la carpeta de informes, creada por el runner de GitHub (uid 1001). En local los dos uid coinciden y no se veía.
 - Las carpetas de informes se abren a cualquier usuario antes de lanzar el contenedor (caja negra y nativos).
