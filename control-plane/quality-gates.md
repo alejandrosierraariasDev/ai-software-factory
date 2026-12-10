@@ -73,7 +73,7 @@ El Architect puede elegir cualquier stack; los tests del QE no dependen de esa d
 
 | Tipo | Cómo se escribe | Dónde se ejecuta |
 |---|---|---|
-| **Caja negra** (la base, siempre) | pytest con el kit del QE: `httpx` para la API, Playwright para la web, `jsonschema`, `hypothesis` | Contra la app **arrancada con su `compose.yaml`**, desde el contenedor del QE (`factory-qe-kit`) unido a la red de la app (`APP_URL=http://app:8080`) |
+| **Caja negra** (la base, siempre) | pytest con el kit del QE: `httpx` para la API, Playwright para la web, `jsonschema`, `hypothesis` | Contra la app **arrancada con su `compose.yaml`**, desde el contenedor del QE (`factory-qe-kit`) unido a la red de la app (`APP_URL=http://qe-app:8080`: un alias de red, porque Chromium toma «app» por el dominio `.app` y le obliga a HTTPS) |
 | **Nativos** (solo si algo no se ve desde fuera) | En el framework del stack: pytest, Vitest, xUnit/TRX, JUnit 6 (Maven o Gradle), Kotlin | En una **copia desechable** del repositorio, dentro de un contenedor con las herramientas del stack; se borra al acabar |
 
 **Contrato de empaquetado (obligatorio para el Developer):** `Dockerfile` y `compose.yaml` con un servicio `app` en el puerto 8080, `GET /health` y su `healthcheck`; las dependencias como otros servicios, sin secretos reales. Si la app no arranca, todos sus tests de caja negra cuentan como **error**. Los resultados salen de informes JUnit XML o TRX, nunca de lo que diga un agente. Las apps móviles se prueban por su backend aquí; su interfaz, con Appium en la CI.

@@ -148,6 +148,7 @@ class Factory:
     def _app_facts(self) -> dict[str, Any]:
         """Lo que el QE necesita saber del producto para escribir tests válidos con cualquier stack."""
         from factory.quality.container_harness import (
+            APP_ALIAS,
             APP_HEALTH,
             APP_PORT,
             APP_SERVICE,
@@ -163,7 +164,7 @@ class Factory:
             "contrato_de_la_app": {
                 "arranque": "docker compose up",
                 "servicio": APP_SERVICE,
-                "url_en_tus_tests": f"variable APP_URL (http://{APP_SERVICE}:{APP_PORT})",
+                "url_en_tus_tests": f"variable APP_URL (http://{APP_ALIAS}:{APP_PORT})",
                 "salud": APP_HEALTH,
             },
             "carpeta_de_tests_nativos": {s: native_dir(s) for s in stacks if native_dir(s)}

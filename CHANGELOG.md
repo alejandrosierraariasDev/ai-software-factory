@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.25.0 — El navegador de las pruebas llega a la app
+A raíz de FACT-2 (2026-12-10): todas las pruebas de navegador fallaban con `ERR_SSL_PROTOCOL_ERROR`. Chromium toma el nombre `app` por el dominio `.app`, que está en su lista de HTTPS obligatorio, así que nunca abría `http://app:8080`.
+- **Arnés de caja negra:** la app sigue llamándose `app` en el `compose.yaml` del producto, pero tiene además un alias de red, `qe-app`. Los tests reciben `APP_URL=http://qe-app:8080`, y el compose extra se aplica siempre, haya dobles o no.
+- **QE (estrategia):** lee siempre `APP_URL` y nunca pone un nombre fijo.
+- Comprobado con Docker y Chromium: `qe-app` abre la app y `app` falla con el mismo error que en la nube.
+- APRENDIZAJE.md: punto 38.
+
 ## 0.24.0 — Manda git en el arnés del QE
 A raíz de FACT-4 (2026-12-10): se escaló porque el QE declaró un fichero (`zap-rules.tsv`) que git no veía cambiado.
 - **HARNESS-1** acepta el arnés aunque la lista de ficheros declarada no coincida con git. La diferencia queda como aviso en el evento, y manda git.

@@ -4,7 +4,7 @@ Dos tipos de tests ocultos (el QE elige; la caja negra es la base):
 
 - **Caja negra** (`blackbox/`): siempre en el kit del QE (pytest + httpx + Playwright), contra la app
   arrancada con el `compose.yaml` del producto. Se ejecutan en un contenedor del QE unido a la red de
-  la app (`APP_URL=http://app:8080`). Sirven igual para Python, .NET, Java, Kotlin o TypeScript.
+  la app (`APP_URL=http://qe-app:8080`). Sirven igual para Python, .NET, Java, Kotlin o TypeScript.
 - **Nativos** (`native/`): en el framework del stack (pytest, Vitest, xUnit, JUnit…). Se copian a una copia
   DESECHABLE del repositorio, dentro de un contenedor con las herramientas del stack, y se borran al acabar.
 
@@ -30,6 +30,9 @@ from factory.quality.harness import DETAIL_LIMIT, junit_messages, map_to_test_ca
 
 # Contrato de empaquetado que todo producto cumple (lo exige el Developer y lo comprueba este harness).
 APP_SERVICE = "app"
+# Nombre con el que los tests llegan a la app. «app» no vale: Chromium lo trata como el dominio .app,
+# que está en su lista de HTTPS obligatorio, y el navegador nunca abre http://app:8080 (FACT-2, 0.25.0).
+APP_ALIAS = "qe-app"
 APP_PORT = 8080
 APP_HEALTH = "/health"
 COMPOSE_FILES = ("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml")
@@ -152,12 +155,12 @@ def doubles_override(repo: Path, blackbox: Path) -> tuple[dict[str, object], dic
         }  # fmt: skip
         app_env[env] = f"http://{host}:{port}{path}"
         test_env[f"QE_DOUBLE_{name.upper()}"] = f"http://{host}:{port}"
-    if not services:
-        return {}, {}
-    app = {
-        "environment": app_env,
-        "depends_on": {h: {"condition": "service_healthy"} for h in services},
-    }
+    app: dict[str, object] = {"networks": {"default": {"aliases": [APP_ALIAS]}}}
+    if services:
+        app |= {
+            "environment": app_env,
+            "depends_on": {h: {"condition": "service_healthy"} for h in services},
+        }
     return {"services": {APP_SERVICE: app, **services}}, test_env
 
 
@@ -251,10 +254,11 @@ class ContainerHarness:
         project = f"qe-{uuid.uuid4().hex[:10]}"
         base = [self.docker, "compose", "-p", project, "-f", str(compose)]
         override, test_env = doubles_override(work, blackbox)
-        if override:  # dobles del QE en lugar de las dependencias reales
-            extra = work / "compose.qe-doubles.json"  # JSON es YAML válido para compose
-            extra.write_text(json.dumps(override).replace("__QE_IMAGE__", self.qe_image))
-            base += ["-f", str(extra)]
+        # nombre de red para los tests y, si los hay, dobles del QE en lugar de las dependencias reales
+        extra = work / "compose.qe-doubles.json"  # JSON es YAML válido para compose
+        extra.write_text(json.dumps(override).replace("__QE_IMAGE__", self.qe_image))
+        base += ["-f", str(extra)]
+        if test_env:
             self._say(f"dobles de prueba: {', '.join(sorted(test_env))}")
         try:
             if self.exec([*base, "up", "-d", "--build", "--wait"], work, self.timeout_s) != 0:
@@ -268,7 +272,7 @@ class ContainerHarness:
             pytest = (f"python -m pytest /qe -q -p no:cacheprovider --rootdir /qe --ignore=/qe/{DOUBLES_DIR} "
                       "--junitxml=/out/blackbox.xml > /out/pytest.log 2>&1")  # fmt: skip
             cmd = [self.docker, "run", "--rm", "--network", f"{project}_default",
-                   "-e", f"APP_URL=http://{APP_SERVICE}:{APP_PORT}", "-e", f"APP_HEALTH={APP_HEALTH}",
+                   "-e", f"APP_URL=http://{APP_ALIAS}:{APP_PORT}", "-e", f"APP_HEALTH={APP_HEALTH}",
                    *(a for k, v in sorted(test_env.items()) for a in ("-e", f"{k}={v}")),
                    "-v", f"{blackbox}:/qe:ro", "-v", f"{out}:/out", self.qe_image,
                    "sh", "-c", pytest]  # fmt: skip
