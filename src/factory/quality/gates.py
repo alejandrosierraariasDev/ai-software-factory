@@ -261,10 +261,20 @@ STACK_EXEMPTIONS: dict[str, frozenset[str]] = {
 }
 
 
-def exemptions_for(stacks: Iterable[str]) -> frozenset[str]:
+# Excepción aprobada por la persona (2026-12-10): una web estática (GitHub Pages) no tiene API, así que
+# las pruebas de API no aplican (sin API no puede haber evidencia y fallarían siempre). Vuelven si hay API.
+NO_API_EXEMPTIONS: frozenset[str] = frozenset({
+    "openapi_lint_errors", "contract_test_failures", "dast_high_findings", "idor_failures",
+    "api_behavior_failures", "dast_full_high_findings", "idor_full_failures",
+})  # fmt: skip
+
+
+def exemptions_for(stacks: Iterable[str], *, api: bool = True) -> frozenset[str]:
     out: set[str] = set()
     for s in stacks:
         out |= STACK_EXEMPTIONS.get(s, frozenset())
+    if not api:
+        out |= NO_API_EXEMPTIONS
     return frozenset(out)
 
 
@@ -276,18 +286,20 @@ class GatePlan(BaseModel):
     product: str
     version: int = 1
     stacks: list[str] = Field(default_factory=list)
+    api: bool = True  # False: web estática sin API (las pruebas de API no aplican)
     gates: list[Gate] = Field(default_factory=list)
 
     def gate_set(self, stage: Stage) -> GateSet:
-        """Gates exigidas en una etapa: main incluye todas las de dev."""
+        """Gates exigidas en una etapa: main incluye todas las de dev (menos las que no aplican)."""
         wanted = {"dev"} if stage == "dev" else {"dev", "main"}
-        return {g.name: g for g in self.gates if g.stage in wanted}
+        skip = exemptions_for(self.stacks, api=self.api)
+        return {g.name: g for g in self.gates if g.stage in wanted and g.name not in skip}
 
 
-def floor_plan(product: str, stacks: Iterable[str] = ()) -> GatePlan:
+def floor_plan(product: str, stacks: Iterable[str] = (), *, api: bool = True) -> GatePlan:
     stacks = list(stacks)
-    exempt = exemptions_for(stacks)
-    return GatePlan(product=product, stacks=stacks, gates=[g for g in FLOOR if g.name not in exempt])
+    exempt = exemptions_for(stacks, api=api)
+    return GatePlan(product=product, stacks=stacks, api=api, gates=[g for g in FLOOR if g.name not in exempt])
 
 
 # ------------------------------------------------------------------ combinar propuestas QE + Architect
@@ -363,7 +375,7 @@ def needs_human_approval(old: GateSet, new: GateSet) -> bool:
 def below_floor(plan: GatePlan) -> list[str]:
     """Gates del suelo que faltan o están relajadas en un plan (siempre requiere persona)."""
     have = {g.name: g for g in plan.gates}
-    exempt = exemptions_for(plan.stacks)
+    exempt = exemptions_for(plan.stacks, api=plan.api)
     out = []
     for f in FLOOR:
         if f.name in exempt:
@@ -448,14 +460,15 @@ def export_plan(plan: GatePlan) -> dict[str, object]:
     para que el evaluador sin dependencias aplique las mismas reglas que la fábrica."""
     from factory.quality.ratchet import RATCHETS
 
-    exempt = exemptions_for(plan.stacks)
+    exempt = exemptions_for(plan.stacks, api=plan.api)
     return {
         "product": plan.product,
         "version": plan.version,
         "stacks": plan.stacks,
-        "gates": [g.model_dump() for g in plan.gates],
+        "api": plan.api,
+        "gates": [g.model_dump() for g in plan.gates if g.name not in exempt],
         "floor": [g.model_dump() for g in FLOOR],
         "exemptions": sorted(exempt),
         "ratchets": [r.model_dump() for r in RATCHETS],
-        "ratchet_exemptions": ["mutation_score_global"] if exempt else [],
+        "ratchet_exemptions": ["mutation_score_global"] if exemptions_for(plan.stacks) else [],
     }

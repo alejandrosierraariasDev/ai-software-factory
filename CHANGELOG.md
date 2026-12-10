@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.27.0 — La CI vuelve siempre al Developer; sin API no hay pruebas de API
+FACT-8 pasó todas las pruebas de la fábrica, pero la CI del producto lo paró: el Developer ya había gastado sus intentos con el QE y no llegó a ver los fallos de la CI. Además, la CI exigía pruebas de API a una web estática.
+- Los fallos de la CI tienen su propio cupo: cada vuelta en rojo devuelve el trabajo al Developer, con una ronda nueva de intentos, hasta 3 vueltas.
+- El Developer recibe también las líneas de error del registro de la CI (p. ej. «Missing script: build»), no solo el nombre de la gate.
+- Excepción aprobada por la persona (2026-12-10): si el producto es una web estática sin API (siempre, con la regla de GitHub Pages), las pruebas de API no aplican: contrato OpenAPI, contratos entre servicios, seguridad de API, accesos indebidos (IDOR) y comportamiento de la API. Quedan en `exemptions` de `qa/gates.json` y vuelven si hay API.
+- APRENDIZAJE.md: puntos 43 y 44.
+
 ## 0.26.1 — El preparador de Jira recupera «Por hacer»
 Al limpiar el proyecto, el flujo de FACT se quedó sin «Tareas por hacer» y las historias nuevas nacían en Análisis.
 - `factory jira preparar`: si el flujo no tiene un estado de la categoría «por hacer», recupera el global (o lo crea) y lo hace inicial, con su transición global. Las historias nuevas empiezan siempre en «Por hacer».
