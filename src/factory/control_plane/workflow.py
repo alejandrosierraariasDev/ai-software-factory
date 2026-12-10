@@ -52,6 +52,7 @@ from factory.control_plane.verifiers.spec import priority_quotes_ok
 from factory.quality.container_harness import read_dependencies
 from factory.quality.metrics import factory_metrics
 from factory.quality.ratchet import updated_baseline
+from factory.quality.standards import SCRATCH, developer_standards
 from factory.workspace import GitWorkspace
 
 if TYPE_CHECKING:
@@ -638,6 +639,7 @@ class Factory:
             f"# Especificación (solo hechos)\n{self._dump(evaluator_view(spec))}\n\n"
             f"# Qué tests escribes tú\n{self._dump(strat.payload.developer_view.model_dump())}\n\n"
             f"# Ficheros que puedes escribir\n{self._dump(list(self._allowed(state)))}\n"
+            + (f"\n{std}" if (std := developer_standards(self.workspace.repo)) else "")
             + (
                 "\n# Dependencias externas (obligatorio): la app lee la URL de cada una de su variable "
                 "de entorno, sin valor fijo en el código; en las pruebas apuntará a otro servidor\n"
@@ -665,6 +667,7 @@ class Factory:
             return {"attempt": attempt - 1, **self._agent_failure(state, exc, "implement")}
         assert isinstance(res.output, outputs.DeveloperOutput)
         o = res.output
+        self.workspace.discard_untracked(SCRATCH)  # lo que dejan sus mediciones no es parte de la entrega
         cid = f"C09-{self.config.item}"
         head = self.workspace.commit_all(
             role="developer",
