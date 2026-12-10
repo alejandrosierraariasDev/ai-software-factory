@@ -56,6 +56,10 @@ def spec_gate(
     last = round >= max_rounds
     if not verification.ok:
         reasons = tuple(f"{x.code}:{x.field}" for x in verification.violations)
+        # SPEC-9 (desempate): en la última ronda, lo que solo falla por una cita que no está en la fuente
+        # se quita (no tiene respaldo) y la spec resultante la revisa el QE.
+        if last and all(x.code == "quote_not_found" for x in verification.violations):
+            return Decision("allow", "strip_unquoted", "SPEC-9", reasons)
         if last:
             return Decision("escalate", "escalate", "SPEC-1", reasons)
         return Decision("deny", "respecify", "SPEC-1", reasons)

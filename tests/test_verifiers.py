@@ -169,3 +169,12 @@ def test_architect_can_grant_env_but_not_qa() -> None:
 
     assert developer_paths_ok([".env", ".env.example", "src/*"]) == []
     assert developer_paths_ok(["qa/*", "*"]) == ["qa/*", "*"]
+
+
+def test_double_star_also_matches_files_directly_in_the_folder() -> None:
+    from factory.control_plane.verifiers.common import matches_any
+
+    pats = ["src/app/**/*.py", "tests/**"]
+    assert matches_any("src/app/web.py", pats) and matches_any("src/app/sub/x.py", pats)
+    assert matches_any("tests/unit/test_a.py", pats) and matches_any("tests", pats)
+    assert not matches_any("src/other/web.py", pats) and not matches_any("src/app/web.html", pats)

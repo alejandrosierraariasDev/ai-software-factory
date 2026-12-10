@@ -32,7 +32,20 @@ class VerificationResult:
 
 
 def matches_any(path: str, patterns: Sequence[str]) -> bool:
-    return any(fnmatchcase(path, p) for p in patterns)
+    """Como en git y en los globs habituales, `**/` vale por cero o más carpetas
+    (`src/app/**/*.py` incluye `src/app/web.py`)."""
+    return any(fnmatchcase(path, v) for p in patterns for v in _glob_variants(p))
+
+
+def _glob_variants(pattern: str) -> set[str]:
+    out = {pattern}
+    while True:
+        more = {v.replace("**/", "", 1) for v in out if "**/" in v} | {
+            v.replace("/**", "", 1) for v in out if v.endswith("/**")
+        }
+        if more <= out:
+            return out
+        out |= more
 
 
 _WS = re.compile(r"\s+")
