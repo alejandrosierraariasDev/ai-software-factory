@@ -63,6 +63,8 @@ Las mejoras aprobadas se convierten en versiones nuevas.
 | 27 | 12-10 | FACT-4: «Playwright: Executable doesn't exist» | El navegador se instaló como root en `/root/.cache` y el kit corre con el usuario `qe` | v0.21.0 | Instalar las herramientas en una ruta común y legible por cualquier usuario | fábrica |
 | 28 | 12-10 | FACT-3 parado en la última ronda: «quote_not_found» | El PO escribió una cita que no está en la fuente justo en la última ronda, y eso se escalaba sin más | v0.21.0 | Lo que no tiene cita literal se quita, igual que lo que no tiene fuente (SPEC-5) | regla |
 | 29 | 12-10 | Cada historia vuelve a elegir el stack y a preparar los scripts (FACT-3: ~35 min) | Igual que el punto 15: nada llega a dev | pendiente | Sigue pendiente: es el mayor coste de tiempo | fábrica |
+| 30 | 12-10 | Dos vueltas rotas entre las 5 y las 8 de la mañana (error 503 de Jira); tampoco pude quitar etiquetas | Jira Cloud tuvo una caída temporal, la fábrica no reintentaba y la comprobación final de la vuelta cortaba la cadena | v0.21.1 | Toda llamada a un servicio externo reintenta los errores pasajeros (429 y 5xx). Si no se sabe si queda trabajo, lanzar otra vuelta igualmente | plataforma |
+| 31 | 12-10 | FACT-5: las pruebas fallan con «MCP_CONTROL_URL no definido» | Para probar qué pasa cuando el INE falla, el QE necesita apagar o estropear el servicio MCP, y la fábrica no le da ninguna forma de controlarlo | pendiente (decisión del usuario) | Las pruebas de fallos de dependencias necesitan un doble de prueba controlable, previsto en el contrato | fábrica / regla |
 
 ### Análisis al cerrar la generación
 *(pendiente: se escribe cuando FACT-1 esté en producción)*

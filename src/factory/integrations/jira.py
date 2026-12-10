@@ -9,6 +9,8 @@ from __future__ import annotations
 import base64
 import json
 import re
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -53,6 +55,31 @@ def signature(role: str, item: str | None) -> str:
     return f"— {ident.display_name} (rol: {role}{f', item: {item}' if item else ''})"
 
 
+RETRY_WAITS_S = (5, 15, 30, 60, 120)  # Jira Cloud da 503/429 a ratos: se reintenta antes de rendirse
+
+
+def _read(req: urllib.request.Request, timeout: int) -> bytes:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - URL de Jira Cloud
+        return bytes(resp.read())
+
+
+def _transient(exc: Exception) -> bool:
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code == 429 or exc.code >= 500
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError))
+
+
+def _with_retries(call: Callable[[], bytes], sleep: Callable[[float], None] = time.sleep) -> bytes:
+    for wait in (*RETRY_WAITS_S, None):
+        try:
+            return call()
+        except Exception as exc:
+            if wait is None or not _transient(exc):
+                raise
+            sleep(wait)
+    raise AssertionError("inalcanzable")
+
+
 @dataclass
 class JiraGateway:
     site: str
@@ -75,8 +102,7 @@ class JiraGateway:
                 "Accept": "application/json",
             },
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 - URL fija de Jira Cloud
-            raw = resp.read()
+        raw = _with_retries(lambda: _read(req, 30))
         return json.loads(raw) if raw else {}
 
     def _auth(self) -> str:
@@ -84,8 +110,7 @@ class JiraGateway:
 
     def _raw(self, url: str) -> bytes:
         req = urllib.request.Request(url, headers={"Authorization": self._auth()})
-        with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 - URL de Jira Cloud
-            return bytes(resp.read())
+        return _with_retries(lambda: _read(req, 60))
 
     def _upload(self, path: str, filename: str, content: bytes) -> dict[str, Any]:
         boundary = uuid.uuid4().hex

@@ -101,7 +101,8 @@ jobs:
       - name: ¿Queda trabajo para otra vuelta?
         id: queda
         if: success() && steps.cola.outputs.trabajo == 'si'
-        run: uv run factory cola --hay-trabajo --github-output
+        # si Jira no responde, se lanza otra vuelta igualmente: esa volverá a mirar la cola
+        run: uv run factory cola --hay-trabajo --github-output || echo "trabajo=si" >> "$GITHUB_OUTPUT"
 
       - name: Lanzar la siguiente vuelta
         if: success() && steps.queda.outputs.trabajo == 'si'

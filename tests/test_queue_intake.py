@@ -484,3 +484,26 @@ def test_unexpected_error_escalates_that_item_and_the_queue_goes_on() -> None:
     assert "error interno de la fábrica: IsADirectoryError" in jira.comments[first][-1]
     assert NEEDS_HUMAN in jira.issues[first]["fields"]["labels"]
     assert q.tick().action == "built" and built == [first, second]
+
+
+def test_jira_transient_errors_are_retried() -> None:
+    import urllib.error
+
+    from factory.integrations.jira import _with_retries
+
+    calls: list[int] = []
+    waits: list[float] = []
+
+    def flaky() -> bytes:
+        calls.append(1)
+        if len(calls) < 3:
+            raise urllib.error.HTTPError("https://x", 503, "Service Unavailable", None, None)  # type: ignore[arg-type]
+        return b"{}"
+
+    assert _with_retries(flaky, sleep=waits.append) == b"{}" and waits == [5, 15]
+
+    def denied() -> bytes:
+        raise urllib.error.HTTPError("https://x", 403, "Forbidden", None, None)  # type: ignore[arg-type]
+
+    with pytest.raises(urllib.error.HTTPError):
+        _with_retries(denied, sleep=waits.append)  # lo que no es pasajero no se reintenta
