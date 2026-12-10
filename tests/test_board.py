@@ -90,3 +90,53 @@ def test_go_to_uses_one_cached_global_transition_and_set_agent_is_one_call() -> 
     )
     method, path, body = sent[-1]
     assert method == "PUT" and path == "/issue/FACT-2" and body["fields"] == {"customfield_1": "Developer"}  # type: ignore[index]
+
+
+def test_jira_setup_recovers_the_todo_state_and_starts_new_stories_there() -> None:
+    """Si alguien quita «Por hacer» del flujo, `factory jira preparar` lo recupera y lo vuelve inicial."""
+    from factory.integrations import jira_setup
+
+    sent: list[tuple[str, str, object]] = []
+    states = [{"id": "10035", "name": "To Do", "statusCategory": "TODO"},
+              {"id": "10036", "name": "Done", "statusCategory": "DONE"},
+              {"id": "10037", "name": "Análisis", "statusCategory": "IN_PROGRESS"}]  # fmt: skip
+    workflow = {
+        "workflows": [
+            {
+                "id": "w",
+                "version": {"id": "v"},
+                "statuses": [{"statusReference": "10036"}, {"statusReference": "10037"}],
+                "transitions": [
+                    {"id": "1", "type": "INITIAL", "toStatusReference": "10037"},
+                    {"id": "161", "type": "GLOBAL", "toStatusReference": "10036", "actions": []},
+                    {"id": "71", "type": "GLOBAL", "toStatusReference": "10037"},
+                ],
+            }
+        ],  # fmt: skip
+        "statuses": [
+            {"id": "10036", "name": "Done", "statusCategory": "DONE"},
+            {"id": "10037", "name": "Análisis", "statusCategory": "IN_PROGRESS"},
+        ],  # fmt: skip
+    }
+
+    def call(method: str, path: str, body: object) -> object:
+        sent.append((method, path, body))
+        if path.startswith("/statuses/search"):
+            return {"values": states, "isLast": True}
+        if path.startswith("/project/"):
+            return {"id": "1"}
+        if path.startswith("/workflowscheme/project"):
+            return {"values": [{"workflowScheme": {"defaultWorkflow": "FACT wf"}}]}
+        if path == "/workflows":
+            return workflow
+        return {}
+
+    jira_setup.ensure_workflow(call, "FACT", {"Análisis": "10037"}, log=lambda _: None)
+    update = next(b for m, p, b in sent if p == "/workflows/update")
+    wf = update["workflows"][0]  # type: ignore[index]
+    assert {"statusReference": "10035"}.items() <= next(
+        s for s in wf["statuses"] if s["statusReference"] == "10035"
+    ).items()
+    initial = next(t for t in wf["transitions"] if t["type"] == "INITIAL")
+    assert initial["toStatusReference"] == "10035"
+    assert any(t["type"] == "GLOBAL" and t["toStatusReference"] == "10035" for t in wf["transitions"])
