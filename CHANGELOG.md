@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.25.1 — El motivo de un fallo del agente no se pierde
+A raíz de FACT-2 (2026-12-10): se escaló dos veces con «Contenedor terminó con 1:» y el motivo vacío. Claude Code deja el error en el JSON de su salida normal, y la fábrica solo guardaba la salida de errores.
+- **Runner:** el motivo ahora incluye la salida de errores y, del JSON, `subtype`, `api_error_status`, `result` y `errors`; si la salida no es JSON, su final. No cambia ninguna decisión, solo el texto del motivo.
+- APRENDIZAJE.md: punto 39.
+
 ## 0.25.0 — El navegador de las pruebas llega a la app
 A raíz de FACT-2 (2026-12-10): todas las pruebas de navegador fallaban con `ERR_SSL_PROTOCOL_ERROR`. Chromium toma el nombre `app` por el dominio `.app`, que está en su lista de HTTPS obligatorio, así que nunca abría `http://app:8080`.
 - **Arnés de caja negra:** la app sigue llamándose `app` en el `compose.yaml` del producto, pero tiene además un alias de red, `qe-app`. Los tests reciben `APP_URL=http://qe-app:8080`, y el compose extra se aplica siempre, haya dobles o no.

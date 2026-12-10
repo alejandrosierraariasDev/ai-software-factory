@@ -227,6 +227,21 @@ def container_name(call: AgentCall) -> str:
     return f"factory-{call.role}-{call.session_id}"
 
 
+def exit_reason(stdout: str, stderr: str) -> str:
+    """Por qué falló el agente: Claude Code deja el motivo en el JSON de stdout, no en stderr (FACT-2)."""
+    parts = [stderr.strip()[-2000:]] if stderr.strip() else []
+    try:
+        raw = json.loads(stdout)
+    except (json.JSONDecodeError, TypeError):
+        raw = None
+    if isinstance(raw, dict):
+        keys = ("subtype", "api_error_status", "result", "errors")
+        parts += [f"{k}={raw[k]}"[:1000] for k in keys if raw.get(k) not in (None, "", [])]
+    elif stdout.strip():
+        parts.append(stdout.strip()[-2000:])
+    return "; ".join(parts) or "sin mensaje del agente"
+
+
 def parse_claude_output(stdout: str, call: AgentCall) -> AgentResult:
     try:
         raw = json.loads(stdout)
@@ -378,5 +393,6 @@ class DockerClaudeRunner(ClaudeCodeRunner):
         if proc.returncode != 0:
             if limit := detect_limit(f"{proc.stdout}\n{proc.stderr}"):
                 raise limit
-            raise AgentError(f"Contenedor terminó con {proc.returncode}: {proc.stderr[-2000:]}", kind="infra")
+            reason = exit_reason(proc.stdout, proc.stderr)
+            raise AgentError(f"Contenedor terminó con {proc.returncode}: {reason}", kind="infra")
         return parse_claude_output(proc.stdout, call)
