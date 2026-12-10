@@ -86,14 +86,15 @@ Transformar una especificación aprobada (y, en L2+, un diseño técnico) en **s
 | Diff máximo antes de reclasificar | 3× lo estimado | 3× | 3× | 2× | 2× |
 
 ## Qué pasa si agota los intentos (escalera, la persona es lo último)
-Cada intento es una sesión nueva, sin recordar los anteriores. Si en **2 intentos** no se arregla:
+Cada intento es una sesión nueva, sin recordar los anteriores, y **siempre recibe los motivos** del fallo anterior (desde 0.23.0):
 
-| Peldaño | Qué hace el orquestador |
+| Intento | Qué hace el orquestador |
 |---|---|
-| 1 | **Sube el nivel**: reintenta con un modelo más potente (Sonnet → Opus → Fable) y otros 2 intentos |
-| 2 | Si no había diseño, **activa al Architect** para esa rebanada y el Developer implementa sobre el diseño |
-| 3 | Si el fallo apunta a la spec (el QE lo clasifica como "problema de requisito"), vuelve al PO |
-| 4 | Solo si todo lo anterior falla, **se escala a una persona** |
+| 1 y 2 | El Developer corrige con los fallos de las pruebas, aunque el QE pida escalar o clasifique el fallo como de la spec o del diseño |
+| 3 | Último intento, con un modelo más potente (Sonnet → Opus) |
+| Agotados | Se escala con el último fallo como motivo. La fábrica la reintenta sola con la siguiente versión |
+
+Si el fallo es solo del test (el QE lo clasifica así), lo arregla el QE y no cuenta como intento del Developer.
 
 Todo por tabla de reglas del orquestador, sin LLM decidiendo.
 

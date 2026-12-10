@@ -5,7 +5,7 @@
 | Productor | QE-A4a Spec Reviewer |
 | Consumidores | Núcleo (validate), PO (read), Architect (read), QE-A4d (read) |
 | Niveles | L1–L4 |
-| Estado del workflow | `SPEC_REVIEW` → `SPECIFYING` (FAIL) · `DESIGNING` / `STRATEGY` (PASS) · `ESCALATED` (3 rondas sin coincidir) |
+| Estado del workflow | `SPEC_REVIEW` → `SPECIFYING` (FAIL) · `DESIGNING` / `STRATEGY` (PASS) · `SPECIFYING` una sola vez; la corrección pasa a construirse con avisos (SPEC-10) |
 
 ## Propósito
 Informar de si la spec es **completa, consistente, no ambigua y verificable**, con hallazgos accionables.
@@ -24,7 +24,7 @@ spec_quality_report:
     expected_risks: [string]          # para subject: design
   comparison:
     missing_in_spec: [BD-...]         # lo que la fuente pide tal cual y la spec no recoge (el contexto no cuenta)
-    missing_inferred: [BD-...]        # lo que falta pero es deducción del QE o contexto: no bloquea en la última ronda (SPEC-7)
+    missing_inferred: [BD-...]        # lo que falta pero es deducción del QE o contexto: el PO lo recibe en su única corrección
     unsupported_in_spec: [ { refs: [REQ-|AC-|SC-|INV-...], reason: string } ]  # IDs exactos; los supuestos SUP-… declarados no cuentan
     divergent_interpretation: [ { bd: BD-..., req: REQ-..., difference: string } ]
   recommendation: PASS | FAIL | ESCALATE
@@ -60,7 +60,6 @@ spec_quality_report:
 - Solo hay PASS o FAIL; no existe "aprobado con comentarios".
 - Un hallazgo `blocker` o `critical` ⇒ `recommendation` tiene que ser FAIL.
 - Cada hallazgo referencia al menos un ID de C04.
-- Los IDs de `unsupported_in_spec` son los que el orquestador puede quitar en el desempate (SPEC-5, ver C04).
 
 ## Relaciones
 - **Depende de:** C03 (→ C04).

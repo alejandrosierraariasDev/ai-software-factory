@@ -292,7 +292,7 @@ def cmd_cola(args: argparse.Namespace) -> int:
     import time
 
     from factory.agents.runner import UsageLimitReached
-    from factory.control_plane.queue import WorkQueue, resume_at, resume_text
+    from factory.control_plane.queue import BUILD_ESCALATED, WorkQueue, resume_at, resume_text
     from factory.control_plane.registry import Registry
     from factory.control_plane.release import release_progress, run_with_release
 
@@ -318,7 +318,20 @@ def cmd_cola(args: argparse.Namespace) -> int:
     def event(item: str, kind: str, payload: dict[str, object]) -> None:
         registry.log_event(item, kind, payload, payload.get("rule_id"))  # type: ignore[arg-type]
 
-    queue = WorkQueue(jira, _runner(s), run_item, event=event, worked=registry.worked_seconds)  # type: ignore[arg-type]
+    def escalated_version(key: str) -> str | None:
+        last = registry.last_payload(key, BUILD_ESCALATED)
+        return str(last["version"]) if last and last.get("version") else None
+
+    def has_base() -> bool:  # la base común está en dev cuando dev trae el stack del producto
+        from factory.products import ProductStore, sync_clone
+
+        store = ProductStore(s.home)
+        return (sync_clone(store, store.get(product)) / "qa" / "stack.json").is_file()
+
+    queue = WorkQueue(
+        jira, _runner(s), run_item, event=event, worked=registry.worked_seconds,  # type: ignore[arg-type]
+        version=_methodology_version(), escalated_version=escalated_version, has_base=has_base,
+    )  # fmt: skip
     # GitHub corta la vuelta con SIGTERM: se convierte en interrupción para apuntar el rato trabajado.
     signal.signal(signal.SIGTERM, _interrupt)
     pause_file = s.home / "pausa.json"

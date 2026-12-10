@@ -133,8 +133,8 @@ La spec la aprueba **el orquestador con reglas**, no una persona:
 1. **Comprobaciones automáticas:** citas literales existen, IDs correctos, criterios medibles, cada criterio con escenario, rebanadas sin ciclos.
 2. **Lectura independiente del QE:** el QE lee las mismas fuentes **sin ver la spec**, escribe lo que él entiende y luego compara.
 3. **Si coinciden** → el orquestador aprueba y la rebanada avanza.
-4. **Si no coinciden** → el PO recibe las diferencias (solo los hechos) y hace una nueva versión. **Hasta 3 rondas, en cualquier tipo de cambio.**
-5. **Solo si tras 3 rondas siguen sin coincidir**, o si la duda no tiene respuesta en ninguna fuente, se escala al humano.
+4. **Si no coinciden** → el PO recibe las diferencias (solo los hechos) y hace **una** nueva versión, que pasa a construirse sin otra revisión; lo que señaló el QE queda como aviso (SPEC-10).
+5. La especificación nunca escala a una persona.
 
 **Mismo proceso para todo**, también en cambios delicados (pagos, datos personales, cambios difíciles de deshacer): no hay aprobación humana fija de la spec. En lo delicado se endurecen las comprobaciones del QE, no se añade una persona.
 

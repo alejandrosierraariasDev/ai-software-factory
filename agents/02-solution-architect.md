@@ -31,12 +31,6 @@ El orquestador lo activa por **reglas**, no por criterio de nadie. Basta con que
 
 Si no se cumple ninguna, el cambio va directo del PO al Developer, sin diseño.
 
-**Arbitraje de la spec (SPEC-8).** Si tras las rondas el PO y el QE siguen sin ponerse de acuerdo, el Architect decide cada punto en disputa **antes de recurrir a una persona**:
-- **`keep_spec`:** se descarta la objeción.
-- **`change_spec`:** la spec debe cambiar. El PO hace una ronda más aplicando sus instrucciones tal cual.
-
-Cada decisión lleva una cita literal de la fuente, que se comprueba con código. Si la cita no es literal, el Architect lo reintenta una vez con el motivo. Lo que siga en disputa después se escala.
-
 ## Qué produce siempre que interviene
 | Pieza | Contenido |
 |---|---|

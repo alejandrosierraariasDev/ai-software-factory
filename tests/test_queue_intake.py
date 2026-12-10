@@ -67,8 +67,9 @@ class FakeJira:
             items = [i for i in items if m.group(1) in i["fields"]["labels"]]
         if "statusCategory != Done" in jql:
             items = [i for i in items if i["fields"]["status"]["statusCategory"]["key"] != "done"]
-        if "labels not in" in jql:
-            items = [i for i in items if not {"pausa", NEEDS_HUMAN, SPLIT} & set(i["fields"]["labels"])]
+        if m := re.search(r"labels not in \(([^)]*)\)", jql):
+            excluded = {x.strip() for x in m.group(1).split(",")}
+            items = [i for i in items if not excluded & set(i["fields"]["labels"])]
         return sorted(items, key=lambda i: (PRIORITY[i["fields"]["priority"]["name"]], i["fields"]["seq"]))
 
     def full_issue(self, role: str, key: str) -> dict[str, Any]:
@@ -507,3 +508,48 @@ def test_jira_transient_errors_are_retried() -> None:
 
     with pytest.raises(urllib.error.HTTPError):
         _with_retries(denied, sleep=waits.append)  # lo que no es pasajero no se reintenta
+
+
+def test_without_common_base_only_the_first_story_is_built() -> None:
+    jira = FakeJira()
+    first = jira.add("Base de la web", labels=(TRIAGED,))
+    second = jira.add("Fuente", labels=(TRIAGED,))
+    q, built = _queue(jira, [], outcomes={first: "escalated"})
+    base = {"ready": False}
+    q.has_base = lambda: base["ready"]
+    assert q.tick().action == "escalated"
+    assert q.tick().action == "idle" and built == [first]  # las demás esperan a la base
+    assert not q.has_work()
+    jira.labels("po", first, remove=(NEEDS_HUMAN,))
+    q.run_item = lambda k, s: (built.append(k), "released")[1]  # type: ignore[func-returns-value]
+    assert q.tick().action == "built"
+    base["ready"] = True  # la base ya está en dev
+    assert q.tick().action == "built" and built == [first, first, second]
+
+
+def test_escalated_story_is_retried_alone_with_a_new_factory_version() -> None:
+    jira = FakeJira()
+    key = jira.add("Portada", labels=(TRIAGED,))
+    events: list[tuple[str, str, dict[str, Any]]] = []
+    q, built = _queue(jira, [], outcomes={key: "escalated"})
+    q.event = lambda k, kind, data: events.append((k, kind, data))
+    q.version = "1.0.0"
+    q.escalated_version = lambda k: next(
+        (d["version"] for kk, kind, d in reversed(events) if kk == k and kind == "build_escalated"), None
+    )
+    assert q.tick().action == "escalated"
+    assert "La reintentaré sola" in jira.comments[key][-1]
+    assert q.tick().action == "idle"  # con la misma versión, no se repite
+    q.version = "1.1.0"  # sale una versión nueva de la fábrica
+    assert q.has_work()
+    q.run_item = lambda k, s: "released"
+    assert q.tick().action == "built" and NEEDS_HUMAN not in jira.labels_of(key)
+    assert any("1.0.0 → 1.1.0" in c for c in jira.comments[key])
+
+
+def test_waiting_for_answers_is_not_retried_with_a_new_version() -> None:
+    jira = FakeJira()
+    key = jira.add("Petición", labels=(NEEDS_HUMAN,))
+    q, _ = _queue(jira, [])
+    q.version = "9.9.9"  # sin escalado de construcción registrado: espera respuestas de una persona
+    assert q.retry_on_new_version() == [] and NEEDS_HUMAN in jira.labels_of(key)
