@@ -84,6 +84,16 @@ class FakeJira:
     def attachment_text(self, role: str, a: dict[str, Any]) -> str | None:
         return next(t for issue in self.attachments.values() for n, t in issue if n == a["filename"])
 
+    def go_to(self, role: str, key: str, state: str) -> bool:
+        name = {"Por hacer": "Tareas por hacer"}.get(state, state)
+        cat = {"Finalizada": "done", "Tareas por hacer": "new"}.get(name, "indeterminate")
+        self.issues[key]["fields"]["status"] = {"name": name, "statusCategory": {"key": cat}}
+        return True
+
+    def set_agent(self, role: str, key: str, field_id: str | None, agent: str, line: str) -> None:
+        self.issues[key]["fields"]["agente"] = agent
+        self.comments.setdefault(key, []).append(line)
+
     def move_to(self, role: str, key: str, status: str) -> bool:
         cat = {"Finalizada": "done", "En curso": "indeterminate"}.get(status, "new")
         self.issues[key]["fields"]["status"] = {"name": status, "statusCategory": {"key": cat}}
@@ -109,12 +119,12 @@ class FakeJira:
         labels: tuple[str, ...] = (),
         priority: str | None = None,
         issue_type: str = "Tarea",
+        parent: str | None = None,
     ) -> dict[str, Any]:
-        return {
-            "key": self.add(
-                summary, description, labels=("ai-factory", *labels), priority=priority or "Medium"
-            )
-        }
+        key = self.add(summary, description, labels=("ai-factory", *labels), priority=priority or "Medium")
+        self.issues[key]["fields"]["issuetype"] = issue_type
+        self.issues[key]["fields"]["parent"] = parent
+        return {"key": key}
 
     def attach(self, role: str, key: str, filename: str, text: str) -> dict[str, Any]:
         self.attachments.setdefault(key, []).append((filename, text))
@@ -150,7 +160,9 @@ def test_triage_rules() -> None:
     ok = rules.triage_gate(single=False, slices=[("a", 2, []), ("b", 3, [0])], open_questions=0)
     assert ok.outcome == "allow" and ok.action == "split"
     assert rules.triage_gate(single=True, slices=[("a", 1, [])], open_questions=0).action == "build"
-    assert rules.triage_gate(single=False, slices=[], open_questions=2).rule_id == "SLICE-1"
+    # 0.26.0: las dudas ya no paran nada (sin partes, lo que falla es la forma: SLICE-2)
+    assert rules.triage_gate(single=False, slices=[], open_questions=2).rule_id == "SLICE-2"
+    assert rules.triage_gate(single=True, slices=[("a", 1, [])], open_questions=3).action == "build"
     bad = rules.triage_gate(single=True, slices=[("a", 0, []), ("a", 9, [1])], open_questions=0)
     assert bad.outcome == "deny" and {r.split(":")[0] for r in bad.reasons} >= {
         "SLICE-3",
@@ -213,7 +225,9 @@ def test_split_happens_once_even_if_jira_search_lags() -> None:
     q, built = _queue(jira, [out, out])
     assert q.tick().action == "built" and built == ["FACT-2"]
     assert sorted(jira.issues) == ["FACT-1", "FACT-2", "FACT-3"]  # sin partes repetidas
-    assert len(jira.comments["FACT-1"]) == 1
+    assert sum("troceada en" in c for c in jira.comments["FACT-1"]) == 1
+    assert jira.issues["FACT-2"]["fields"]["parent"] == "FACT-1"  # las partes son subtareas de la petición
+    assert jira.issues["FACT-2"]["fields"]["issuetype"] == "Subtarea"
     # Siguiente vuelta con el buscador aún atrasado: tampoco se vuelve a trocear.
     q.tick()
     assert sorted(jira.issues) == ["FACT-1", "FACT-2", "FACT-3"]
@@ -239,24 +253,22 @@ def test_priority_then_age_and_pause() -> None:
     assert built == ["FACT-3", "FACT-1"]
 
 
-def test_open_questions_ask_a_person_and_human_answer_is_a_source() -> None:
+def test_open_questions_never_wait_for_a_person_and_board_lines_are_not_answers() -> None:
+    """0.26.0: nadie contesta por Jira. Las dudas quedan como supuestos y la historia sigue; las líneas del
+    tablero no cuentan como respuestas de una persona, pero lo que escriba una persona sí."""
     jira = FakeJira()
     key = jira.add("Algo ambiguo")
+    jira.comments[key] = ["10/12 16:47 · Análisis · lo recibe: PO", "Para el público general"]
     seen: list[str] = []
 
-    def second(call: AgentCall) -> TriageOutput:
+    def triage(call: AgentCall) -> TriageOutput:
         seen.append(call.prompt)
-        return TriageOutput(single=True, slices=[_slice("Ya claro")])
+        return TriageOutput(single=True, slices=[_slice("Ya claro")], open_questions=["¿Para quién es?"])
 
-    q, built = _queue(
-        jira, [TriageOutput(single=False, slices=[], open_questions=["¿Para quién es?"]), second]
-    )
-    assert q.tick().action == "idle" and NEEDS_HUMAN in jira.labels_of(key)
-    assert "¿Para quién es?" in jira.comments[key][0]
-    jira.comments[key].append("Para el público general")  # responde una persona
-    jira.labels("po", key, remove=(NEEDS_HUMAN,))
-    assert q.tick().action == "built"
-    assert "Para el público general" in seen[0] and "¿Para quién es?" not in seen[0]
+    q, built = _queue(jira, [triage])
+    assert q.tick().action == "built" and built == [key]
+    assert NEEDS_HUMAN not in jira.labels_of(key)
+    assert "Para el público general" in seen[0] and "lo recibe" not in seen[0]
 
 
 def test_bad_slicing_retries_with_reasons_then_asks() -> None:
@@ -408,12 +420,12 @@ def test_only_real_work_counts_even_across_a_quota_pause() -> None:
         q.tick()  # troceado (0 s) y 30 min en FACT-2 hasta que se acaba el cupo
     now[0] += 5 * 3600  # la pausa por cupo no cuenta
     q.tick()  # FACT-2 termina: 10 min más
-    assert "Tiempo de trabajo de la fábrica: 40 min" in jira.comments["FACT-2"][-1]
+    assert "Finalizada" in jira.comments["FACT-2"][-1] and "40 min de trabajo" in jira.comments["FACT-2"][-1]
     q.tick()  # FACT-3: 15 min
-    assert "Tiempo de trabajo de la fábrica: 15 min" in jira.comments["FACT-3"][-1]
+    assert "15 min de trabajo" in jira.comments["FACT-3"][-1]
     assert q.tick().action == "closed_parents"
-    assert "55 min en total" in jira.comments[parent][-1]
-    assert "2 partes" in jira.comments[parent][-1]
+    assert "2 partes terminadas · 55 min de trabajo" in jira.comments[parent][-1]
+    assert jira.status(parent) == "Finalizada"
 
 
 def test_time_is_counted_when_github_cuts_the_run() -> None:
@@ -444,19 +456,20 @@ def test_escalated_ticket_is_not_retaken_while_jira_search_lags() -> None:
     assert q.tick().action == "idle" and built == [key]  # el buscador aún no ve la etiqueta; no se repite
 
 
-def test_escalation_comment_always_says_why_even_if_very_long() -> None:
-    from factory.integrations.jira import COMMENT_LIMIT, shorten
+def test_blocked_story_gets_one_short_line_and_the_full_reason_goes_to_the_log(tmp_path: Path) -> None:
+    from factory.control_plane.convlog import ConversationLog
 
     jira = FakeJira()
     key = jira.add("Portada", labels=(TRIAGED,))
     long_reason = "HARNESS-2: " + "falta qa/phases/x.sh; " * 3000
     q, _ = _queue(jira, [])
+    q.convlog = ConversationLog(tmp_path, echo=lambda _: None)
     q.run_item = lambda k, s: ("escalated", long_reason)
     assert q.tick().action == "escalated"
     last = jira.comments[key][-1]
-    assert "Motivo: HARNESS-2: falta qa/phases/x.sh" in last and "recortado" in last
-    assert len(last) < 4000
-    assert len(shorten("x" * 50_000)) < COMMENT_LIMIT + 100
+    assert jira.status(key) == "Bloqueada" and "HARNESS-2: falta qa/phases/x.sh" in last
+    assert len(last) < 400  # en Jira, una línea
+    assert long_reason.strip() in q.convlog.read(key)  # el motivo completo, en el registro
 
 
 def test_escalation_without_reason_says_so() -> None:
@@ -464,7 +477,7 @@ def test_escalation_without_reason_says_so() -> None:
     key = jira.add("Portada", labels=(TRIAGED,))
     q, _ = _queue(jira, [], outcomes={key: "escalated"})
     q.tick()
-    assert "Motivo: no registrado (escalated)" in jira.comments[key][-1]
+    assert "Bloqueada" in jira.comments[key][-1] and "no registrado (escalated)" in jira.comments[key][-1]
 
 
 def test_unexpected_error_escalates_that_item_and_the_queue_goes_on() -> None:
@@ -538,13 +551,47 @@ def test_escalated_story_is_retried_alone_with_a_new_factory_version() -> None:
         (d["version"] for kk, kind, d in reversed(events) if kk == k and kind == "build_escalated"), None
     )
     assert q.tick().action == "escalated"
-    assert "La reintentaré sola" in jira.comments[key][-1]
+    assert jira.status(key) == "Bloqueada"
     assert q.tick().action == "idle"  # con la misma versión, no se repite
     q.version = "1.1.0"  # sale una versión nueva de la fábrica
     assert q.has_work()
     q.run_item = lambda k, s: "released"
     assert q.tick().action == "built" and NEEDS_HUMAN not in jira.labels_of(key)
-    assert any("1.0.0 → 1.1.0" in c for c in jira.comments[key])
+    assert any("reintento con la versión 1.1.0 (antes 1.0.0)" in c for c in jira.comments[key])
+
+
+def test_watchdog_unblocks_after_two_hours_at_most_twice_per_version() -> None:
+    """Vigilante: más de 2 h bloqueada con la misma versión → el orquestador la desbloquea (máx. 2 veces)."""
+    from factory.control_plane.queue import MAX_AUTO_UNBLOCKS, STUCK_S
+
+    jira = FakeJira()
+    key = jira.add("Portada", labels=(TRIAGED,))
+    events: list[tuple[str, str, dict[str, Any]]] = []
+    clock = [1_000_000.0]
+    blocked: dict[str, float] = {}
+    q, built = _queue(jira, [], outcomes={key: "escalated"})
+
+    def event(k: str, kind: str, data: dict[str, Any]) -> None:
+        events.append((k, kind, data))
+        if kind == "build_escalated":
+            blocked[k] = clock[0]
+
+    q.event = event
+    q.now = lambda: clock[0]
+    q.blocked_at = lambda k: blocked.get(k)
+    q.escalated_version = lambda k: q.version if k in blocked else None
+    q.auto_unblocks = lambda k, v: sum(1 for kk, kind, d in events if kk == k and kind == "auto_unblock"
+                                       and d["version"] == v)  # fmt: skip
+    q.diagnose = lambda k: "EX-07: el contenedor terminó con 1"
+    assert q.tick().action == "escalated"
+    clock[0] += STUCK_S - 60
+    assert q.tick().action == "idle"  # aún no han pasado 2 h
+    for n in range(MAX_AUTO_UNBLOCKS):
+        clock[0] += STUCK_S + 60
+        assert q.tick().action == "escalated" and len(built) == n + 2  # desbloqueada y reintentada
+    clock[0] += STUCK_S + 60
+    assert q.tick().action == "idle" and NEEDS_HUMAN in jira.labels_of(key)  # agotados: espera versión
+    assert any("desbloqueo automático tras 2 h" in c for c in jira.comments[key])
 
 
 def test_waiting_for_answers_is_not_retried_with_a_new_version() -> None:

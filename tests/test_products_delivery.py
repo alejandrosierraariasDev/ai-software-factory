@@ -136,10 +136,14 @@ def test_product_problem_in_ci_escalates(repo: Path, tmp_path: Path) -> None:
     f, _, notes = _factory(repo, tmp_path, script, [broken])
     final = f.run()
     assert final["status"] == "escalated" and "plan de gates" in final["escalation_reason"]
-    assert not notes  # el motivo lo comenta la cola en el ticket, una sola vez
+    # los avisos van al registro de conversaciones (decisiones del orquestador); el motivo del bloqueo lo
+    # apunta la cola una sola vez
+    assert not any("plan de gates" in n for n in notes)
 
 
 # ------------------------------------------------------------------ arranque: stack + gates + harness
+
+PAGES = {"publish_build": "mkdir -p site && echo hola > site/index.html", "publish_dir": "site"}
 
 
 def _harness(stacks: list[str], *, stray: bool = False) -> Any:
@@ -180,7 +184,9 @@ def _boot_script(decision: StackDecisionOutput, harness: Any) -> dict[str, list[
 
 def test_first_item_fixes_stack_gates_and_harness(repo: Path, tmp_path: Path) -> None:
     saved: dict[str, Any] = {}
-    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*", "pyproject.toml"])
+    decision = StackDecisionOutput(
+        stacks=["python"], developer_paths=["src/*", "tests/*", "pyproject.toml"], **PAGES
+    )
     script = _boot_script(decision, _harness(["python"]))
     f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")], needs_stack=True, product="calc")
     f.on_stack = lambda stacks, paths: saved.update(stacks=stacks, paths=paths)
@@ -201,7 +207,7 @@ def test_first_item_fixes_stack_gates_and_harness(repo: Path, tmp_path: Path) ->
 
 
 def test_architect_cannot_give_developer_the_qa_folder(repo: Path, tmp_path: Path) -> None:
-    bad = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "qa/*"])
+    bad = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "qa/*"], **PAGES)
     script = _boot_script(bad, _harness(["python"])) | {"architect_stack": [bad, bad]}
     f, _, _ = _factory(repo, tmp_path, script, [], needs_stack=True)
     final = f.run()
@@ -209,8 +215,8 @@ def test_architect_cannot_give_developer_the_qa_folder(repo: Path, tmp_path: Pat
 
 
 def test_architect_retry_gets_the_reasons_and_can_fix_it(repo: Path, tmp_path: Path) -> None:
-    bad = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", ".github/ci.yml"])
-    good = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"])
+    bad = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", ".github/ci.yml"], **PAGES)
+    good = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"], **PAGES)
     script = _boot_script(good, _harness(["python"])) | {"architect_stack": [bad, good]}
     f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")], needs_stack=True)
     assert f.run()["status"] == "merged"
@@ -229,7 +235,7 @@ def test_qe_harness_timeout_retries_only_the_harness(repo: Path, tmp_path: Path)
         (call.cwd / "qa" / "phases" / "a-medias.sh").write_text("#!/bin/sh\n")  # resto del intento cortado
         raise AgentError("El agente qe_harness no respondió en 60 min", kind="infra")
 
-    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"])
+    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"], **PAGES)
     script = _boot_script(decision, _harness(["python"])) | {"qe_harness": [timeout, _harness(["python"])]}
     f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")], needs_stack=True)
     assert f.run()["status"] == "merged"
@@ -241,7 +247,7 @@ def test_qe_harness_timeout_retries_only_the_harness(repo: Path, tmp_path: Path)
 
 
 def test_unknown_or_incomplete_stack_is_rejected(repo: Path, tmp_path: Path) -> None:
-    mobile_only = StackDecisionOutput(stacks=["android"], developer_paths=["app/*"])
+    mobile_only = StackDecisionOutput(stacks=["android"], developer_paths=["app/*"], **PAGES)
     script = _boot_script(mobile_only, _harness(["android"])) | {
         "architect_stack": [mobile_only, mobile_only]
     }
@@ -250,7 +256,7 @@ def test_unknown_or_incomplete_stack_is_rejected(repo: Path, tmp_path: Path) -> 
 
 
 def test_qe_leftovers_outside_its_folder_are_discarded(repo: Path, tmp_path: Path) -> None:
-    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"])
+    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"], **PAGES)
     f, _, _ = _factory(repo, tmp_path, _boot_script(decision, _harness(["python"], stray=True)),
                        [DeliveryOutcome("merged")], needs_stack=True)  # fmt: skip
     final = f.run()
@@ -271,7 +277,7 @@ def test_qe_file_list_different_from_git_only_warns(repo: Path, tmp_path: Path) 
         extra = FileChange(path="qa/phases/python/zap-rules.tsv", change="modify")  # no lo tocó
         return HarnessOutput(files_changed=[*out.files_changed, extra])
 
-    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"])
+    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"], **PAGES)
     f, _, _ = _factory(repo, tmp_path, _boot_script(decision, declares), [DeliveryOutcome("merged")],
                        needs_stack=True)  # fmt: skip
     final = f.run()
@@ -287,7 +293,7 @@ def test_qe_missing_phase_script_is_escalated(repo: Path, tmp_path: Path) -> Non
         (call.cwd / "qa" / "phases" / "python" / "F8.sh").unlink()
         return HarnessOutput(files_changed=out.files_changed[:-1])
 
-    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"])
+    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"], **PAGES)
     f, _, _ = _factory(repo, tmp_path, _boot_script(decision, partial), [], needs_stack=True)
     final = f.run()
     assert final["status"] == "escalated" and "falta qa/phases/python/F8.sh" in final["escalation_reason"]
@@ -440,3 +446,73 @@ def test_github_publisher_flags_product_checks(tmp_path: Path) -> None:
     gh = Gh(ws, [[{"name": "plan de gates íntegro", "bucket": "fail", "link": ""}]])
     out = GitHubPublisher(ws, gh, sleep=lambda _: None).deliver("X-1", head_sha="x", events=[])  # type: ignore[arg-type]
     assert out.status == "ci_failed" and out.product_problem
+
+
+# ------------------------------------------------------------------ tablero, conversaciones y Pages (0.26.0)
+
+
+def test_order_is_spec_then_architecture_and_board_follows_each_agent(repo: Path, tmp_path: Path) -> None:
+    from factory.control_plane.board import ROLE_STATE
+
+    decision = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"], **PAGES)
+    script = _boot_script(decision, _harness(["python"]))
+    f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")], needs_stack=True)
+    roles: list[str] = []
+    talks: list[tuple[str, str | None]] = []
+    f.on_role = roles.append
+    f.conversation = lambda role, model, prompt, out, err: talks.append((role, err))
+    assert f.run()["status"] == "merged"
+    assert (
+        roles.index("po")
+        < roles.index("architect_stack")
+        < roles.index("qe_harness")
+        < roles.index("developer")
+    )  # Análisis → Arquitectura → Desarrollo
+    states = [ROLE_STATE[r][0] for r in roles if r in ROLE_STATE]
+    assert states[0] == "Análisis" and "Arquitectura" in states and states[-1] == "Verificación"
+    assert {r for r, _ in talks} >= {"po", "architect_stack", "developer", "qe_verifier"}
+    stack_prompt = next(c.prompt for c in f.runner.calls if c.role == "architect_stack")
+    assert "GitHub Pages" in stack_prompt and "Especificación revisada" in stack_prompt
+    assert json.loads((repo / "qa" / "publish.json").read_text()) == {
+        "build": PAGES["publish_build"],
+        "dir": "site",
+    }
+    assert (repo / ".github" / "workflows" / "pages.yml").is_file()
+
+
+def test_architect_without_pages_build_is_rejected(repo: Path, tmp_path: Path) -> None:
+    no_pages = StackDecisionOutput(stacks=["python"], developer_paths=["src/*", "tests/*"])
+    script = _boot_script(no_pages, _harness(["python"])) | {"architect_stack": [no_pages, no_pages]}
+    f, _, _ = _factory(repo, tmp_path, script, [], needs_stack=True)
+    final = f.run()
+    assert final["status"] == "escalated" and "publish_build" in final["escalation_reason"]
+
+
+def test_publish_pages_enables_pages_and_waits_for_the_dev_run() -> None:
+    calls: list[list[str]] = []
+    runs = iter([
+        "[]",  # aún no hay flujo para ese commit
+        '[{"status": "in_progress", "conclusion": "", "url": "u", "databaseId": 7}]',
+        '[{"status": "completed", "conclusion": "success", "url": "u", "databaseId": 7}]',
+    ])  # fmt: skip
+
+    def exec_(cmd: list[str]) -> str:
+        calls.append(cmd)
+        if cmd[:3] == ["gh", "api", "repos/o/p/pages"] and len(cmd) == 3:
+            if sum(c[:3] == ["gh", "api", "repos/o/p/pages"] for c in calls) == 1:
+                from factory.integrations.github import GitHubError
+
+                raise GitHubError("404")
+            return '{"html_url": "https://o.github.io/p/", "build_type": "workflow"}'
+        if "branches/dev" in " ".join(cmd):
+            return "abc123"
+        if cmd[:3] == ["gh", "run", "list"]:
+            return next(runs)
+        return ""
+
+    url = GitHubGateway("o/p", exec=exec_).publish_pages(log=lambda _: None, sleep=lambda _: None)
+    assert url == "https://o.github.io/p/"
+    flat = [" ".join(c) for c in calls]
+    assert any("-X POST repos/o/p/pages -f build_type=workflow" in c for c in flat)  # activa Pages
+    assert any("deployment-branch-policies -f name=dev" in c for c in flat)  # dev puede publicar
+    assert any(c.startswith("gh workflow run pages.yml") for c in flat)  # lo lanza si no había flujo

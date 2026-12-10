@@ -137,14 +137,18 @@ class _Session:
             from factory.integrations.jira import JiraGateway
 
             self.jira = JiraGateway(s.jira_site, s.jira_email, s.jira_api_token, self.product.jira_project)
+        from factory.control_plane.convlog import ConversationLog
+
+        self.convlog = getattr(args, "convlog", None) or ConversationLog(s.home)
+        self.board = getattr(args, "board", None)  # el tablero de Jira (solo en la cola)
         self.repo = sync_clone(self.store, self.product)
         s.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.registry = Registry(s.db_path)
         self.github = GitHubGateway(self.product.github_repo)
 
     def notify(self, text: str) -> None:
-        if self.jira is not None:
-            self.jira.comment("po", self.args.item, text, item=self.args.item)  # type: ignore[attr-defined]
+        """Avisos del orquestador: al registro de conversaciones, nunca a Jira (0.26.0)."""
+        self.convlog.note(self.args.item, text)
 
     def run_slice(self, item: str, sources: dict[str, str]) -> str:
         from factory.control_plane.publisher import GitHubPublisher, LocalPublisher, Publisher
@@ -174,10 +178,23 @@ class _Session:
         from langgraph.checkpoint.sqlite import SqliteSaver
 
         saver = SqliteSaver(sqlite3.connect(self.settings.home / "checkpoints.db", check_same_thread=False))
+        board, convlog = self.board, self.convlog
+
+        def on_role(role: str) -> None:
+            if board is not None:
+                board.role(item, role)
+
+        def conversation(role: str, model: str, prompt: str, output: object, error: str | None) -> None:
+            if error is None:
+                convlog.agent(item, role, model, prompt, output)
+            else:
+                convlog.failure(item, role, model, prompt, error)
+
         try:
             final = Factory(
                 _runner(self.settings), self.registry, ws, config,
                 publisher=publisher, on_stack=on_stack, notify=self.notify,
+                on_role=on_role, conversation=conversation,
             ).run(checkpointer=saver)  # fmt: skip
         except BaseException:  # cupo, corte de GitHub o error: lo ya hecho queda en GitHub para seguir
             try:
@@ -252,6 +269,86 @@ def _jira_for(product_name: str | None) -> tuple[Settings, object, str]:
     return s, JiraGateway(s.jira_site, s.jira_email, s.jira_api_token, str(p.jira_project)), p.name
 
 
+def delivery_figures(registry: object, key: str) -> dict[str, object]:
+    """Entrega: cifras de una historia a partir del registro (las calcula el orquestador, sin IA)."""
+    from collections import Counter
+
+    events = registry.events(key)  # type: ignore[attr-defined]
+    calls = Counter(e["data"].get("role") for e in events if e["kind"] == "agent_call")
+    return {
+        "llamadas_a_agentes": sum(calls.values()),
+        "por_agente": dict(calls.most_common()),
+        "rondas_de_especificacion": sum(1 for e in events if e["kind"] == "spec_gate"),
+        "vueltas_al_developer": sum(1 for e in events if e["kind"] == "remediation"),
+        "verificaciones": calls.get("qe_verifier", 0),
+        "fallos_de_agente": sum(1 for e in events if e["kind"] == "exception"),
+    }
+
+
+BLOCK_EVENTS = ("build_escalated", "waiting_human")
+
+
+def blocked_since(registry: object, key: str) -> float | None:
+    """Segundos epoch del último bloqueo de la historia (para el vigilante de las 2 h)."""
+    from datetime import datetime
+
+    times = [e["at"] for e in registry.events(key) if e["kind"] in BLOCK_EVENTS]  # type: ignore[attr-defined]
+    if not times:
+        return None
+    return datetime.fromisoformat(str(times[-1]).replace("Z", "+00:00")).timestamp()
+
+
+def last_block_reason(registry: object, key: str) -> str:
+    """Lo último que explica el bloqueo: el motivo del escalado o el último error de un agente."""
+    for e in reversed(registry.events(key)):  # type: ignore[attr-defined]
+        d = e["data"]
+        if e["kind"] in ("escalated", "waiting_human") and (d.get("reason")):
+            return str(d["reason"])[:500]
+        if e["kind"] == "exception" and d.get("reasons"):
+            return str(d["reasons"][0])[:500]
+    return ""
+
+
+def cmd_conversaciones(args: argparse.Namespace) -> int:
+    from factory import cloud
+    from factory.control_plane.convlog import ConversationLog
+
+    s = Settings.load()
+    if args.bajar:
+        key = os.environ.get(cloud.KEY_ENV) or load_dotenv(config_file()).get(cloud.KEY_ENV, "")
+        cloud.download_state(s.home, key, cloud.factory_repo())
+    text = ConversationLog(s.home).read(args.item)
+    if not text:
+        print(f"No hay conversaciones de {args.item} (¿falta `factory conversaciones {args.item} --bajar`?)")
+        return 1
+    lines = text.splitlines()
+    print("\n".join(lines[-args.lineas :] if args.lineas else lines))
+    return 0
+
+
+def cmd_desbloquear(args: argparse.Namespace) -> int:
+    """Quita el bloqueo de una historia: vuelve a «Por hacer» y la cola la retoma donde se quedó."""
+    from factory.control_plane import board as tablero
+    from factory.control_plane.queue import NEEDS_HUMAN
+
+    _, jira, _ = _jira_for(args.product)
+    jira.labels("po", args.item, remove=(NEEDS_HUMAN,))  # type: ignore[attr-defined]
+    jira.go_to("po", args.item, tablero.TODO)  # type: ignore[attr-defined]
+    field = jira.field_id(tablero.AGENT_FIELD)  # type: ignore[attr-defined]
+    note = f"{tablero.now_madrid()} · {tablero.TODO} · desbloqueada por el orquestador"
+    jira.set_agent("po", args.item, field, tablero.ORCHESTRATOR, note)  # type: ignore[attr-defined]
+    print(f"{args.item}: desbloqueada")
+    return 0
+
+
+def cmd_jira(args: argparse.Namespace) -> int:
+    from factory.integrations import jira_setup
+
+    _, jira, _ = _jira_for(args.product)
+    print(jira_setup.dump(jira_setup.prepare(jira.setup_call, jira.project)))  # type: ignore[attr-defined]
+    return 0
+
+
 def cmd_pedir(args: argparse.Namespace) -> int:
     from factory import cloud
     from factory.control_plane.intake import IntakeError, submit
@@ -292,6 +389,8 @@ def cmd_cola(args: argparse.Namespace) -> int:
     import time
 
     from factory.agents.runner import UsageLimitReached
+    from factory.control_plane.board import AGENT_FIELD, Board
+    from factory.control_plane.convlog import ConversationLog
     from factory.control_plane.queue import BUILD_ESCALATED, WorkQueue, resume_at, resume_text
     from factory.control_plane.registry import Registry
     from factory.control_plane.release import release_progress, run_with_release
@@ -299,9 +398,17 @@ def cmd_cola(args: argparse.Namespace) -> int:
     s, jira, product = _jira_for(args.product)
     s.db_path.parent.mkdir(parents=True, exist_ok=True)
     registry = Registry(s.db_path)
+    convlog = ConversationLog(s.home)
+    agent_field = jira.field_id(AGENT_FIELD)  # type: ignore[attr-defined]
+    board = Board(
+        transition=lambda k, st: jira.go_to("po", k, st),  # type: ignore[attr-defined]
+        assign=lambda k, a, line: jira.set_agent("po", k, agent_field, a, line),  # type: ignore[attr-defined]
+        log=lambda k, text: convlog.write(k, "tablero", text),
+    )
 
     def run_item(key: str, sources: dict[str, str]) -> tuple[str, str]:
-        ns = argparse.Namespace(product=product, item=key, local=False, no_release=False, sources=None)
+        ns = argparse.Namespace(product=product, item=key, local=False, no_release=False, sources=None,
+                                board=board, convlog=convlog)  # fmt: skip
         session = _Session(ns, need_sources=False)
         status, history = run_with_release(
             key, sources, run_slice=session.run_slice, release=session.releaser().release,
@@ -328,9 +435,20 @@ def cmd_cola(args: argparse.Namespace) -> int:
         store = ProductStore(s.home)
         return (sync_clone(store, store.get(product)) / "qa" / "stack.json").is_file()
 
+    def publish(key: str) -> str:
+        from factory.integrations.github import GitHubGateway
+        from factory.products import ProductStore
+
+        repo = ProductStore(s.home).get(product).github_repo
+        return GitHubGateway(repo).publish_pages(log=lambda text: convlog.write(key, "release", text))
+
     queue = WorkQueue(
         jira, _runner(s), run_item, event=event, worked=registry.worked_seconds,  # type: ignore[arg-type]
         version=_methodology_version(), escalated_version=escalated_version, has_base=has_base,
+        board=board, convlog=convlog, publish=publish, metrics=lambda k: delivery_figures(registry, k),
+        blocked_at=lambda k: blocked_since(registry, k), diagnose=lambda k: last_block_reason(registry, k),
+        auto_unblocks=lambda k, v: sum(1 for e in registry.events(k)
+                                       if e["kind"] == "auto_unblock" and e["data"].get("version") == v),
     )  # fmt: skip
     # GitHub corta la vuelta con SIGTERM: se convierte en interrupción para apuntar el rato trabajado.
     signal.signal(signal.SIGTERM, _interrupt)
@@ -536,6 +654,19 @@ def main(argv: list[str] | None = None) -> int:
     co.add_argument("--github-output", action="store_true", help=argparse.SUPPRESS)
     co.add_argument("--minutos", type=int, default=120, help="No empieza tickets nuevos pasado este tiempo")
     co.set_defaults(fn=cmd_cola)
+    cv = sub.add_parser("conversaciones", help="Lo que se han dicho los agentes en una historia")
+    cv.add_argument("item")
+    cv.add_argument("--lineas", type=int, default=0, help="Solo las últimas N líneas")
+    cv.add_argument("--bajar", action="store_true", help="Antes, baja el estado de la nube")
+    cv.set_defaults(fn=cmd_conversaciones)
+    de = sub.add_parser("desbloquear", help="Quita el bloqueo de una historia para que la cola la retome")
+    de.add_argument("item")
+    de.add_argument("--product")
+    de.set_defaults(fn=cmd_desbloquear)
+    ji = sub.add_parser("jira", help="Prepara el tablero de Jira (estados, transiciones y campo Agente)")
+    ji.add_argument("accion", choices=["preparar"])
+    ji.add_argument("--product")
+    ji.set_defaults(fn=cmd_jira)
     nu = sub.add_parser("nube", help="La fábrica en GitHub Actions: configurar, subir o bajar su estado")
     nu.add_argument("accion", choices=["configurar", "subir", "bajar"])
     nu.set_defaults(fn=cmd_nube)

@@ -9,8 +9,14 @@ o ticket escrito a mano en Jira): es un ticket del proyecto del producto. En cad
 3. Triaje (una vez por ticket): un PO nuevo decide si es una entrega pequeña o lo trocea. Las reglas
    SLICE-1..6 lo comprueban; si no cumple, un reintento con los motivos y después una persona.
    Troceado → crea las partes como tickets nuevos y sigue con la primera.
-4. Construye: «En curso», flujo completo hasta producción y «Finalizada». Si escala, lo marca como
-   a la espera de una persona y la cola sigue con los demás.
+4. Construye: el tablero de Jira sigue a cada agente (Análisis → Revisión QE → Arquitectura → Desarrollo →
+   Verificación), después Release (GitHub Pages), Entrega (métricas) y Finalizada. Si la fábrica no puede
+   seguir, la historia pasa a Bloqueada con una línea de motivo y la cola sigue con las demás.
+
+Tablero (0.26.0): en Jira solo van el estado, el campo «Agente» y una línea al recibirla. Todo lo demás (lo
+que se dicen agentes y orquestador, avisos y motivos completos) va al registro de conversaciones. Nadie
+pregunta a una persona por Jira: lo que la fábrica no resuelve sola queda Bloqueado y lo atiende el
+orquestador desde la terminal (`factory desbloquear`).
 
 De uno en uno: cada entrega parte de la anterior ya integrada en `dev`.
 
@@ -37,8 +43,11 @@ from typing import Any
 from factory.agents import outputs
 from factory.agents.roles import ROLES
 from factory.agents.runner import AgentCall, AgentError, AgentRunner, UsageLimitReached
+from factory.control_plane import board as tablero
 from factory.control_plane import rules
-from factory.integrations.jira import JiraGateway, adf_text, issue_sources, shorten
+from factory.control_plane.board import Board
+from factory.control_plane.convlog import ConversationLog
+from factory.integrations.jira import JiraGateway, adf_text, issue_sources
 
 # Etiquetas que entiende la cola (las personas pueden poner o quitar `pausa` y `fabrica-necesita-persona`).
 PAUSED = "pausa"
@@ -47,8 +56,6 @@ TRIAGED = "fabrica-triada"
 SPLIT = "fabrica-troceada"
 REQUEST = "fabrica-peticion"
 PART_OF = "parte-de-"
-DONE = "Finalizada"
-IN_PROGRESS = "En curso"
 _DEPENDS = re.compile(r"^Depende de: (.+)$", re.M)
 
 Event = Callable[[str, str, dict[str, Any]], None]
@@ -70,8 +77,12 @@ def _labels(issue: dict[str, Any]) -> set[str]:
     return set(issue.get("fields", {}).get("labels") or [])
 
 
+def _category(issue: dict[str, Any]) -> str:
+    return str(issue.get("fields", {}).get("status", {}).get("statusCategory", {}).get("key", ""))
+
+
 def _done(issue: dict[str, Any]) -> bool:
-    return bool(issue.get("fields", {}).get("status", {}).get("statusCategory", {}).get("key") == "done")
+    return _category(issue) == "done"
 
 
 def depends_on(issue: dict[str, Any]) -> list[str]:
@@ -91,6 +102,37 @@ class WorkQueue:
     version: str = "desconocida"  # versión de la fábrica que está trabajando
     escalated_version: Callable[[str], str | None] = lambda _: None  # versión con la que se escaló
     has_base: Callable[[], bool] = lambda: True  # ¿tiene dev la base común del producto?
+    board: Board | None = None  # el tablero de Jira (estado y agente de cada historia)
+    convlog: ConversationLog | None = None  # el registro de conversaciones (fuera de Jira)
+    publish: Callable[[str], str] | None = None  # Release: publica en GitHub Pages y devuelve la URL
+    metrics: Callable[[str], dict[str, Any]] = lambda _: {}  # Entrega: cifras de la historia
+    # Vigilante (0.26.0): cuándo se bloqueó, cuántas veces se ha desbloqueado solo con esta versión y por qué
+    blocked_at: Callable[[str], float | None] = lambda _: None  # segundos epoch del último bloqueo
+    auto_unblocks: Callable[[str, str], int] = lambda *_: 0  # (clave, versión) → desbloqueos automáticos
+    diagnose: Callable[[str], str] = lambda _: ""  # motivo del último bloqueo, del registro
+    now: Callable[[], float] = time.time
+
+    def __post_init__(self) -> None:
+        if self.board is None:  # por defecto, el tablero de la misma pasarela de Jira (sin campo Agente)
+            jira = self.jira
+            self.board = Board(
+                transition=lambda k, st: jira.go_to("po", k, st),
+                assign=lambda k, a, line: jira.set_agent("po", k, None, a, line),
+            )
+
+    def _say(self, key: str, text: str) -> None:
+        if self.convlog is not None:
+            self.convlog.note(key, text)
+        else:
+            self.log(f"{key}: {text}")
+
+    def _move(self, key: str, state: str, agent: str = tablero.ORCHESTRATOR, note: str = "") -> None:
+        if self.board is None:
+            return
+        try:
+            self.board.move(key, state, agent, note)
+        except Exception as exc:  # noqa: BLE001 - el tablero no para la fábrica
+            self._say(key, f"no se pudo mover en Jira a {state}: {exc}")
 
     def _count(self, key: str, started: float, phase: str) -> None:
         seconds = round(self.clock() - started, 1)
@@ -137,9 +179,12 @@ class WorkQueue:
             or bool(self._finished_parents())
         )
 
-    # ------------------------------------------------------------------ reintento con versión nueva
+    # ------------------------------------------------------------------ reintento y vigilante
     def retry_on_new_version(self) -> list[str]:
-        """Quita la espera a lo que la fábrica escaló con una versión anterior: se reintenta solo."""
+        """Quita el bloqueo a lo que la fábrica escaló con una versión anterior: se reintenta solo.
+        Vigilante: lo que lleva más de 2 h bloqueado con esta misma versión, el orquestador lo revisa (deja el
+        diagnóstico en el registro de conversaciones) y lo desbloquea, como mucho MAX_AUTO_UNBLOCKS veces por
+        versión para no repetir sin fin un fallo que no se arregla solo."""
         waiting = self.jira.search(
             "po",
             f'project = "{self.project}" AND labels = {NEEDS_HUMAN} AND statusCategory != Done',
@@ -149,19 +194,33 @@ class WorkQueue:
         for issue in waiting:
             key = issue["key"]
             old = self.escalated_version(key)
-            if old is None or old == self.version:
+            if old is not None and old != self.version:
+                self.jira.labels("po", key, remove=(NEEDS_HUMAN,))
+                self._move(key, tablero.TODO, note=f"reintento con la versión {self.version} (antes {old})")
+            elif self._stuck(key):
+                done = self.auto_unblocks(key, self.version) + 1
+                self._say(key, f"Vigilante: lleva más de {STUCK_S // 3600} h bloqueada. Diagnóstico: "
+                          f"{self.diagnose(key) or 'sin motivo registrado'}. Desbloqueo automático "
+                          f"{done} de {MAX_AUTO_UNBLOCKS} con la versión {self.version}.")  # fmt: skip
+                self.jira.labels("po", key, remove=(NEEDS_HUMAN,))
+                self._move(key, tablero.TODO, note=f"desbloqueo automático tras {STUCK_S // 3600} h")
+                self.event(key, "auto_unblock", {"role": "orchestrator", "version": self.version, "n": done})
+                retried.append(key)
                 continue
-            self.jira.labels("po", key, remove=(NEEDS_HUMAN,))
-            self.jira.comment(
-                "po",
-                key,
-                f"Versión nueva de la fábrica ({old} → {self.version}): reintento esta entrega.",
-                item=key,
-            )
+            else:
+                continue
             self.event(key, "auto_retry", {"role": "orchestrator", "from": old, "to": self.version})
             self.log(f"{key}: reintento con la versión {self.version}")
             retried.append(key)
         return retried
+
+    def _stuck(self, key: str) -> bool:
+        since = self.blocked_at(key)
+        return (
+            since is not None
+            and self.now() - since > STUCK_S
+            and self.auto_unblocks(key, self.version) < MAX_AUTO_UNBLOCKS
+        )
 
     # ------------------------------------------------------------------ tickets troceados
     def _finished_parents(self) -> dict[str, list[str]]:
@@ -181,14 +240,9 @@ class WorkQueue:
         closed = self._finished_parents()
         for key, parts in closed.items():
             total = self.worked(key) + sum(self.worked(p) for p in parts)
-            self.jira.comment(
-                "po", key,
-                "Todas las partes están en producción. Petición completada.\n"
-                f"Tiempo de trabajo de la fábrica: {duration(total)} en total "
-                f"(división y {len(parts)} partes; {PAUSES_NOTE}).",
-                item=key,
-            )  # fmt: skip
-            self.jira.move_to("po", key, DONE)
+            self._move(
+                key, tablero.DONE, note=f"{len(parts)} partes terminadas · {duration(total)} de trabajo"
+            )
         return list(closed)
 
     # ------------------------------------------------------------------ triaje
@@ -199,19 +253,31 @@ class WorkQueue:
             prompt += "\n\n# Tu propuesta anterior no cumple estas reglas\n" + "\n".join(
                 f"- {f}" for f in feedback
             )
-        res = self.runner.run(
-            AgentCall(
-                role=role.name,
-                model=role.model,
-                effort=role.effort,
-                prompt=prompt,
-                output_model=role.output_model,
-                system_prompt=role.system_prompt(),
-                allowed_tools=(),
-                disallowed_tools=role.disallowed_tools,
+        if self.board is not None:
+            try:
+                self.board.role(key, role.name)
+            except Exception as exc:  # noqa: BLE001
+                self._say(key, f"no se pudo mover en Jira: {exc}")
+        try:
+            res = self.runner.run(
+                AgentCall(
+                    role=role.name,
+                    model=role.model,
+                    effort=role.effort,
+                    prompt=prompt,
+                    output_model=role.output_model,
+                    system_prompt=role.system_prompt(),
+                    allowed_tools=(),
+                    disallowed_tools=role.disallowed_tools,
+                )
             )
-        )
+        except AgentError as exc:
+            if self.convlog is not None:
+                self.convlog.failure(key, role.name, role.model, prompt, str(exc))
+            raise
         self.event(key, "agent_call", {"role": "po_triage", "actor": "po_triage", "session": res.session_id})
+        if self.convlog is not None:
+            self.convlog.agent(key, role.name, res.model or role.model, prompt, res.output)
         assert isinstance(res.output, outputs.TriageOutput)
         return res.output
 
@@ -239,13 +305,9 @@ class WorkQueue:
             )
             self.event(key, "triage", {"role": "orchestrator", "outcome": d.outcome, "rule_id": d.rule_id,
                                        "reasons": list(d.reasons), "slices": len(out.slices)})  # fmt: skip
-            if d.outcome == "escalate":
-                questions = "\n".join(f"- {q}" for q in out.open_questions)
-                return self._wait_human(
-                    key,
-                    "Para poder trocear la petición necesito que me contestes en un comentario:\n"
-                    f"{questions}\nCuando respondas, quita la etiqueta {NEEDS_HUMAN} y seguiré.",
-                )
+            if out.open_questions:  # nadie contesta por Jira: el PO sigue con su supuesto más razonable
+                self._say(key, "Dudas del troceado (sigue con el supuesto más razonable):\n- "
+                          + "\n- ".join(out.open_questions))  # fmt: skip
             if d.outcome == "allow":
                 if d.action == "build":
                     self.jira.labels("po", key, add=(TRIAGED,))
@@ -267,21 +329,25 @@ class WorkQueue:
                 + "\n".join(f"{n}. {c}" for n, c in enumerate(s.acceptance_criteria, 1))
                 + (f"\n\nDepende de: {', '.join(deps)}" if deps else "")
             )
+            # Subtareas de la petición: se ven colgando de ella y se construyen de una en una.
             new = self.jira.create_issue(
-                "po", s.title, body, item=key, labels=(TRIAGED, f"{PART_OF}{key}"), priority=priority
-            )
+                "po", s.title, body, item=key, labels=(TRIAGED, f"{PART_OF}{key}"), priority=priority,
+                issue_type=SUBTASK, parent=key,
+            )  # fmt: skip
             created.append(str(new["key"]))
         self.jira.labels("po", key, add=(SPLIT,))
-        self.jira.comment("po", key, f"Troceada en {len(created)} entregas: {', '.join(created)}.", item=key)
+        self._move(key, tablero.ANALYSIS, "PO (troceado)", note=f"troceada en {', '.join(created)}")
         self.event(key, "split", {"role": "orchestrator", "created": created})
         self.log(f"{key}: troceada en {', '.join(created)}")
         return TickResult("split", key, created=created)
 
     def _wait_human(self, key: str, text: str) -> TickResult:
+        """Bloqueada: la fábrica no puede seguir sola. Lo atiende el orquestador, nunca por Jira."""
         self.jira.labels("po", key, add=(NEEDS_HUMAN,))
-        self.jira.comment("po", key, text, item=key)
+        self._say(key, f"BLOQUEADA: {text}")
+        self._move(key, tablero.BLOCKED, note=tablero.blocked_line(text))
         self.event(key, "waiting_human", {"role": "orchestrator", "reason": text[:500]})
-        self.log(f"{key}: a la espera de una persona")
+        self.log(f"{key}: bloqueada")
         return TickResult("waiting_human", key, text)
 
     # ------------------------------------------------------------------ una vuelta
@@ -315,11 +381,8 @@ class WorkQueue:
         issue = self.jira.full_issue("po", key)
         if _done(issue) or _labels(issue) & {NEEDS_HUMAN, PAUSED, SPLIT}:  # lectura directa, no el buscador
             return TickResult("skipped", key)
-        resuming = issue.get("fields", {}).get("status", {}).get("name") == IN_PROGRESS
-        if not resuming:
-            self.jira.move_to("po", key, IN_PROGRESS)
-        text = "Retomo esta entrega donde se quedó." if resuming else "Empiezo a construir esta entrega."
-        self.jira.comment("po", key, text, item=key)
+        resuming = _category(issue) == "indeterminate"
+        self._say(key, f"{'Retomo' if resuming else 'Empiezo'} esta entrega con la versión {self.version}.")
         self.log(f"{key}: {'retomando' if resuming else 'construyendo'}")
         sources = issue_sources(issue, self.jira)
         started = self.clock()
@@ -327,9 +390,7 @@ class WorkQueue:
             outcome = self.run_item(key, sources)
         except UsageLimitReached as limit:
             # Todo se queda como está (estado, etiquetas y avance) y se sigue sola cuando se renueva el cupo.
-            self.jira.comment(
-                "po", key, f"Pausa: se ha agotado el cupo de Claude. {resume_text(limit)}", item=key
-            )
+            self._say(key, f"Pausa: se ha agotado el cupo de Claude. {resume_text(limit)}")
             self.event(key, "usage_limit", {"role": "orchestrator", "resets_at": limit.resets_at})
             raise
         except Exception as exc:  # lo no previsto se escala; la cola sigue con lo demás
@@ -342,28 +403,40 @@ class WorkQueue:
         finally:  # también si GitHub corta la vuelta: el rato trabajado se apunta
             self._count(key, started, "build")
         status, reason = outcome if isinstance(outcome, tuple) else (outcome, "")
-        spent = f"Tiempo de trabajo de la fábrica: {duration(self.worked(key))} ({PAUSES_NOTE})."
-        if status == "released":
-            self.jira.comment("po", key, f"Terminada y en producción.\n{spent}", item=key)
-            self.jira.move_to("po", key, DONE)
-            return TickResult("built", key, status)
-        if status == "merged":  # en pre; la subida a producción está desactivada
+        if status in ("released", "merged"):  # en dev (y en main si la subida a producción está activa)
+            self.deliver(key)
             return TickResult("built", key, status)
         self.jira.labels("po", key, add=(NEEDS_HUMAN,))
         self.event(key, BUILD_ESCALATED, {"role": "orchestrator", "version": self.version, "status": status})
-        self.jira.comment(
-            "po", key,
-            f"La fábrica no ha podido terminar esta entrega.\n"
-            f"Motivo: {shorten(reason, REASON_LIMIT) if reason else 'no registrado (' + status + ')'}\n"
-            f"La reintentaré sola con la próxima versión de la fábrica; si quieres que la retome antes, "
-            f"quita la etiqueta {NEEDS_HUMAN}.\n{spent}",
-            item=key,
-        )  # fmt: skip
+        why = reason or f"no registrado ({status})"
+        self._say(key, f"BLOQUEADA: {why}\nSe reintentará sola con la próxima versión de la fábrica.")
+        self._move(key, tablero.BLOCKED, note=tablero.blocked_line(why))
         return TickResult("escalated", key, status)
+
+    # ------------------------------------------------------------------ Release, Entrega y fin
+    def deliver(self, key: str) -> None:
+        """Release (la web en GitHub Pages), Entrega (cifras de la historia) y Finalizada."""
+        self._move(key, tablero.RELEASE, "Release (orquestador)")
+        published = ""
+        if self.publish is not None:
+            try:
+                published = self.publish(key)
+                self._say(key, f"Publicada en GitHub Pages: {published}")
+            except Exception as exc:  # noqa: BLE001 - la historia ya está en dev: se avisa y se sigue
+                self._say(key, f"AVISO: no se pudo publicar en GitHub Pages: {exc}")
+                self.event(key, "publish_failed", {"role": "orchestrator", "error": str(exc)[:1000]})
+        self._move(key, tablero.DELIVERY, "Entrega (orquestador)")
+        figures = {"tiempo_de_trabajo": duration(self.worked(key)), **self.metrics(key)}
+        self.event(key, "delivery_metrics", {"role": "orchestrator", **figures, "pages": published})
+        self._say(key, "Cifras de la entrega:\n" + "\n".join(f"- {k}: {v}" for k, v in figures.items()))
+        summary = f"{figures['tiempo_de_trabajo']} de trabajo" + (f" · {published}" if published else "")
+        self._move(key, tablero.DONE, note=summary)
 
 
 MAX_HOPS = 20
-REASON_LIMIT = 3000  # el motivo completo queda en el registro (`factory audit`)
+SUBTASK = "Subtarea"
+STUCK_S = 2 * 3600  # el vigilante revisa lo que lleva más de 2 h bloqueado
+MAX_AUTO_UNBLOCKS = 2  # desbloqueos automáticos por historia y versión de la fábrica
 PAUSES_NOTE = "sin contar pausas por cupo de Claude ni esperas entre vueltas"
 
 

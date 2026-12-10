@@ -18,7 +18,7 @@ from factory.agents.runner import (
     detect_limit,
     parse_claude_output,
 )
-from factory.control_plane.queue import IN_PROGRESS, TRIAGED, resume_at, resume_text
+from factory.control_plane.queue import TRIAGED, resume_at, resume_text
 from factory.control_plane.registry import Registry
 from factory.control_plane.release import Progress, ReleaseResult, release_progress, run_with_release
 from factory.control_plane.workflow import Factory, SliceConfig
@@ -115,12 +115,9 @@ def test_queue_keeps_everything_and_resumes_after_the_pause() -> None:
     q.run_item = run_item
     with pytest.raises(UsageLimitReached):
         q.tick()
-    assert jira.status(key) == IN_PROGRESS and jira.labels_of(key) == {TRIAGED}  # sin escalar ni etiquetas
-    assert "Pausa: se ha agotado el cupo de Claude" in jira.comments[key][-1]
+    assert jira.labels_of(key) == {TRIAGED}  # sin escalar ni etiquetas
+    assert jira.status(key) != "Bloqueada"
     assert q.tick().action == "built" and jira.status(key) == "Finalizada"
-    assert "Retomo esta entrega donde se quedó" in jira.comments[key][-1] or any(
-        "Retomo" in c for c in jira.comments[key]
-    )
 
 
 def test_limit_during_triage_also_pauses() -> None:

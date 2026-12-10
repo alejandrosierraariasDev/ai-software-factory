@@ -218,9 +218,10 @@ def triage_gate(
     slices: list[tuple[str, int, list[int]]],  # (título, nº de criterios, dependencias)
     open_questions: int,
 ) -> Decision:
-    """SLICE-1..6: el troceado del PO se acepta solo si cumple la forma de una entrega pequeña."""
-    if open_questions:
-        return Decision("escalate", "ask_human", "SLICE-1", ("el PO necesita respuestas de una persona",))
+    """SLICE-2..6: el troceado del PO se acepta solo si cumple la forma de una entrega pequeña.
+    SLICE-1 (0.26.0): las dudas ya no paran nada; el PO sigue con su supuesto más razonable y quedan en el
+    registro de conversaciones (`open_questions` solo se cuenta)."""
+    del open_questions
     reasons: list[str] = []
     if not slices or len(slices) > MAX_SLICES:
         reasons.append(f"SLICE-2: entre 1 y {MAX_SLICES} entregas (hay {len(slices)})")

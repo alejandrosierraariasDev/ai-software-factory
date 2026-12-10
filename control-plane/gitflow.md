@@ -78,7 +78,7 @@ Jira es la **única entrada**. Todo lo que se pide acaba como ticket en el proye
 - `factory pedir "texto"` y `factory pedir --archivo …` crean el ticket con la petición **literal**: si es corta, va en la descripción; si es larga, va como adjunto de texto. Word y PDF se convierten a texto al subirlos.
 - Un ticket escrito a mano en Jira entra igual.
 
-**Cola** (`factory cola`, en la nube cada 15 minutos). Trabaja de uno en uno, primero por prioridad y después por antigüedad. Salta los tickets con `pausa` o `fabrica-necesita-persona` y los que dependen de otro que aún no está en producción (línea `Depende de: CLAVE` en la descripción).
+**Cola** (`factory cola`, en la nube cada 15 minutos). Trabaja de uno en uno, primero por prioridad y después por antigüedad. Salta los tickets con `pausa` o bloqueados (`fabrica-necesita-persona`, estado Bloqueada) y los que dependen de otro que aún no está en producción (línea `Depende de: CLAVE` en la descripción).
 
 1. **Triaje, una vez por ticket.** Un PO nuevo decide si el ticket es ya una entrega pequeña o hay que trocearlo. Las reglas lo comprueban:
 
@@ -93,7 +93,7 @@ Jira es la **única entrada**. Todo lo que se pide acaba como ticket en el proye
 
    Si el troceado no cumple, se le devuelven los motivos al PO para un segundo intento; si tampoco cumple, pasa a una persona. Si se trocea, cada parte se crea como ticket con todo su contexto (quien la construya no verá el resto). El ticket original queda como `fabrica-troceada` y se cierra solo cuando todas sus partes están en producción.
 
-2. **Construcción.** El ticket pasa a «En curso» y recorre el flujo completo: pre, producción y arreglos si hacen falta. Al terminar pasa a «Finalizada». Si escala, recibe `fabrica-necesita-persona` y un comentario, y la cola sigue con los demás.
+2. **Construcción.** El ticket recorre el tablero: Análisis (PO) → Revisión QE → Arquitectura → Desarrollo → Verificación; después Release (GitHub Pages desde `dev`), Entrega (cifras del registro) y Finalizada. Cada agente que lo recibe lo mueve con una sola línea y el campo «Agente». Si escala, pasa a Bloqueada con una línea de motivo (el completo, en el registro de conversaciones) y la cola sigue con los demás. Vigilante: lo bloqueado más de 2 h con la misma versión se desbloquea solo, hasta dos veces por versión.
 
 Las **respuestas de las personas** en los comentarios son fuente para el PO; lo que escribe la fábrica (firmado) no cuenta como fuente.
 
@@ -114,7 +114,7 @@ El flujo `.github/workflows/fabrica.yml` del repositorio de la fábrica se ejecu
 | `FACTORY_STATE_KEY` | Clave del estado cifrado. Se genera sola y se guarda también en tu `.env`: **no la pierdas** |
 
 **Cupo de Claude agotado.** Claude Code avisa con la hora a la que se renueva el cupo. La fábrica:
-- se para sin escalar: el ticket queda «En curso» y sin etiquetas, con un comentario que dice a qué hora sigue;
+- se para sin escalar: el ticket queda en su estado y sin etiquetas, y el registro de conversaciones dice a qué hora sigue;
 - guarda el avance de la entrega paso a paso, la rama del item en GitHub y los tests ocultos (cifrados);
 - no vuelve a intentarlo hasta esa hora, más 2 minutos de margen. Si Claude no dice la hora, prueba cada 30 minutos;
 - al volver, retoma en el paso exacto que se cortó. Lo que ya estaba en pre no se repite y no se abren arreglos de más.
