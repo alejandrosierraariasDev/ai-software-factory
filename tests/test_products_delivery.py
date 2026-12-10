@@ -577,3 +577,28 @@ def test_developer_gets_quality_minimums_and_self_check(tmp_path: Path) -> None:
     assert "`npm run build`" in text
     assert "qa/phases/typescript/F2.sh" in text and "F4.sh" not in text
     assert "evaluate_gates.py" in text
+
+
+def test_developer_sees_what_each_phase_expects_and_factory_reports_acceptance_on_app(tmp_path: Path) -> None:
+    """FACT-8 (2ª ronda): solo faltaban los tests de interfaz (regression_failures) y la verificación de los
+    criterios en la app, que ya hace la fábrica con las pruebas de caja negra del QE."""
+    from factory.quality.gates import export_plan, floor_plan
+    from factory.quality.standards import developer_standards
+
+    qa = tmp_path / "qa"
+    (qa / "phases" / "typescript").mkdir(parents=True)
+    (qa / "phases" / "typescript" / "F7.sh").write_text(
+        "#!/usr/bin/env bash\n"
+        "# Métricas dev: regression_failures (Playwright, batería completa de e2e/)\nset -e\n"
+    )
+    (qa / "gates.json").write_text(json.dumps(export_plan(floor_plan("p", ["typescript"], api=False))))
+    (qa / "stack.json").write_text(json.dumps({"stacks": ["typescript"]}))
+    text = developer_standards(tmp_path)
+    assert "### typescript F7" in text and "batería completa de e2e/" in text and "#!/usr" not in text
+
+
+def test_restarted_story_replaces_its_own_remote_branch() -> None:
+    calls: list[list[str]] = []
+    gh = GitHubGateway("me/p1", exec=lambda cmd: calls.append(cmd) or "")  # type: ignore[func-returns-value]
+    gh.push_branch("/w", "feature/FACT-8", item="FACT-8")
+    assert "--force" in calls[-1]
