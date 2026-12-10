@@ -13,6 +13,7 @@ Flujo (primera versión, nivel 1):
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -48,6 +49,7 @@ from factory.control_plane.verifiers import verify_evidence, verify_spec, verify
 from factory.control_plane.verifiers.common import VerificationResult, Violation, contains_literally
 from factory.control_plane.verifiers.evidence import derive_requirement_results
 from factory.control_plane.verifiers.spec import priority_quotes_ok
+from factory.quality.container_harness import read_dependencies
 from factory.quality.metrics import factory_metrics
 from factory.quality.ratchet import updated_baseline
 from factory.workspace import GitWorkspace
@@ -155,7 +157,9 @@ class Factory:
             APP_HEALTH,
             APP_PORT,
             APP_SERVICE,
+            DOUBLES_CONTRACT,
             native_dir,
+            read_dependencies,
             read_stacks,
         )
 
@@ -170,6 +174,8 @@ class Factory:
             },
             "carpeta_de_tests_nativos": {s: native_dir(s) for s in stacks if native_dir(s)}
             or "solo caja negra",
+            "dependencias_externas": read_dependencies(self.workspace.repo) or "ninguna declarada",
+            "dobles_de_prueba": DOUBLES_CONTRACT,
         }
 
     def _notify(self, text: str) -> None:
@@ -311,6 +317,12 @@ class Factory:
         repo = self.workspace.repo
         (repo / "qa").mkdir(exist_ok=True)
         (repo / "qa" / "stack.json").write_text(json.dumps({"stacks": stacks}, indent=2) + "\n")
+        deps = {
+            k: v
+            for k, v in res.output.dependencies.items()
+            if DEPENDENCY_NAME.fullmatch(k) and ENV_NAME.fullmatch(v)
+        }
+        (repo / "qa" / "dependencies.json").write_text(json.dumps(deps, indent=2, sort_keys=True) + "\n")
         self.workspace.commit_all(role="architect", item=self.config.item, message=(
             f"{self.config.item}: stack del producto ({', '.join(stacks)})"), session_id=res.session_id,
             model=res.model)  # fmt: skip
@@ -663,6 +675,13 @@ class Factory:
             f"# Especificación (solo hechos)\n{self._dump(evaluator_view(spec))}\n\n"
             f"# Qué tests escribes tú\n{self._dump(strat.payload.developer_view.model_dump())}\n\n"
             f"# Ficheros que puedes escribir\n{self._dump(list(self._allowed(state)))}\n"
+            + (
+                "\n# Dependencias externas (obligatorio): la app lee la URL de cada una de su variable "
+                "de entorno, sin valor fijo en el código; en las pruebas apuntará a otro servidor\n"
+                f"{self._dump(deps)}\n"
+                if (deps := read_dependencies(self.workspace.repo))
+                else ""
+            )
             + (
                 f"\n# Fallos a corregir (comportamiento)\n{self._dump(state['behaviors'])}\n"
                 if state.get("behaviors")
@@ -1157,6 +1176,10 @@ class Factory:
         if checkpointer is not None:
             checkpointer.delete_thread(config["configurable"]["thread_id"])
         return final
+
+
+DEPENDENCY_NAME = re.compile(r"[a-z][a-z0-9_]{0,30}")
+ENV_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,60}")
 
 
 def contract_json(c: Contract | BaseModel) -> str:

@@ -133,6 +133,12 @@ class StackDecisionOutput(Strict):
         description="Patrones de ficheros que podrá escribir el Developer "
         "(p. ej. 'src/*', 'pyproject.toml'). Nunca qa/, .github/ ni .env",
     )
+    dependencies: dict[str, str] = Field(
+        default_factory=dict,
+        description="Servicios externos de los que depende la app (p. ej. el MCP del INE): "
+        "nombre corto en minúsculas → variable de entorno de la que la app lee su URL "
+        "(p. ej. {'ine_mcp': 'INE_MCP_URL'}). En las pruebas ocultas la fábrica la apunta a un doble del QE",
+    )
     rationale: str | None = argument(None, description="Opcional; nunca llega a otro agente")
 
 
