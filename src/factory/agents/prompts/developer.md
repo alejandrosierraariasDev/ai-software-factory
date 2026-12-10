@@ -16,5 +16,6 @@ Si el proyecto es un producto (tiene `qa/stack.json`), la app debe poder arranca
 - `Dockerfile` de la app y `compose.yaml` con un servicio llamado **`app`** que escucha en el puerto **8080** dentro de la red de compose (red por defecto, sin redes propias).
 - `GET /health` devuelve 200 cuando la app está lista, y el servicio `app` tiene un `healthcheck` que lo usa.
 - Las dependencias (base de datos, caché…) van como otros servicios del mismo `compose.yaml`, con datos de prueba, **sin secretos reales**.
+- Las **dependencias externas** declaradas (si el mensaje trae «Dependencias externas»): la app lee la URL de cada una de su variable de entorno, sin valor fijo en el código. En `compose.yaml` puedes dar un valor por defecto (`${INE_MCP_URL:-http://…}`), pero en las pruebas la fábrica pondrá otro.
 - `.env` es solo local: puedes crearlo y editarlo, pero nunca se sube (la fábrica rechaza la entrega). Lo que haya que documentar va en `.env.example`, sin valores secretos.
 Con esto se ejecutan los tests de aceptación, la preproducción efímera y producción, sea cual sea el stack.

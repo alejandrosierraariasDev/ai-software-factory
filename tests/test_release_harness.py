@@ -454,3 +454,34 @@ def test_native_tests_with_the_folder_in_their_path_are_not_nested(tmp_path: Pat
 
     ContainerHarness(exec=Look()).run(repo, hidden, strategy())
     assert seen == [["tests/_qe_hidden/conftest.py"]]
+
+
+def test_qe_doubles_replace_external_dependencies(tmp_path: Path) -> None:
+    repo = _product(tmp_path, stacks=["python"])
+    (repo / "qa" / "dependencies.json").write_text(json.dumps({"ine_mcp": "INE_MCP_URL"}))
+    hidden = _hidden(tmp_path, "blackbox")
+    (hidden / "blackbox" / "doubles").mkdir()
+    (hidden / "blackbox" / "doubles" / "ine_mcp.py").write_text('PORT = 9000\nPATH = "/mcp"\n')
+    docker = FakeDocker(report=JUNIT.format(a="test_tc_calc_1_suma", b="test_tc_calc_2_tipo"))
+    ContainerHarness(exec=docker).run(repo, hidden, strategy())
+    up, run, _ = docker.calls
+    extra = Path(up[up.index("-f", up.index("-f") + 1) + 1])
+    assert extra.name == "compose.qe-doubles.json"
+    assert "QE_DOUBLE_INE_MCP=http://double-ine-mcp:9000" in run
+    assert any("--ignore=/qe/doubles" in a for a in run)
+
+
+def test_doubles_override_points_the_app_to_the_double(tmp_path: Path) -> None:
+    from factory.quality.container_harness import doubles_override
+
+    repo = _product(tmp_path)
+    (repo / "qa" / "dependencies.json").write_text(json.dumps({"ine_mcp": "INE_MCP_URL", "otra": "OTRA_URL"}))
+    bb = tmp_path / "bb"
+    (bb / "doubles").mkdir(parents=True)
+    (bb / "doubles" / "ine_mcp.py").write_text('PORT = 9000\nPATH = "/mcp"\n')
+    override, env = doubles_override(repo, bb)
+    services = override["services"]
+    assert services["app"]["environment"] == {"INE_MCP_URL": "http://double-ine-mcp:9000/mcp"}  # type: ignore[index]
+    assert set(services) == {"app", "double-ine-mcp"}  # sin doble, la dependencia queda como está
+    assert env == {"QE_DOUBLE_INE_MCP": "http://double-ine-mcp:9000"}
+    assert doubles_override(repo, tmp_path / "nada") == ({}, {})
