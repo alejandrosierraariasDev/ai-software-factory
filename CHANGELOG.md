@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.21.1 — La fábrica aguanta las caídas de Jira
+- Jira dio errores 503 durante horas y rompió dos vueltas. Las llamadas a Jira reintentan los errores pasajeros (429 y 5xx, y fallos de red) con esperas de 5 s a 2 min.
+- Si al final de una vuelta no se puede saber si queda trabajo, se lanza otra vuelta igualmente.
+- APRENDIZAJE.md: puntos 30 y 31.
+
 ## 0.21.0 — Rutas con `**`, reintento del Developer con motivos, kit del QE y SPEC-9
 Primera vuelta con las pruebas ocultas ejecutándose de verdad. Fallos de la fábrica que aparecieron:
 - **Rutas:** `**/` vale por cero o más carpetas, como en git (`src/app/**/*.py` incluye `src/app/web.py`). Por esto FACT-2 se paraba con entregas válidas.
