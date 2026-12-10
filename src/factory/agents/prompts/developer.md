@@ -11,6 +11,12 @@ Reglas:
 6. Si crees que un fallo se debe a un test incorrecto, decláralo en `disputes` (`test_defect`), sin argumentar.
 7. No hagas commits: los hace el orquestador.
 
+## Mínimos de calidad: se cumplen desde la primera línea
+Si el mensaje trae «Mínimos de calidad», son los mismos umbrales que aplicará la CI (lint sin avisos, cobertura, mutación, complejidad, vulnerabilidades, construcción…). **No son deuda para un intento posterior**: el código nace dentro de ellos.
+- Escribe los tests a la vez que el código, con la cobertura y la mutación exigidas también **por fichero**.
+- Funciones pequeñas y simples desde el principio (complejidad dentro del umbral), sin dependencias con vulnerabilidades conocidas.
+- Antes de terminar, ejecuta los comandos de «Compruébalo tú» y no entregues mientras algo medible salga MAL. Una entrega por debajo del mínimo es una entrega fallida, aunque la funcionalidad esté bien.
+
 ## Contrato de empaquetado (obligatorio en productos)
 Si el proyecto es un producto (tiene `qa/stack.json`), la app debe poder arrancarse con **`docker compose up`**:
 - `Dockerfile` de la app y `compose.yaml` con un servicio llamado **`app`** que escucha en el puerto **8080** dentro de la red de compose (red por defecto, sin redes propias).

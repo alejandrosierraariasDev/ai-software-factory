@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.28.0 — Los mínimos de calidad son parte del desarrollo, no deuda
+Decisión del usuario (2026-12-10): el Developer trabaja con los estándares desde el principio; los intentos de la CI son una red de seguridad, no la forma de llegar al mínimo.
+- El encargo del Developer trae «Mínimos de calidad»: los umbrales técnicos de `qa/gates.json` para dev (sin los que no aplican), el comando de construcción de `qa/publish.json` y los comandos para medirse con las mismas herramientas que la CI (fases F1–F3 del QE + `qa/evaluate_gates.py`).
+- Regla del Developer: el código nace dentro de los umbrales (tests a la vez que el código, cobertura y mutación por fichero, funciones simples); no entrega mientras algo medible salga mal.
+- Lo que dejan sus mediciones (metrics/, reports/, coverage/, .stryker-tmp/) lo borra la fábrica antes del commit.
+- APRENDIZAJE.md: punto 45.
+
 ## 0.27.0 — La CI vuelve siempre al Developer; sin API no hay pruebas de API
 FACT-8 pasó todas las pruebas de la fábrica, pero la CI del producto lo paró: el Developer ya había gastado sus intentos con el QE y no llegó a ver los fallos de la CI. Además, la CI exigía pruebas de API a una web estática.
 - Los fallos de la CI tienen su propio cupo: cada vuelta en rojo devuelve el trabajo al Developer, con una ronda nueva de intentos, hasta 3 vueltas.
