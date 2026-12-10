@@ -269,6 +269,18 @@ class Factory:
     def _spec(self) -> RequirementsSpecification:
         return self.registry.get_typed(RequirementsSpecification, f"C04-{self.config.item}")
 
+    def _last_valid_spec(self) -> RequirementsSpecification | None:
+        """La versión más reciente de la spec de este item que pasa la verificación, si hay alguna."""
+        cid = f"C04-{self.config.item}"
+        for version in range(self.registry.next_version(cid) - 1, 0, -1):
+            try:
+                spec = self.registry.get_typed(RequirementsSpecification, cid, version)
+            except Exception:  # noqa: BLE001 - versión ausente o de otro formato: se salta
+                continue
+            if spec.payload.requirements and verify_spec(spec, self.workspace.sources()).ok:
+                return spec
+        return None
+
     def _strategy(self) -> QualityStrategy:
         return self.registry.get_typed(QualityStrategy, f"C08-{self.config.item}")
 
@@ -560,6 +572,17 @@ class Factory:
         )
         again = verify_spec(trimmed, self.workspace.sources())
         ok = again.ok and bool(payload.requirements)
+        if not ok and (previous := self._last_valid_spec()) is not None:
+            # La corrección del PO rompió la spec (FACT-8: criterio «AC-PLACEHOLDER», criterios en la rebanada
+            # equivocada). La spec nunca bloquea (SPEC-10): se sigue con la última versión válida y avisos.
+            kept = RequirementsSpecification(envelope=trimmed.envelope, payload=previous.payload)
+            self.registry.publish(kept)
+            d = rules.Decision("allow", "strategy", "SPEC-11", (
+                f"la corrección del PO no es válida ({len(again.violations)} problemas); se sigue con la "
+                f"versión anterior válida ({previous.envelope.ref})",
+                *(f"{v.code}:{v.field}" for v in again.violations[:10])))  # fmt: skip
+            self._event("spec_trim", "orchestrator", d, contract=kept.envelope.ref, removed=[])
+            return {"next": "bootstrap", "spec_ok": True, "spec_violations": []}
         self.registry.publish(trimmed)
         d = rules.Decision(
             "allow" if ok else "escalate", "strategy" if ok else "escalate", "SPEC-9",

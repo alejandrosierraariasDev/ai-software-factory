@@ -229,6 +229,27 @@ def test_spec_one_review_one_correction_then_build(repo: Path, tmp_path: Path) -
     assert "falta:BD-2" in gate[-1]["data"]["reasons"][0]  # queda como aviso
 
 
+def test_broken_po_correction_falls_back_to_the_last_valid_spec(repo: Path, tmp_path: Path) -> None:
+    """FACT-8: la corrección del PO rompió la spec y la historia se bloqueaba (SPEC-9). La spec nunca
+    bloquea: se sigue con la última versión válida (SPEC-11)."""
+    good = spec_payload()
+    reqs = [r.model_copy(update={"source_ref": r.source_ref.model_copy(update={"quote": "inventado"})})
+            for r in good.requirements]  # fmt: skip
+    broken = good.model_copy(update={"requirements": reqs})
+    script = base_script() | {
+        "po": [good, broken],
+        "qe_compare": [MISSING],
+        "developer": [developer(GOOD_CODE)],
+        "qe_verifier": [PASS],
+    }
+    f, _ = build(repo, tmp_path, script)
+    result = f.run()
+    assert result["status"] == "merged", result.get("escalation_reason")
+    spec = f.registry.get_typed(RequirementsSpecification, "C04-CALC-1")
+    assert [r.id for r in spec.payload.requirements] == [r.id for r in good.requirements]
+    assert any(e["rule_id"] == "SPEC-11" for e in f.registry.events("CALC-1"))
+
+
 def test_priority_without_valid_quote_is_dropped_not_blocking(repo: Path, tmp_path: Path) -> None:
     from factory.contracts.models import PriorityScores, SourceRef
 
