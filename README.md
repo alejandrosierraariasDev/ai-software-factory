@@ -1,6 +1,6 @@
 # AI-Native Software Factory — Adaptive SDD
 
-**Versión de la metodología: 0.22.0** · ver [CHANGELOG.md](CHANGELOG.md) y [APRENDIZAJE.md](APRENDIZAJE.md) (todo cambio de metodología cambia la versión).
+**Versión de la metodología: 0.23.0** · ver [CHANGELOG.md](CHANGELOG.md) y [APRENDIZAJE.md](APRENDIZAJE.md) (todo cambio de metodología cambia la versión).
 
 Fábrica de software con agentes de IA en la que un **orquestador sin IA** decide con reglas, **no se confía en ningún agente**, cada agente trabaja **sin el contexto de los demás** y el **QE vigila cada paso**. Una persona interviene solo como **última opción**.
 
@@ -95,7 +95,7 @@ NIVEL 3   Ayudantes temporales de cada agente (con menos permisos que él)
 |---|---|---|---|
 | 1 | Persona/Jira → orquestador | Entrada del item | — |
 | 2 | Orquestador → PO | Petición de spec | — |
-| 3 | PO → orquestador | **Spec** (con citas literales y rebanadas) | Comprobaciones automáticas + **QE a ciegas**; hasta 3 rondas |
+| 3 | PO → orquestador | **Spec** (con citas literales y rebanadas) | Comprobaciones automáticas + **QE a ciegas**; una revisión y una corrección, nunca bloquea |
 | 3b | PO → Investigador (vía orquestador) | Pregunta / respuesta con cita | Script: la cita existe |
 | 4 | Architect → orquestador (si hace falta) | **Diseño** + tareas + amenazas + despliegue | Comprobaciones automáticas + **QE a ciegas**; hasta 3 rondas |
 | 5 | QE → orquestador | **Estrategia y tests ocultos** (trazados a la spec) | Comprobación automática de cobertura y trazas |
@@ -110,7 +110,7 @@ NIVEL 3   Ayudantes temporales de cada agente (con menos permisos que él)
 
 | Situación | Qué pasa |
 |---|---|
-| PO y QE no coinciden en la spec | Nueva versión del PO con las diferencias; hasta 3 rondas |
+| PO y QE no coinciden en la spec | Una corrección del PO con las diferencias; lo que quede pasa como aviso |
 | Architect y QE no coinciden en el diseño | Igual, 3 rondas |
 | Duda de negocio | Investigador de fuentes; persona solo si no hay respuesta en ninguna fuente |
 | El Developer no consigue arreglarlo | 2 intentos → modelo más potente → Architect → vuelta a la spec |

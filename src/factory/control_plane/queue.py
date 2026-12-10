@@ -14,6 +14,12 @@ o ticket escrito a mano en Jira): es un ticket del proyecto del producto. En cad
 
 De uno en uno: cada entrega parte de la anterior ya integrada en `dev`.
 
+Base común primero: mientras `dev` no tenga la base del producto (stack, scripts de calidad y dependencias),
+solo se construye la primera historia de la cola; las demás esperan y después parten de esa base.
+
+Reintento automático: lo que la fábrica escala al construir se reintenta solo cuando hay una versión nueva
+de la fábrica (normalmente trae el arreglo). Lo que espera respuestas de una persona (triaje) no.
+
 Contador de tiempo: solo cuenta el trabajo real de la fábrica (triaje y construcción). Cada rato de
 trabajo se apunta en el registro al acabar, también si se corta por cupo o por el límite de GitHub; las
 pausas por cupo y los huecos entre vueltas no cuentan. Al terminar una historia se comenta su tiempo y al
@@ -46,6 +52,7 @@ IN_PROGRESS = "En curso"
 _DEPENDS = re.compile(r"^Depende de: (.+)$", re.M)
 
 Event = Callable[[str, str, dict[str, Any]], None]
+BUILD_ESCALATED = "build_escalated"  # evento con la versión de la fábrica que no pudo terminar
 WORK_TIME = "work_time"  # evento del registro con los segundos de un rato de trabajo
 # (clave, fuentes) -> estado ("released" | "merged" | "escalated"…) o (estado, motivo)
 RunItem = Callable[[str, dict[str, str]], "str | tuple[str, str]"]
@@ -81,6 +88,9 @@ class WorkQueue:
     log: Callable[[str], None] = print
     worked: Callable[[str], float] = lambda _: 0.0  # segundos de trabajo ya apuntados para un ticket
     clock: Callable[[], float] = time.monotonic
+    version: str = "desconocida"  # versión de la fábrica que está trabajando
+    escalated_version: Callable[[str], str | None] = lambda _: None  # versión con la que se escaló
+    has_base: Callable[[], bool] = lambda: True  # ¿tiene dev la base común del producto?
 
     def _count(self, key: str, started: float, phase: str) -> None:
         seconds = round(self.clock() - started, 1)
@@ -91,10 +101,11 @@ class WorkQueue:
     def project(self) -> str:
         return self.jira.project
 
-    def _open(self) -> list[dict[str, Any]]:
+    def _open(self, *, waiting: bool = False) -> list[dict[str, Any]]:
+        excluded = f"{PAUSED}, {SPLIT}" if waiting else f"{PAUSED}, {NEEDS_HUMAN}, {SPLIT}"
         jql = (
             f'project = "{self.project}" AND statusCategory != Done '
-            f"AND (labels is EMPTY OR labels not in ({PAUSED}, {NEEDS_HUMAN}, {SPLIT})) "
+            f"AND (labels is EMPTY OR labels not in ({excluded})) "
             "ORDER BY priority DESC, created ASC"
         )
         return self.jira.search("po", jql)
@@ -106,8 +117,12 @@ class WorkQueue:
         return {i["key"]: _done(i) for i in found}
 
     def next_issue(self, skip: frozenset[str] = frozenset()) -> dict[str, Any] | None:
-        for issue in self._open():
-            if issue["key"] in skip:
+        base = self.has_base()
+        for issue in self._open(waiting=not base):
+            if not base and TRIAGED in _labels(issue):
+                # Sin base común solo vale la primera historia lista; si espera a alguien, no hay otra.
+                return None if NEEDS_HUMAN in _labels(issue) or issue["key"] in skip else issue
+            if issue["key"] in skip or NEEDS_HUMAN in _labels(issue):
                 continue
             deps = depends_on(issue)
             done = self._status(deps)
@@ -116,7 +131,37 @@ class WorkQueue:
         return None
 
     def has_work(self) -> bool:
-        return self.next_issue() is not None or bool(self._finished_parents())
+        return (
+            bool(self.retry_on_new_version())
+            or self.next_issue() is not None
+            or bool(self._finished_parents())
+        )
+
+    # ------------------------------------------------------------------ reintento con versión nueva
+    def retry_on_new_version(self) -> list[str]:
+        """Quita la espera a lo que la fábrica escaló con una versión anterior: se reintenta solo."""
+        waiting = self.jira.search(
+            "po",
+            f'project = "{self.project}" AND labels = {NEEDS_HUMAN} AND statusCategory != Done',
+            "labels",
+        )
+        retried: list[str] = []
+        for issue in waiting:
+            key = issue["key"]
+            old = self.escalated_version(key)
+            if old is None or old == self.version:
+                continue
+            self.jira.labels("po", key, remove=(NEEDS_HUMAN,))
+            self.jira.comment(
+                "po",
+                key,
+                f"Versión nueva de la fábrica ({old} → {self.version}): reintento esta entrega.",
+                item=key,
+            )
+            self.event(key, "auto_retry", {"role": "orchestrator", "from": old, "to": self.version})
+            self.log(f"{key}: reintento con la versión {self.version}")
+            retried.append(key)
+        return retried
 
     # ------------------------------------------------------------------ tickets troceados
     def _finished_parents(self) -> dict[str, list[str]]:
@@ -241,6 +286,7 @@ class WorkQueue:
 
     # ------------------------------------------------------------------ una vuelta
     def tick(self) -> TickResult:
+        self.retry_on_new_version()
         closed = self.close_parents()
         # El buscador de Jira va atrasado: lo tratado en esta pasada no se repite, y antes de construir
         # se lee el ticket directamente (si ya espera a una persona o está en pausa, se salta).
@@ -304,11 +350,13 @@ class WorkQueue:
         if status == "merged":  # en pre; la subida a producción está desactivada
             return TickResult("built", key, status)
         self.jira.labels("po", key, add=(NEEDS_HUMAN,))
+        self.event(key, BUILD_ESCALATED, {"role": "orchestrator", "version": self.version, "status": status})
         self.jira.comment(
             "po", key,
             f"La fábrica no ha podido terminar esta entrega.\n"
             f"Motivo: {shorten(reason, REASON_LIMIT) if reason else 'no registrado (' + status + ')'}\n"
-            f"Cuando lo resuelvas, quita la etiqueta {NEEDS_HUMAN} y la retomaré.\n{spent}",
+            f"La reintentaré sola con la próxima versión de la fábrica; si quieres que la retome antes, "
+            f"quita la etiqueta {NEEDS_HUMAN}.\n{spent}",
             item=key,
         )  # fmt: skip
         return TickResult("escalated", key, status)

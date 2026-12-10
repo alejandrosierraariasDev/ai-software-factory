@@ -13,6 +13,24 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.23.0 — Ir rápido y sin bloqueos
+Decisión del usuario (2026-12-10). Tras dos días sin nada construido, el 70 % de las llamadas a agentes eran el PO y el QE discutiendo la spec. El usuario aprobó los cuatro cambios:
+- **La especificación nunca bloquea (SPEC-10):** el QE revisa una vez y el PO corrige una vez. La corrección pasa a construirse sin otra revisión, y lo que señaló el QE queda como aviso en el ticket.
+  - En la ronda final, lo que no pasa la verificación se quita (SPEC-9, generalizado) y el resto sigue.
+  - Se retiran el arbitraje del Architect (SPEC-8, rol `architect_arbiter`), SPEC-5 y SPEC-7.
+  - `max_rounds` pasa de 3 a 2.
+- **Base común primero:** mientras `dev` no tenga `qa/stack.json`, la cola solo construye la primera historia, y las demás esperan. Después parten de esa base, sin volver a decidir el stack ni hacer el arnés. Una historia que se empezó con stack propio se reinicia sobre la base.
+- **Los fallos vuelven al Developer:**
+  - Si el QE pide escalar (MERGE-2), la historia vuelve al Developer con los motivos.
+  - La escalera (FIX) es de 3 intentos, y el último con un modelo más potente.
+  - Los fallos de spec o de diseño también los arregla el Developer; los de test, el QE.
+  - Las afirmaciones falsas escalan a la tercera (tabla de excepciones 1.1.0).
+- **Reintento automático:**
+  - Cada escalado al construir guarda la versión de la fábrica (`build_escalated`).
+  - Con una versión nueva, la cola quita la espera y lo reintenta sola; lo que espera respuestas de una persona, no.
+  - Cada push a `main` arranca una vuelta.
+- APRENDIZAJE.md: puntos 34 a 36.
+
 ## 0.22.0 — Dobles de prueba controlables para las dependencias externas
 Decisión del usuario (2026-12-10), a raíz de FACT-5: las pruebas tienen que poder simular que el INE falla.
 - **Architect:** `StackDecisionOutput.dependencies` declara cada dependencia externa y la variable de entorno de la que la app lee su URL. Se guarda en `qa/dependencies.json`.

@@ -80,13 +80,14 @@ def test_spec_gate_allows_when_checks_and_blind_review_match() -> None:
     assert rules.spec_gate(OK, review(True), round=1).action == "strategy"
 
 
-def test_spec_gate_new_round_then_escalate() -> None:
-    assert rules.spec_gate(OK, review(False), round=1).action == "respecify"
-    assert (
-        rules.spec_gate(OK, review(False), round=3).action == "arbitrate"
-    )  # antes de una persona, el Architect
-    assert rules.spec_gate(OK, review(False), round=4, arbitrated=True).action == "escalate"
-    assert rules.spec_gate(BAD, None, round=2).action == "respecify"
+def test_spec_gate_one_correction_then_build_with_warnings() -> None:
+    assert rules.spec_gate(OK, review(False), round=1).action == "respecify"  # el PO corrige una vez
+    d = rules.spec_gate(OK, review(False), round=2)  # la corrección pasa sin otra revisión
+    assert (d.outcome, d.action, d.rule_id) == ("allow", "strategy", "SPEC-10")
+    assert d.reasons  # lo que señaló el QE queda como aviso
+    assert rules.spec_gate(BAD, None, round=1).action == "respecify"
+    d = rules.spec_gate(BAD, None, round=2)  # en la ronda final se quita lo que no pasa la verificación
+    assert (d.outcome, d.action, d.rule_id) == ("allow", "strip_invalid", "SPEC-9")
 
 
 # ------------------------------------------------------------------ merge: QE y reglas deben coincidir
@@ -100,7 +101,7 @@ def test_spec_gate_new_round_then_escalate() -> None:
         (True, "FAIL", "PASS", "merge"),
         (False, "PASS", "FAIL", "remediate"),
         (True, "FAIL", "FAIL", "escalate"),
-        (True, "ESCALATE", None, "escalate"),
+        (True, "ESCALATE", None, "remediate"),  # el QE no para la historia: vuelve al Developer
     ],
 )
 def test_merge_gate_matrix(passed: bool, qe: str, second: str | None, action: str) -> None:
@@ -129,36 +130,12 @@ def test_absence_of_evidence_is_never_success(outcomes: list[str | None]) -> Non
 def test_remediation_ladder() -> None:
     step = rules.remediation_step
     none: frozenset = frozenset()  # type: ignore[type-arg]
-    assert (
-        step(attempt=1, model_tier=0, has_design=False, root_causes=none, repeated_finding=False).action
-        == "remediate"
-    )
-    assert (
-        step(attempt=2, model_tier=0, has_design=False, root_causes=none, repeated_finding=False).action
-        == "upgrade_model"
-    )
-    assert (
-        step(attempt=1, model_tier=0, has_design=False, root_causes=none, repeated_finding=True).action
-        == "upgrade_model"
-    )
-    assert (
-        step(attempt=2, model_tier=2, has_design=False, root_causes=none, repeated_finding=False).action
-        == "activate_architect"
-    )
-    assert (
-        step(attempt=2, model_tier=2, has_design=True, root_causes=none, repeated_finding=False).action
-        == "escalate"
-    )
-    assert (
-        step(
-            attempt=1,
-            model_tier=0,
-            has_design=False,
-            root_causes=frozenset({"specification"}),
-            repeated_finding=False,
-        ).action
-        == "back_to_spec"
-    )
+    assert step(attempt=1, model_tier=0, root_causes=none).action == "remediate"
+    assert step(attempt=2, model_tier=0, root_causes=none).action == "upgrade_model"  # último, más potente
+    assert step(attempt=3, model_tier=1, root_causes=none).action == "escalate"
+    # un fallo de especificación o de diseño también lo arregla el Developer, sin volver a discutir la spec
+    assert step(attempt=1, model_tier=0, root_causes=frozenset({"specification"})).action == "remediate"
+    assert step(attempt=1, model_tier=0, root_causes=frozenset({"test"})).action == "fix_test"
 
 
 # ------------------------------------------------------------------ disputas: la spec manda
@@ -183,7 +160,8 @@ def test_dispute_resolution(spec: RequirementsSpecification) -> None:
 # ------------------------------------------------------------------ excepciones
 def test_exception_table() -> None:
     assert exception_handler.handle({"false_claims": 1}).action == "retry_new_session"
-    assert exception_handler.handle({"false_claims": 2}).action == "escalate"
+    assert exception_handler.handle({"false_claims": 2}).action == "retry_new_session"
+    assert exception_handler.handle({"false_claims": 3}).action == "escalate"
     assert exception_handler.handle({"algo": "nuevo"}).row_id == "EX-UNCLASSIFIED"
 
 
@@ -221,76 +199,3 @@ def test_release_gate() -> None:
     assert rules.release_gate(**{**ok, "main_gates_passed": False}).action == "remediate"  # type: ignore[arg-type]
     assert rules.release_gate(**{**ok, "main_gates_passed": None}).rule_id == "RELEASE-4"  # type: ignore[arg-type]
     assert rules.release_gate(**{**ok, "open_incidents": 1}).rule_id == "RELEASE-3"  # type: ignore[arg-type]
-
-
-def test_spec_tie_break_only_removes_what_has_no_source() -> None:
-    from factory.contracts.models import ReviewFinding, Unsupported
-
-    def rev(comp: Comparison, findings: list[ReviewFinding] | None = None) -> ReviewReport:
-        r = review()
-        return r.model_copy(
-            update={"payload": r.payload.model_copy(update={"comparison": comp, "findings": findings or []})}
-        )
-
-    only = Comparison(unsupported_in_spec=[Unsupported(refs=["AC-X-1-2"], reason="no lo pide")])
-    covered = ReviewFinding(id="F1", severity="blocker", refs=["AC-X-1-2"], description="sin fuente")
-    assert (
-        rules.spec_gate(OK, rev(only), round=2).rule_id == "SPEC-4"
-    )  # antes de la última ronda, se reescribe
-    d = rules.spec_gate(OK, rev(only, [covered]), round=3)
-    assert (d.outcome, d.action, d.rule_id) == ("allow", "strip_unsupported", "SPEC-5")
-    with_missing = only.model_copy(update={"missing_in_spec": ["BD-1"]})
-    assert rules.spec_gate(OK, rev(with_missing), round=3).rule_id == "SPEC-8"
-    assert rules.spec_gate(OK, rev(with_missing), round=3, arbitrated=True).rule_id == "SPEC-4"
-    other = ReviewFinding(id="F2", severity="blocker", refs=["REQ-X-9"], description="otra cosa")
-    assert rules.spec_gate(OK, rev(only, [other]), round=3, arbitrated=True).outcome == "escalate"
-
-
-def test_inferred_gaps_do_not_block_on_the_last_round() -> None:
-    from factory.contracts.models import ReviewFinding, Unsupported
-
-    def rev(comp: Comparison, findings: list[ReviewFinding] | None = None) -> ReviewReport:
-        r = review()
-        return r.model_copy(
-            update={"payload": r.payload.model_copy(update={"comparison": comp, "findings": findings or []})}
-        )
-
-    inferred = Comparison(missing_inferred=["BD-7: caso negativo deducido"])
-    assert not inferred.matches
-    assert rules.spec_gate(OK, rev(inferred), round=2).action == "respecify"  # el PO aún puede recogerlo
-    d = rules.spec_gate(OK, rev(inferred), round=3)
-    assert (d.outcome, d.action, d.rule_id) == ("allow", "strategy", "SPEC-7")
-    assert any(r.startswith("falta_deducido:BD-7") for r in d.reasons)
-    # con algo sin fuente, además se quita (SPEC-5)
-    both = inferred.model_copy(update={"unsupported_in_spec": [Unsupported(refs=["AC-X-1-2"], reason="x")]})
-    assert rules.spec_gate(OK, rev(both), round=3).rule_id == "SPEC-5"
-    # lo que la fuente pide tal cual sigue bloqueando
-    literal = inferred.model_copy(update={"missing_in_spec": ["BD-1"]})
-    assert rules.spec_gate(OK, rev(literal), round=3, arbitrated=True).rule_id == "SPEC-4"
-    blocker = ReviewFinding(id="F9", severity="blocker", refs=["REQ-X-9"], description="otra cosa")
-    assert rules.spec_gate(OK, rev(inferred, [blocker]), round=3, arbitrated=True).rule_id == "SPEC-4"
-
-
-def test_architect_arbitration_dismisses_points() -> None:
-    from factory.contracts.models import Divergence, ReviewFinding
-
-    def rev(comp: Comparison, findings: list[ReviewFinding] | None = None) -> ReviewReport:
-        r = review()
-        return r.model_copy(
-            update={"payload": r.payload.model_copy(update={"comparison": comp, "findings": findings or []})}
-        )
-
-    comp = Comparison(
-        missing_in_spec=["BD-11 (parte funciones): falta"],
-        divergent=[
-            Divergence(expectation_id="BD-7", requirement_id="AC-PORT-4-2", difference="más estricta")
-        ],
-    )
-    r = rev(comp, [ReviewFinding(id="F1", severity="blocker", refs=["AC-PORT-4-2"], description="x")])
-    assert rules.dispute_refs(r) == ["BD-11", "AC-PORT-4-2"]
-    assert rules.spec_gate(OK, r, round=3).action == "arbitrate"
-    all_dismissed = frozenset({"BD-11", "AC-PORT-4-2"})
-    d = rules.spec_gate(OK, r, round=3, arbitrated=True, dismissed=all_dismissed)
-    assert (d.outcome, d.action, d.rule_id) == ("allow", "strategy", "SPEC-8")
-    d = rules.spec_gate(OK, r, round=4, arbitrated=True, dismissed=frozenset({"BD-11"}))
-    assert d.rule_id == "SPEC-4" and d.outcome == "escalate"  # lo que el Architect no descartó sigue

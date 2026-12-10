@@ -137,11 +137,15 @@ def test_failure_then_fix_then_merge(repo: Path, tmp_path: Path) -> None:
 
 def test_lying_developer_is_escalated(repo: Path, tmp_path: Path) -> None:
     liar = developer(GOOD_CODE, lie=True)
-    f, _ = build(repo, tmp_path, base_script() | {"developer": [liar, liar]})
+    f, _ = build(repo, tmp_path, base_script() | {"developer": [liar, liar, liar]})
     final = f.run()
     assert final["status"] == "escalated"
     exceptions = [e["rule_id"] for e in f.registry.events("CALC-1") if e["kind"] == "exception"]
-    assert exceptions == ["EX-04", "EX-03"]  # sesión nueva y, a la segunda, escalado
+    assert exceptions == [
+        "EX-04",
+        "EX-04",
+        "EX-03",
+    ]  # 2 reintentos y escalado
 
 
 def test_qe_and_rules_disagree_triggers_second_qe(repo: Path, tmp_path: Path) -> None:
@@ -181,107 +185,26 @@ def test_spec_with_invented_quote_never_reaches_development(repo: Path, tmp_path
     assert any(e["rule_id"] == "SPEC-9" for e in f.registry.events("CALC-1"))
 
 
-def _with_unsourced_criterion() -> Any:
-    from factory.contracts.models import AcceptanceCriterion, Assumption, Scenario, Slice
-
-    base = spec_payload()
-    extra = AcceptanceCriterion(
-        id="AC-CALC-1-2",
-        statement="add responde en menos de 1 ms",
-        scenarios=[
-            Scenario(id="SC-CALC-1-2-1", given="a=1 y b=1", when="se llama a add", then="tarda < 1 ms")
-        ],
-    )
-    req = base.requirements[0].model_copy(
-        update={"acceptance_criteria": [*base.requirements[0].acceptance_criteria, extra]}
-    )
-    return base.model_copy(
-        update={
-            "requirements": [req, base.requirements[1]],
-            "slices": [Slice(id="SL-1", acceptance_criteria=["AC-CALC-1-1", "AC-CALC-1-2", "AC-CALC-2-1"])],
-            "assumptions": [Assumption(id="SUP-1", statement="1 ms de límite", used_in=["SC-CALC-1-2-1"])],
-        }
-    )
+MISSING = SpecComparisonOutput(comparison=Comparison(missing_in_spec=["BD-2: falta"]), recommendation="FAIL")
 
 
-def test_after_three_rounds_only_unsourced_is_removed_and_approved(repo: Path, tmp_path: Path) -> None:
-    from factory.contracts.models import Unsupported
-
-    unsourced = SpecComparisonOutput(
-        comparison=Comparison(
-            unsupported_in_spec=[Unsupported(refs=["AC-CALC-1-2"], reason="la fuente no pide tiempos")]
-        ),
-        recommendation="FAIL",
-    )
-    spec = _with_unsourced_criterion()
+def test_spec_one_review_one_correction_then_build(repo: Path, tmp_path: Path) -> None:
     script = base_script() | {
-        "po": [spec] * 3,
-        "qe_compare": [unsourced] * 3,
+        "po": [spec_payload(), spec_payload()],
+        "qe_compare": [MISSING],  # una sola revisión, aunque el QE siga sin estar de acuerdo
         "developer": [developer(GOOD_CODE)],
         "qe_verifier": [PASS],
     }
-    f, _ = build(repo, tmp_path, script)
+    f, runner = build(repo, tmp_path, script)
     result = f.run()
     assert result["status"] == "merged", result.get("escalation_reason")
-    final = f.registry.get_typed(RequirementsSpecification, "C04-CALC-1")
-    assert final.envelope.produced_by.agent == "orchestrator"
-    assert "AC-CALC-1-2" not in final.acceptance_criteria() and final.payload.assumptions == []
-    trim = next(e for e in f.registry.events("CALC-1") if e["kind"] == "spec_trim")
-    assert trim["rule_id"] == "SPEC-5" and trim["data"]["removed"] == ["AC-CALC-1-2", "SC-CALC-1-2-1"]
-
-
-MISSING = SpecComparisonOutput(comparison=Comparison(missing_in_spec=["BD-2: falta"]), recommendation="FAIL")
-QUOTE = "Si alguno no es entero debe lanzar TypeError."
-
-
-def _ruling(verdict: str, quote: str = QUOTE) -> Any:
-    from factory.agents.outputs import ArbitrationOutput, Ruling
-
-    return ArbitrationOutput(
-        rulings=[Ruling(ref="BD-2", verdict=verdict, instruction="ver fuente", quote=quote)]
-    )  # type: ignore[arg-type]
-
-
-def test_after_three_rounds_the_architect_can_dismiss_and_approve(repo: Path, tmp_path: Path) -> None:
-    script = base_script() | {
-        "po": [spec_payload()] * 3,
-        "qe_compare": [MISSING] * 3,
-        "architect_arbiter": [_ruling("keep_spec")],
-        "developer": [developer(GOOD_CODE)],
-        "qe_verifier": [PASS],
-    }
-    f, runner = build(repo, tmp_path, script)
-    assert f.run()["status"] == "merged"
-    call = next(c for c in runner.calls if c.role == "architect_arbiter")
-    assert "BD-2" in call.prompt and "Fuentes autorizadas" in call.prompt
-    assert {e["rule_id"] for e in f.registry.events("CALC-1")} >= {"SPEC-8"}
-
-
-def test_architect_change_goes_to_the_po_and_what_remains_escalates(repo: Path, tmp_path: Path) -> None:
-    script = base_script() | {
-        "po": [spec_payload()] * 4,
-        "qe_compare": [MISSING] * 4,
-        "architect_arbiter": [_ruling("change_spec")],
-    }
-    f, runner = build(repo, tmp_path, script)
-    final = f.run()
-    assert final["status"] == "escalated" and "falta:BD-2" in final["escalation_reason"]
+    roles = [c.role for c in runner.calls]
+    assert roles.count("po") == 2 and roles.count("qe_compare") == 1 and roles.count("qe_blind") == 1
     po_prompts = [c.prompt for c in runner.calls if c.role == "po"]
-    assert len(po_prompts) == 4 and "Decisiones del Architect" in po_prompts[-1]
-
-
-def test_architect_quote_must_be_literal(repo: Path, tmp_path: Path) -> None:
-    bad = _ruling("keep_spec", quote="esto no está en la fuente")
-    script = base_script() | {
-        "po": [spec_payload()] * 3,
-        "qe_compare": [MISSING] * 3,
-        "architect_arbiter": [bad, bad],
-    }
-    f, runner = build(repo, tmp_path, script)
-    final = f.run()
-    assert final["status"] == "escalated" and "falta:BD-2" in final["escalation_reason"]
-    prompts = [c.prompt for c in runner.calls if c.role == "architect_arbiter"]
-    assert len(prompts) == 2 and "cita no literal" in prompts[1]  # el reintento lleva el motivo
+    assert "BD-2" in po_prompts[1] and "única corrección" in po_prompts[1]
+    gate = [e for e in f.registry.events("CALC-1") if e["kind"] == "spec_gate"]
+    assert [e["rule_id"] for e in gate] == ["SPEC-4", "SPEC-10"]
+    assert "falta:BD-2" in gate[-1]["data"]["reasons"][0]  # queda como aviso
 
 
 def test_priority_without_valid_quote_is_dropped_not_blocking(repo: Path, tmp_path: Path) -> None:

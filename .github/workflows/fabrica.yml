@@ -9,6 +9,8 @@ on:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
+  push:  # cada versión nueva de la fábrica arranca una vuelta (reintenta lo escalado con la anterior)
+    branches: [main]
 
 concurrency:
   group: fabrica

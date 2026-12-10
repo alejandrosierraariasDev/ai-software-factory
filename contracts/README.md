@@ -44,7 +44,7 @@ flowchart TD
     C02 --> C03a[C03 petición: spec] --> PO((PO)) --> C04[C04 Spec]
     PO -.-> C05[C05 Duda] -.-> INV((Investigador de fuentes)) -.-> PO
     C04 --> QA((QE-A4a a ciegas)) --> C06[C06 Revisión]
-    C06 -->|no coincide, máx. 3 rondas| PO
+    C06 -->|no coincide: una corrección| PO
     C06 -->|coincide y hace falta diseño| AR((Architect)) --> C07[C07 Diseño] --> QA
     C06 -->|coincide| QS((QE-A4a estrategia)) --> C08[C08 Estrategia + tests ocultos]
     C08 --> C03b[C03 petición: implementación] --> DEV((Developer)) --> C09[C09 Entrega]
