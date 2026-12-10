@@ -88,7 +88,7 @@ def test_blackbox_runs_against_the_app_whatever_the_stack(tmp_path: Path) -> Non
     assert {r.test_id: r.outcome for r in results} == {"TC-CALC-1": "passed", "TC-CALC-2": "failed"}
     up, run, down = docker.calls
     assert up[-4:] == ["up", "-d", "--build", "--wait"] and down[-3:] == ["down", "-v", "--remove-orphans"]
-    assert "APP_URL=http://app:8080" in run and any(a.endswith("_default") for a in run)
+    assert "APP_URL=http://qe-app:8080" in run and any(a.endswith("_default") for a in run)
     assert not (repo / "tests").exists()  # nada se escribe en el repositorio del producto
 
 
@@ -484,4 +484,9 @@ def test_doubles_override_points_the_app_to_the_double(tmp_path: Path) -> None:
     assert services["app"]["environment"] == {"INE_MCP_URL": "http://double-ine-mcp:9000/mcp"}  # type: ignore[index]
     assert set(services) == {"app", "double-ine-mcp"}  # sin doble, la dependencia queda como está
     assert env == {"QE_DOUBLE_INE_MCP": "http://double-ine-mcp:9000"}
-    assert doubles_override(repo, tmp_path / "nada") == ({}, {})
+    assert services["app"]["networks"] == {"default": {"aliases": ["qe-app"]}}  # type: ignore[index]
+    # sin dobles queda solo el nombre de red: «app» a secas no lo abre Chromium (lo toma por el dominio .app)
+    assert doubles_override(repo, tmp_path / "nada") == (
+        {"services": {"app": {"networks": {"default": {"aliases": ["qe-app"]}}}}},
+        {},
+    )

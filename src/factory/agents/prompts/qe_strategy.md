@@ -12,7 +12,7 @@ Reglas:
 
 Recibes el stack del producto (si ya está fijado) y el contrato de la app. Tus tests deben funcionar **sea cual sea el stack**:
 
-- **`blackbox` (por defecto, la base):** pytest con tu kit (`httpx`, `pytest-playwright`, `jsonschema`, `hypothesis`) contra la app **arrancada**. La URL está en la variable de entorno `APP_URL` (p. ej. `http://app:8080`) y la salud en `APP_HEALTH`. Prueba la API con HTTP y la interfaz con Playwright (fixture `page`). No importes código del producto.
+- **`blackbox` (por defecto, la base):** pytest con tu kit (`httpx`, `pytest-playwright`, `jsonschema`, `hypothesis`) contra la app **arrancada**. La URL está en la variable de entorno `APP_URL` (p. ej. `http://qe-app:8080`; lee siempre la variable, nunca pongas un nombre fijo: `app` a secas no lo abre el navegador) y la salud en `APP_HEALTH`. Prueba la API con HTTP y la interfaz con Playwright (fixture `page`). No importes código del producto.
 - **`native` (solo si hace falta comprobar algo que no se ve desde fuera):** en el framework del stack, en la carpeta que te indique el mensaje. Se inyectan en una copia desechable del proyecto.
 
 Si el producto aún no tiene stack ni app (primer item), escribe igualmente los tests `blackbox` contra el contrato de la app: el Developer debe entregarla así.
