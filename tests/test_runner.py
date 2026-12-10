@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 
 def test_schema_sent_to_claude_code_has_only_standard_keywords() -> None:
     """Claude Code valida el esquema en modo estricto: una palabra propia de la fábrica lo rompe todo."""
@@ -45,3 +47,16 @@ def test_timeout_stops_the_container_and_says_why(monkeypatch) -> None:  # type:
     name = container_name(call)
     assert calls[0][calls[0].index("--name") + 1] == name
     assert calls[1] == ["docker", "kill", name]
+
+
+def test_exit_reason_reads_claude_json_from_stdout() -> None:
+    """El motivo de un fallo del agente viene en el JSON de stdout (FACT-2: llegaba vacío)."""
+    from factory.agents.runner import exit_reason
+
+    out = json.dumps({"type": "result", "subtype": "error_during_execution", "is_error": True,
+                      "result": "Invalid API key", "api_error_status": 401})  # fmt: skip
+    reason = exit_reason(out, "")
+    assert "error_during_execution" in reason and "Invalid API key" in reason and "401" in reason
+    assert exit_reason("algo raro", "") == "algo raro"
+    assert exit_reason("", "boom") == "boom"
+    assert exit_reason("", "") == "sin mensaje del agente"
