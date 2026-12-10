@@ -22,7 +22,8 @@ STATE_FILE = "estado.tar.gz.enc"
 KEY_ENV = "FACTORY_STATE_KEY"
 # Lo que se guarda: la memoria de la fábrica, nunca copias de productos ni tests ocultos.
 KEEP = ("products.json", "factory.db", "checkpoints.db", "pausa.json")
-KEEP_DIRS = ("hidden-tests",)  # los tests ocultos del QE de los items a medias (nunca en el repo público)
+KEEP_DIRS = ("hidden-tests", "conversaciones")  # tests ocultos del QE (nunca en el repo público) y
+# las conversaciones de los agentes por historia (`factory conversaciones`)
 
 Run = Callable[[Sequence[str], bytes | None], bytes]
 

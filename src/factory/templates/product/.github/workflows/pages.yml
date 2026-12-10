@@ -1,0 +1,44 @@
+name: pages
+
+# Fichero de la FÁBRICA: se reescribe en cada arranque de producto. Publica la web estática del producto
+# en GitHub Pages con cada cambio en dev. Cómo se construye lo decide el Arquitecto en qa/publish.json.
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Construir la web estática (qa/publish.json)
+        id: build
+        run: |
+          test -f qa/publish.json || { echo "::error::Falta qa/publish.json (lo fija el Arquitecto)"; exit 1; }
+          BUILD=$(python3 -c "import json; print(json.load(open('qa/publish.json'))['build'])")
+          DIR=$(python3 -c "import json; print(json.load(open('qa/publish.json'))['dir'])")
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          bash -euo pipefail -c "$BUILD"
+          test -f "$DIR/index.html" || { echo "::error::La construcción no deja $DIR/index.html"; exit 1; }
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: "${{ steps.build.outputs.dir }}" }
+      - id: deploy
+        uses: actions/deploy-pages@v4

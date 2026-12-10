@@ -6,6 +6,7 @@ Las reglas de gitflow se comprueban ANTES de cada operación.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import subprocess
@@ -157,3 +158,67 @@ class GitHubGateway:
         if d.outcome != "allow":
             raise GitHubError(f"{d.rule_id}: {'; '.join(d.reasons)}")
         self.exec(["gh", "pr", "merge", pr, "--repo", self.repo, "--merge", "--match-head-commit", head_sha])
+
+    # ------------------------------------------------------------------ Release: GitHub Pages (0.26.0)
+    def publish_pages(
+        self,
+        *,
+        log: Callable[[str], None] = print,
+        wait_s: int = 900,
+        poll_s: int = 20,
+        sleep: Callable[[float], None] | None = None,
+    ) -> str:
+        """Publica la web de `dev` en GitHub Pages y devuelve su URL. Activa Pages (por flujo de Actions)
+        si no lo está, deja que `dev` despliegue y espera al flujo `pages.yml` del último commit de dev;
+        si no hay ninguno bueno (p. ej. corrió antes de activar Pages), lo lanza de nuevo."""
+        import time
+
+        wait = sleep or time.sleep
+        api = f"repos/{self.repo}"
+        try:
+            info = json.loads(self.exec(["gh", "api", f"{api}/pages"]))
+        except GitHubError:
+            self.exec(["gh", "api", "-X", "POST", f"{api}/pages", "-f", "build_type=workflow"])
+            info = json.loads(self.exec(["gh", "api", f"{api}/pages"]))
+            log("GitHub Pages activado en el repositorio del producto")
+        if info.get("build_type") != "workflow":
+            self.exec(["gh", "api", "-X", "PUT", f"{api}/pages", "-f", "build_type=workflow"])
+        self.exec(["gh", "api", "-X", "PUT", f"{api}/environments/github-pages",
+                   "-F", "deployment_branch_policy[protected_branches]=false",
+                   "-F", "deployment_branch_policy[custom_branch_policies]=true"])  # fmt: skip
+        policies = f"{api}/environments/github-pages/deployment-branch-policies"
+        with contextlib.suppress(GitHubError):  # si ya estaba permitido, da error y no pasa nada
+            self.exec(["gh", "api", "-X", "POST", policies, "-f", "name=dev"])
+        sha = self.branch_sha("dev")
+
+        def last_run() -> dict[str, Any] | None:
+            out = self.exec(["gh", "run", "list", "-R", self.repo, "--workflow", "pages.yml", "--commit", sha,
+                             "--json", "status,conclusion,url,databaseId", "-L", "1"])  # fmt: skip
+            runs = json.loads(out or "[]")
+            return runs[0] if runs else None
+
+        run = last_run()
+        if run is None or (run["status"] == "completed" and run["conclusion"] != "success"):
+            self.exec(["gh", "workflow", "run", "pages.yml", "-R", self.repo, "--ref", "dev"])
+            log("lanzado el flujo de publicación en Pages")
+            previous = run["databaseId"] if run else None
+            run = None
+            for _ in range(15):  # el flujo lanzado tarda unos segundos en aparecer
+                wait(4)
+                candidate = last_run()
+                if candidate and candidate["databaseId"] != previous:
+                    run = candidate
+                    break
+        waited = 0
+        while run is not None and run["status"] != "completed" and waited < wait_s:
+            wait(poll_s)
+            waited += poll_s
+            run = last_run()
+        if run is None or run["status"] != "completed":
+            raise GitHubError("la publicación en Pages no ha terminado a tiempo")
+        if run["conclusion"] != "success":
+            raise GitHubError(f"la publicación en Pages ha fallado: {run['url']}")
+        return str(
+            info.get("html_url")
+            or f"https://{self.repo.split('/')[0].lower()}.github.io/{self.repo.split('/')[1]}/"
+        )

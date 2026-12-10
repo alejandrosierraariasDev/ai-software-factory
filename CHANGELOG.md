@@ -13,6 +13,37 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.26.0 — Tablero de Jira, conversaciones fuera de Jira, GitHub Pages y vigilante
+Decisión del usuario (2026-12-10): no se veía qué agente tenía cada historia ni en qué estado estaba, salvo leyendo comentarios. Entran las mejoras M1 a M6, todas a la vez.
+- **Tablero de Jira (M1):**
+  - Estados: Por hacer → Análisis (PO) → Revisión QE → Arquitectura → Desarrollo → Verificación → Release → Entrega → Finalizada, y Bloqueada.
+  - Campo «Agente» con el agente que tiene la historia, y una sola línea al recibirla.
+  - `factory jira preparar` crea los estados, transiciones globales (una llamada para mover) y el campo.
+  - El estado lo mueve cada llamada a un agente según su rol (`board.ROLE_STATE`). Las vueltas atrás se ven.
+- **Nuevo orden de pasos:** la spec (PO y revisión del QE) va primero y después la Arquitectura (stack, gates, scripts y pruebas del QE). El Arquitecto recibe la especificación revisada. Las historias empezadas con el orden anterior empiezan de nuevo (`FLOW = 2`).
+- **Conversaciones fuera de Jira (M2):**
+  - Lo que se dicen agentes y orquestador va a `<FACTORY_HOME>/conversaciones/<clave>.log`, que viaja con el estado cifrado, y a la terminal.
+  - `factory conversaciones FACT-2 [--bajar] [--lineas N]`.
+  - Los avisos del orquestador (`notify`) ya no comentan en Jira.
+- **Menos llamadas a Jira (M3):** solo el orquestador habla con Jira, por su API. Mover son 2 llamadas (transición global ya leída y agente + línea en una edición), y ninguna si nada cambia.
+- **Trocear se premia (M4):** el PO prefiere entregas de medio día (3 a 5 criterios). Las partes se crean como **subtareas** de la petición y se construyen de una en una.
+- **Cero personas (M5):**
+  - SLICE-1 ya no escala: las dudas del troceado se resuelven con el supuesto más razonable y quedan en el registro.
+  - Lo que no se resuelve pasa a **Bloqueada** (la etiqueta `fabrica-necesita-persona` sigue por dentro). `factory desbloquear FACT-2` lo quita.
+  - Las líneas del tablero no cuentan como respuestas de una persona.
+- **Release y Entrega:**
+  - Al entrar en dev, la fábrica publica la web en **GitHub Pages**: activa Pages, deja publicar desde `dev`, espera al flujo `pages.yml` y deja la URL en la línea de Finalizada.
+  - Después calcula las cifras de la historia (llamadas por agente, rondas, vueltas al Developer, fallos, tiempo) y pasa a Finalizada. Así las dependencias se cumplen.
+- **Solo GitHub Pages:**
+  - Regla fija para el Arquitecto: web estática sin servidor en producción y datos externos al construir o desde el navegador.
+  - `StackDecisionOutput.publish_build` y `publish_dir` son obligatorios y se guardan en `qa/publish.json`.
+  - La fábrica añade al producto `.github/workflows/pages.yml`.
+- **Vigilante (M6):**
+  - Lo que lleva más de 2 h Bloqueado con la misma versión, el orquestador lo revisa (diagnóstico en el registro) y lo desbloquea, como mucho 2 veces por versión.
+  - Más de 2 h en el mismo estado mientras se trabaja queda avisado en el tablero.
+- **Repeticiones del Developer:** cuando una entrega está mal declarada, la repetición se compara con el mismo punto de partida y no gasta intentos del Developer (las afirmaciones falsas tienen su propio límite).
+- APRENDIZAJE.md: mejoras M1 a M6 y puntos 40 y 41.
+
 ## 0.25.1 — El motivo de un fallo del agente no se pierde
 A raíz de FACT-2 (2026-12-10): se escaló dos veces con «Contenedor terminó con 1:» y el motivo vacío. Claude Code deja el error en el JSON de su salida normal, y la fábrica solo guardaba la salida de errores.
 - **Runner:** el motivo ahora incluye la salida de errores y, del JSON, `subtype`, `api_error_status`, `result` y `errors`; si la salida no es JSON, su final. No cambia ninguna decisión, solo el texto del motivo.

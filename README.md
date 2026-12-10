@@ -1,6 +1,6 @@
 # AI-Native Software Factory — Adaptive SDD
 
-**Versión de la metodología: 0.25.1** · ver [CHANGELOG.md](CHANGELOG.md) y [APRENDIZAJE.md](APRENDIZAJE.md) (todo cambio de metodología cambia la versión).
+**Versión de la metodología: 0.26.0** · ver [CHANGELOG.md](CHANGELOG.md) y [APRENDIZAJE.md](APRENDIZAJE.md) (todo cambio de metodología cambia la versión).
 
 Fábrica de software con agentes de IA en la que un **orquestador sin IA** decide con reglas, **no se confía en ningún agente**, cada agente trabaja **sin el contexto de los demás** y el **QE vigila cada paso**. Una persona interviene solo como **última opción**.
 
@@ -14,13 +14,13 @@ Fábrica de software con agentes de IA en la que un **orquestador sin IA** decid
 | Un documento funcional o una transcripción (texto, Markdown, subtítulos, Word o PDF) | `factory pedir --archivo reunion.vtt --archivo funcional.docx` |
 | Un ticket que ya está en Jira | Nada: la fábrica lo recoge sola |
 
-Después, **sin hacer nada más**: un PO trocea la petición en entregas pequeñas (las crea en Jira), y la fábrica las construye de una en una, por prioridad, hasta producción. Comenta en cada ticket lo que va pasando y lo mueve a «En curso» y a «Finalizada».
+Después, **sin hacer nada más**: un PO trocea la petición en entregas pequeñas (las crea en Jira), y la fábrica las construye de una en una, por prioridad, hasta producción. En Jira cada historia avanza por un **tablero**: Por hacer → Análisis (PO) → Revisión QE → Arquitectura → Desarrollo → Verificación → Release (publicada en GitHub Pages) → Entrega (cifras) → Finalizada, o Bloqueada. El campo **Agente** dice quién la tiene y cada paso deja una sola línea. Lo que se dicen los agentes no va a Jira: se lee con `factory conversaciones FACT-2 --bajar`.
 
-**Cuándo te necesita.** Solo si algo no se puede resolver con reglas: el ticket lleva la etiqueta `fabrica-necesita-persona` y un comentario con lo que necesita. Contesta en un comentario y quita la etiqueta; la fábrica sigue. Para **pausar** un ticket, ponle la etiqueta `pausa`.
+**Cuándo te necesita.** Nunca por Jira. Lo que la fábrica no resuelve sola queda **Bloqueado** con una línea de motivo; el orquestador lo reintenta solo con cada versión nueva y, si lleva más de 2 horas bloqueado, lo revisa y lo desbloquea (como mucho dos veces por versión). Para quitar un bloqueo a mano: `factory desbloquear FACT-2`. Para **pausar** un ticket, ponle la etiqueta `pausa`.
 
 **Cuánto tarda cada historia.** Al terminar una historia, la fábrica comenta en su ticket el tiempo que ha trabajado en ella. Al cerrar una petición dividida, comenta el total: la división más todas sus partes. Solo cuenta el trabajo real: las pausas por cupo de Claude y las esperas entre vueltas no suman.
 
-**Si se acaba el cupo de Claude.** No es un fallo ni te necesita: todo se queda como está (el ticket sigue «En curso», sin etiquetas) y la fábrica comenta en él a qué hora sigue. Cuando se renueva el cupo (a las 5 horas, o a la hora que diga Claude si es el límite semanal), retoma la entrega **en el paso exacto** en el que se cortó, sin repetir lo ya hecho.
+**Si se acaba el cupo de Claude.** No es un fallo ni te necesita: todo se queda como está (el ticket sigue en su estado, sin etiquetas) y la fábrica apunta en el registro de conversaciones a qué hora sigue. Cuando se renueva el cupo (a las 5 horas, o a la hora que diga Claude si es el límite semanal), retoma la entrega **en el paso exacto** en el que se cortó, sin repetir lo ya hecho.
 
 **Dónde trabaja.** En GitHub Actions (también con el portátil apagado). Cada vuelta lanza la siguiente mientras quede trabajo; además hay un aviso programado cada 15 minutos, que GitHub no siempre cumple. `factory pedir` la despierta al momento.
 

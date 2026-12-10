@@ -81,6 +81,7 @@ class SliceState(TypedDict, total=False):
     repeated_finding: bool
     second_opinion: str | None
     false_claims: int
+    flow: int  # versión del orden de pasos con la que empezó (FLOW)
     invalid_outputs: int
     escalation_reason: str
     allowed_paths: list[str]
@@ -116,7 +117,10 @@ class Factory:
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     publisher: Publisher | None = None  # por defecto, en local (demo y tests)
     on_stack: Callable[[list[str], list[str]], None] | None = None  # guarda stack y rutas del producto
-    notify: Callable[[str], None] | None = None  # aviso al ticket (lo escribe el PO vía el orquestador)
+    notify: Callable[[str], None] | None = None  # avisos del orquestador: al registro de conversaciones
+    on_role: Callable[[str], None] | None = None  # el tablero de Jira: qué agente tiene la historia
+    conversation: Callable[[str, str, str, Any, str | None], None] | None = None  # (rol, modelo, mensaje,
+    # respuesta, error): lo que se dicen agente y orquestador, fuera de Jira
 
     @property
     def pub(self) -> Publisher:
@@ -207,6 +211,10 @@ class Factory:
                 "reasons": list(decision.reasons),
             }
         self.registry.log_event(self.config.item, kind, payload, decision.rule_id if decision else None)
+        if decision and self.notify and kind not in ("agent_call", "contract"):
+            reasons = "; ".join(decision.reasons[:5])
+            self._notify(f"{kind} {decision.rule_id}: {decision.outcome}/{decision.action}"
+                         + (f" — {reasons}" if reasons else ""))  # fmt: skip
 
     def _call(
         self,
@@ -231,9 +239,26 @@ class Factory:
             write_allowed_paths=write_paths,
             timeout_s=role.timeout_s,
         )
-        result = self.runner.run(call)
+        if self.on_role:
+            try:
+                self.on_role(role.name)
+            except Exception as exc:  # noqa: BLE001 - el tablero no para la fábrica
+                self._event("board_failed", "orchestrator", error=str(exc)[:300])
+        try:
+            result = self.runner.run(call)
+        except AgentError as exc:
+            self._converse(role.name, call.model, prompt, None, str(exc))
+            raise
         self._event("agent_call", role.name, session=call.session_id, model=call.model)
+        self._converse(role.name, result.model or call.model, prompt, result.output, None)
         return result
+
+    def _converse(self, role: str, model: str, prompt: str, output: Any, error: str | None) -> None:
+        if self.conversation:
+            try:
+                self.conversation(role, model, prompt, output, error)
+            except Exception as exc:  # noqa: BLE001 - el registro no para la fábrica
+                self._event("conversation_failed", "orchestrator", error=str(exc)[:300])
 
     @staticmethod
     def _dump(data: Any) -> str:
@@ -264,8 +289,8 @@ class Factory:
     def bootstrap(self, state: SliceState) -> SliceState:
         """Primer item: el Architect fija el stack, el QE y el Architect el plan de gates y el QE el harness.
         Todo se comprueba con código antes de aceptarlo; nada de esto lo decide una persona."""
-        if not self.config.needs_stack:
-            return {"next": "specify"}
+        if not self.config.needs_stack or state.get("stacks"):
+            return {"next": "strategy"}
         from factory.control_plane.gate_planning import plan_gates
         from factory.product_template import refresh_managed_files
         from factory.products import developer_paths_ok
@@ -277,7 +302,9 @@ class Factory:
         catalog = {k: sorted({t.name for t in v}) for k, v in PRESETS.items()}
         prompt = (
             f"# Fuentes autorizadas del producto\n{self._dump(self.workspace.sources())}\n\n"
-            f"# Stacks disponibles y sus herramientas de calidad\n{self._dump(catalog)}"
+            f"# Especificación revisada de esta historia\n{contract_json(self._spec().payload)}\n\n"
+            f"# Stacks disponibles y sus herramientas de calidad\n{self._dump(catalog)}\n\n"
+            f"# Publicación (regla fija de la fábrica)\n{PUBLISH_RULE}"
         )
         if state.get("stack_problems"):  # el reintento lleva los motivos del rechazo
             prompt += "\n\n# Tu propuesta anterior no cumple estas reglas; corrígela\n" + "\n".join(
@@ -300,6 +327,12 @@ class Factory:
             problems += validate_stacks(stacks)  # type: ignore[arg-type]
             problems += [f"{k}: faltan {v}" for k, v in missing_test_types(stacks).items()]  # type: ignore[arg-type]
         problems += [f"ruta prohibida para el Developer: {p}" for p in developer_paths_ok(paths)]
+        if not res.output.publish_build.strip() or not res.output.publish_dir.strip():
+            problems.append(
+                "falta cómo se construye la web estática para GitHub Pages (publish_build y publish_dir)"
+            )
+        elif res.output.publish_dir.strip().strip("/") in ("", ".", "qa", ".github"):
+            problems.append(f"publish_dir no válido: {res.output.publish_dir}")
         d = rules.Decision("allow", "apply", "STACK-1") if not problems else rules.Decision(
             "deny" if n < 2 else "escalate", "retry" if n < 2 else "escalate", "STACK-2", tuple(problems)
         )  # fmt: skip
@@ -318,6 +351,11 @@ class Factory:
             if DEPENDENCY_NAME.fullmatch(k) and ENV_NAME.fullmatch(v)
         }
         (repo / "qa" / "dependencies.json").write_text(json.dumps(deps, indent=2, sort_keys=True) + "\n")
+        publish = {
+            "build": res.output.publish_build.strip(),
+            "dir": res.output.publish_dir.strip().strip("/"),
+        }
+        (repo / "qa" / "publish.json").write_text(json.dumps(publish, indent=2) + "\n")
         self.workspace.commit_all(role="architect", item=self.config.item, message=(
             f"{self.config.item}: stack del producto ({', '.join(stacks)})"), session_id=res.session_id,
             model=res.model)  # fmt: skip
@@ -388,7 +426,7 @@ class Factory:
             }
         if self.on_stack:
             self.on_stack(stacks, paths)
-        return {"next": "specify", "base_sha": after, "allowed_paths": paths, "stacks": stacks}
+        return {"next": "strategy", "base_sha": after, "allowed_paths": paths, "stacks": stacks}
 
     # ================================================================== nodos
     def specify(self, state: SliceState) -> SliceState:
@@ -499,7 +537,7 @@ class Factory:
                 "el responsable de producto los corrigió una vez y no se ha vuelto a revisar:\n- "
                 + "\n- ".join(d.reasons[:20])
             )
-        nxt = {"allow": "strategy", "deny": "specify", "escalate": "escalate"}[d.outcome]
+        nxt = {"allow": "bootstrap", "deny": "specify", "escalate": "escalate"}[d.outcome]
         return {"next": nxt, "escalation_reason": "; ".join(d.reasons)}
 
     def _strip_invalid(self, ver: VerificationResult) -> SliceState:
@@ -533,7 +571,7 @@ class Factory:
         if removed:
             self._notify("Quitado de la especificación por no tener respaldo literal en la fuente: "
                          + ", ".join(removed))  # fmt: skip
-        return {"next": "strategy", "spec_ok": True, "spec_violations": []}
+        return {"next": "bootstrap", "spec_ok": True, "spec_violations": []}
 
     def strategy(self, state: SliceState) -> SliceState:
         spec = self._spec()
@@ -612,7 +650,9 @@ class Factory:
                 else ""
             )
             + (
-                "\n# Tu entrega anterior no pasó la verificación; corrige esto\n"
+                "\n# Tu entrega anterior no pasó la verificación; corrige esto. Declara en files_changed "
+                "TODO lo cambiado en este intento, también lo que ya escribiste en la entrega anterior "
+                "(sigue en la rama)\n"
                 f"{self._dump(state['submission_problems'])}\n"
                 if state.get("submission_problems")
                 else ""
@@ -668,9 +708,14 @@ class Factory:
             nxt = "implement" if d.action == "retry_new_session" else "escalate"
             problems = [f"{v.code}: {v.message}" for v in ver.violations]
             return {
-                "attempt": attempt,
+                # Repetir por una entrega mal declarada no gasta intentos del Developer: esos son para
+                # arreglar lo que falla la verificación (FACT-2, 0.26.0). Las afirmaciones falsas tienen su
+                # propio límite (tabla de excepciones, EX-03).
+                "attempt": attempt - 1,
                 "false_claims": false_claims,
-                "head_sha": head,
+                # La repetición se compara con el mismo punto de partida: lo ya escrito en la entrega
+                # rechazada sigue en la rama y cuenta como parte de este intento.
+                "head_sha": state.get("head_sha") or state["base_sha"],
                 "next": nxt,
                 "submission_problems": problems,
                 "escalation_reason": "Entregas del Developer que no pasan la verificación: "
@@ -979,16 +1024,18 @@ class Factory:
         }
         for name, fn in nodes.items():
             g.add_node(name, fn)
-        g.add_edge(START, "bootstrap")
+        # Como en el tablero: Análisis (PO) → Revisión QE → Arquitectura (stack, gates, scripts y pruebas
+        # del QE) → Desarrollo → Verificación. El Arquitecto decide con la especificación ya revisada.
+        g.add_edge(START, "specify")
         g.add_conditional_edges(
             "bootstrap",
             lambda s: s["next"],
-            {"specify": "specify", "bootstrap": "bootstrap", "harness": "harness", "escalate": "escalate"},
+            {"strategy": "strategy", "bootstrap": "bootstrap", "harness": "harness", "escalate": "escalate"},
         )
         g.add_conditional_edges(
             "harness",
             lambda s: s["next"],
-            {"specify": "specify", "harness": "harness", "escalate": "escalate"},
+            {"strategy": "strategy", "harness": "harness", "escalate": "escalate"},
         )
 
         spec_targets = {
@@ -1011,7 +1058,7 @@ class Factory:
             "spec_gate",
             lambda s: s["next"],
             {
-                "strategy": "strategy",
+                "bootstrap": "bootstrap",
                 "specify": "specify",
                 "escalate": "escalate",
             },  # fmt: skip
@@ -1068,6 +1115,7 @@ class Factory:
             "item": self.config.item,
             "slice_id": self.config.slice_id,
             "status": "running",
+            "flow": FLOW,
         }
         config: dict[str, Any] = {"recursion_limit": recursion_limit}
         if checkpointer is not None:
@@ -1083,6 +1131,9 @@ class Factory:
                 # Si la historia montó su propio stack y ahora dev ya trae la base común, empieza de nuevo
                 # sobre esa base (si no, cada historia tendría su stack y no encajarían al integrarse).
                 stale = not self.config.needs_stack and bool(saved.values.get("stack_attempts"))
+                # Empezada con otro orden de pasos (antes de 0.26.0 el stack iba antes de la spec y sin
+                # GitHub Pages): empieza de nuevo con el orden y las reglas actuales.
+                stale = stale or saved.values.get("flow") != FLOW
                 if lost or stale:  # o la vuelta anterior se cortó sin guardar la rama
                     self._event("resume_discarded", "orchestrator", missing=lost, base_ready=stale)
                     checkpointer.delete_thread(thread)
@@ -1096,6 +1147,21 @@ class Factory:
             checkpointer.delete_thread(config["configurable"]["thread_id"])
         return final
 
+
+FLOW = 2  # 0.26.0: Análisis → Revisión QE → Arquitectura (con la regla de GitHub Pages) → …
+
+PUBLISH_RULE = (
+    "La app se publica SOLO en GitHub Pages, desde la rama dev del repositorio del producto: una web "
+    "estática (HTML, CSS y JS), sin servidor propio en producción. Diseña el stack para eso:\n"
+    "- Declara en publish_build la orden que construye la web estática y en publish_dir la carpeta con "
+    "index.html. La fábrica escribe el flujo de GitHub Actions que la construye y la publica.\n"
+    "- Los datos externos (p. ej. el INE) se obtienen al construir, o desde el navegador si el servicio lo "
+    "permite (CORS). Nunca hace falta un servidor en producción.\n"
+    "- Para las pruebas, compose.yaml sigue arrancando la app en el puerto 8080: sirve esa misma web "
+    "estática, construida al arrancar el contenedor para que lea las variables de las dependencias (así "
+    "los dobles del QE funcionan).\n"
+    "- Las rutas de la web deben ser relativas: Pages la sirve bajo /<repositorio>/."
+)
 
 DEPENDENCY_NAME = re.compile(r"[a-z][a-z0-9_]{0,30}")
 ENV_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,60}")
