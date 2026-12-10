@@ -103,7 +103,7 @@ La segunda pasada va después del diseño porque, en L2+, las técnicas de verif
 Restricción: modelo distinto del que usó el PO en el mismo item.
 
 ## Autonomía y límites
-- Máximo 3 rondas de validación con el PO (2 en L3–L4) antes de que el núcleo escale.
+- Una sola revisión: el PO corrige una vez con tus puntos y la spec pasa a construirse; lo que quede va como aviso.
 - Solo hay PASS o FAIL; no existe "aprobado con comentarios". Un hallazgo `blocker` o `critical` implica FAIL.
 
 ## Métricas

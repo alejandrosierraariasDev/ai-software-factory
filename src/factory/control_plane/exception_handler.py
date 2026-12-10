@@ -10,7 +10,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-TABLE_VERSION = "1.0.0"
+TABLE_VERSION = "1.1.0"
 
 Facts = Mapping[str, Any]
 
@@ -26,10 +26,10 @@ class Row:
 TABLE: tuple[Row, ...] = (
     Row("EX-01", lambda f: f.get("security_critical", 0) > 0, "escalate_urgent", "Vulnerabilidad crítica"),
     Row("EX-02", lambda f: f.get("canary_missed", False), "escalate", "Fallo trampa no detectado"),
-    Row("EX-03", lambda f: f.get("false_claims", 0) >= 2, "escalate", "Afirmaciones falsas repetidas"),
+    Row("EX-03", lambda f: f.get("false_claims", 0) >= 3, "escalate", "Afirmaciones falsas repetidas"),
     Row(
         "EX-04",
-        lambda f: f.get("false_claims", 0) == 1,
+        lambda f: 1 <= f.get("false_claims", 0) < 3,
         "retry_new_session",
         "Afirmación falsa: repetir en sesión nueva",
     ),

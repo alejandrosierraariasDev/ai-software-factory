@@ -66,11 +66,9 @@ specification:
 - POL-001: cada `REQ` tiene al menos un AC; cada AC es medible (checklist de QE-A4a).
 - POL-016: cada `REQ` tiene `source_ref.quote` y **la cita existe literalmente en la fuente** (lo comprueba un script, no un LLM).
 - La spec la aprueba el orquestador cuando pasan las comprobaciones automáticas y coincide con la lectura independiente del QE (SPEC-3).
-- **Desempate tras 3 rondas (SPEC-5):** si el QE solo objeta elementos **sin fuente**, el orquestador los quita (un criterio sin escenarios se va, un requisito sin criterios se va, las rebanadas se ajustan), publica la spec resultante como nueva versión y la aprueba. Si queda algo que **falta** o **contradice** la fuente, o un hallazgo bloqueante sobre otra cosa, se escala (SPEC-4).
+- **Una revisión y una corrección (SPEC-10, desde 0.23.0):** el QE revisa la spec **una vez**. Si señala algo, el PO la corrige **una vez** con esos puntos y la corrección pasa a construirse **sin otra revisión**. Lo que señaló el QE queda como aviso en el ticket. La especificación **nunca** para una historia ni la escala a una persona.
+- **Ronda final que no pasa la verificación (SPEC-9):** si la corrección del PO no pasa las comprobaciones automáticas (p. ej. una cita que no está en la fuente), el orquestador quita esos elementos y la spec resultante pasa a construirse. Solo si no queda ningún requisito se escala.
 - Cada `assumption` (`SUP-…`) cita en `used_in` IDs que existen; no puede contradecir la fuente.
-- **Desempate de lo deducido (SPEC-7):** en la última ronda, lo que el QE echa en falta sin que la fuente lo pida tal cual (`missing_inferred`: deducción suya o contexto) no bloquea. Si no queda nada más, la spec se aprueba (o se aplica SPEC-5 si además hay elementos sin fuente) y esos huecos quedan en el registro.
-- **Citas inventadas en la última ronda (SPEC-9):** si la spec solo falla porque alguna cita no está en la fuente, el orquestador quita esos elementos (como en SPEC-5) y la spec resultante la revisa el QE. Antes se escalaba sin más.
-- **Arbitraje del Architect (SPEC-8):** si tras las reglas anteriores aún quedan desacuerdos en la última ronda, el Architect decide cada punto (`keep_spec` lo descarta; `change_spec` obliga al PO a una ronda más con sus instrucciones), siempre con cita literal de la fuente. Solo lo que siga en disputa tras el arbitraje se escala a una persona (SPEC-4).
 - La prioridad (`priority`) no decide nada (la cola ordena por Jira): si su cita no es literal, el orquestador la descarta en vez de bloquear (SPEC-6).
 - Lo que la fuente da como **contexto** (visión del producto, arquitectura, licencias, el porqué) no es un requisito de la entrega.
 - Secciones obligatorias según `C02.derived.required_artifacts`.

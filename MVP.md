@@ -29,7 +29,7 @@ Si esa tesis no se sostiene con datos, añadir más agentes no la arreglará.
 ## Flujo del MVP
 
 ```
-ticket ─▶ PO ─▶ C04 ─▶ QE (revisión) ─▶ FAIL? ─▶ PO (máx. 3 rondas)
+ticket ─▶ PO ─▶ C04 ─▶ QE (revisión) ─▶ FAIL? ─▶ PO (una corrección)
                          │ PASS
                          ▼
                  QE (estrategia) ─▶ C08 { tests ocultos }

@@ -23,7 +23,6 @@
 
 ### Condicional (por escalado)
 Solo cuando el camino automático se ha agotado:
-- PO y QE no coinciden tras **3 rondas** sobre la spec.
 - Architect y QE no coinciden tras **3 rondas** sobre el diseño.
 - El Developer agota la escalera completa (2 intentos → modelo más potente → Architect → vuelta a la spec) y sigue fallando.
 - El QE y las reglas discrepan y **un segundo QE** tampoco lo resuelve (merge o release).

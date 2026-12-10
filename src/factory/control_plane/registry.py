@@ -164,6 +164,14 @@ class Registry:
             for a, k, r, h, p in rows
         ]
 
+    def last_payload(self, work_item: str, kind: str) -> dict[str, Any] | None:
+        """Contenido del último evento de ese tipo para un item (o None)."""
+        row = self.db.execute(
+            "SELECT payload FROM events WHERE work_item=? AND kind=? ORDER BY id DESC LIMIT 1",
+            (work_item, kind),
+        ).fetchone()
+        return dict(json.loads(row[0])) if row else None
+
     def worked_seconds(self, work_item: str) -> float:
         """Segundos de trabajo real apuntados para un ticket (eventos `work_time`)."""
         row = self.db.execute(

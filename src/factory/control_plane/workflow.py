@@ -46,7 +46,7 @@ from factory.control_plane.firewall import evaluator_view
 from factory.control_plane.publisher import DeliveryOutcome, LocalPublisher, Publisher
 from factory.control_plane.registry import Registry
 from factory.control_plane.verifiers import verify_evidence, verify_spec, verify_strategy, verify_submission
-from factory.control_plane.verifiers.common import VerificationResult, Violation, contains_literally
+from factory.control_plane.verifiers.common import VerificationResult, Violation
 from factory.control_plane.verifiers.evidence import derive_requirement_results
 from factory.control_plane.verifiers.spec import priority_quotes_ok
 from factory.quality.container_harness import read_dependencies
@@ -89,12 +89,6 @@ class SliceState(TypedDict, total=False):
     stack_problems: list[str]
     strategy_problems: list[str]
     submission_problems: list[str]
-    disputes: list[str]
-    arbitrated: bool
-    arbitration_attempts: int
-    arbitration_problems: list[str]
-    dismissed: list[str]
-    arbitration: list[dict[str, Any]]
     previous_ci: list[str]
     po_accepted: bool
     app_ratio: float
@@ -107,8 +101,8 @@ class SliceConfig:
     slice_id: str = "SL-1"
     product: str = "product"
     allowed_paths: tuple[str, ...] = ("src/*", "tests/*")
-    max_rounds: int = 3
-    max_attempts: int = 2
+    max_rounds: int = 2  # el QE revisa una vez y el PO corrige una vez (SPEC-10)
+    max_attempts: int = 3  # intentos del Developer antes de escalar
     has_design: bool = False
     needs_stack: bool = False  # primer item del producto: el Architect fija el stack y el QE el harness
 
@@ -407,14 +401,10 @@ class Factory:
             f"# Fuentes autorizadas\n{self._dump(self.workspace.sources())}\n\n"
             f"# Ronda {rnd} de {self.config.max_rounds}\n"
             + (
-                f"# Diferencias detectadas en la ronda anterior (hechos)\n{self._dump(feedback[-1])}\n"
-                if feedback and not state.get("arbitration")
-                else ""
-            )
-            + (
-                "# Decisiones del Architect (obligatorias: aplícalas tal cual y no cambies nada más)\n"
-                f"{self._dump(state['arbitration'])}\n"
-                if state.get("arbitration")
+                "# Revisión del QE de tu versión anterior (hechos). Es tu única corrección: después la spec "
+                "pasa a construirse sin otra revisión\n"
+                f"{self._dump(feedback[-1])}\n"
+                if feedback
                 else ""
             )
         )
@@ -444,7 +434,9 @@ class Factory:
             "round": rnd,
             "spec_ok": ver.ok,
             "spec_violations": [[v.code, v.field, v.message] for v in ver.violations],
-            "next": "gate" if not ver.ok else ("compare" if state.get("blind") else "blind"),
+            "next": "gate"
+            if not ver.ok or rnd >= self.config.max_rounds  # la corrección del PO no se vuelve a revisar
+            else ("compare" if state.get("blind") else "blind"),
         }
 
     def blind(self, state: SliceState) -> SliceState:
@@ -496,54 +488,29 @@ class Factory:
         review: ReviewReport | None = None
         if state.get("spec_ok"):
             review = self.registry.get_typed(ReviewReport, f"C06-{self.config.item}")
-        d = rules.spec_gate(
-            ver, review, round=state["round"], max_rounds=self.config.max_rounds,
-            arbitrated=bool(state.get("arbitrated")), dismissed=frozenset(state.get("dismissed", [])),
-        )  # fmt: skip
+        d = rules.spec_gate(ver, review, round=state["round"], max_rounds=self.config.max_rounds)
         self._event("spec_gate", "orchestrator", d)
-        if d.action == "strip_unsupported" and review is not None:
-            return self._strip_unsupported(review)
-        if d.action == "strip_unquoted":
-            return self._strip_unquoted(state, ver)
-        if d.action == "arbitrate" and review is not None:
-            return {"next": "arbitrate", "disputes": list(d.reasons)}
+        if d.action == "strip_invalid":
+            return self._strip_invalid(ver)
+        if d.rule_id == "SPEC-10" and d.reasons:
+            self._notify(
+                "La especificación pasa a construirse con avisos: el agente de pruebas señaló estos puntos, "
+                "el responsable de producto los corrigió una vez y no se ha vuelto a revisar:\n- "
+                + "\n- ".join(d.reasons[:20])
+            )
         nxt = {"allow": "strategy", "deny": "specify", "escalate": "escalate"}[d.outcome]
         return {"next": nxt, "escalation_reason": "; ".join(d.reasons)}
 
-    def _strip_unsupported(self, review: ReviewReport) -> SliceState:
-        """SPEC-5: el orquestador quita lo que no tiene fuente y publica la spec resultante."""
-        from factory.control_plane.spec_trim import strip_unsupported
-
-        spec = self._spec()
-        refs = {r for u in review.payload.comparison.unsupported_in_spec for r in u.refs}
-        payload, removed = strip_unsupported(spec.payload, refs)
-        trimmed = RequirementsSpecification(
-            envelope=self._envelope(
-                "C04", f"C04-{self.config.item}", "orchestrator", None, [spec.envelope.ref]
-            ),
-            payload=payload,
-        )
-        ver = verify_spec(trimmed, self.workspace.sources())
-        ok = ver.ok and bool(payload.requirements)
-        self.registry.publish(trimmed)
-        d = rules.Decision(
-            "allow" if ok else "escalate", "strategy" if ok else "escalate", "SPEC-5",
-            tuple(f"quitado sin fuente: {r}" for r in removed)
-            if ok else ("tras quitar lo que no tiene fuente la spec no es válida",
-                        *(f"{v.code}:{v.field}" for v in ver.violations)),
-        )  # fmt: skip
-        self._event("spec_trim", "orchestrator", d, contract=trimmed.envelope.ref, removed=removed)
-        if not ok:
-            return {"next": "escalate", "escalation_reason": "; ".join(d.reasons)}
-        return {"next": "strategy"}
-
-    def _strip_unquoted(self, state: SliceState, ver: VerificationResult) -> SliceState:
-        """SPEC-9: quita los elementos cuya cita no está en la fuente; el QE revisa la spec resultante."""
+    def _strip_invalid(self, ver: VerificationResult) -> SliceState:
+        """SPEC-9: en la ronda final se quitan los elementos que no pasan la verificación (p. ej. una cita
+        que no está en la fuente) y la spec resultante pasa a construirse."""
         from factory.control_plane.spec_trim import strip_unsupported
 
         spec = self._spec()
         refs = {v.field.split(".")[0] for v in ver.violations}
         payload, removed = strip_unsupported(spec.payload, refs)
+        if "priority" in refs:
+            payload = payload.model_copy(update={"priority": None})
         trimmed = RequirementsSpecification(
             envelope=self._envelope(
                 "C04", f"C04-{self.config.item}", "orchestrator", None, [spec.envelope.ref]
@@ -554,62 +521,18 @@ class Factory:
         ok = again.ok and bool(payload.requirements)
         self.registry.publish(trimmed)
         d = rules.Decision(
-            "allow" if ok else "escalate", "compare" if ok else "escalate", "SPEC-9",
-            tuple(f"quitado sin cita literal: {r}" for r in removed)
-            if ok else ("tras quitar lo que no tiene cita literal la spec no es válida",
+            "allow" if ok else "escalate", "strategy" if ok else "escalate", "SPEC-9",
+            tuple(f"quitado por no pasar la verificación: {r}" for r in removed)
+            if ok else ("tras quitar lo que no pasa la verificación la spec no es válida",
                         *(f"{v.code}:{v.field}" for v in again.violations)),
         )  # fmt: skip
         self._event("spec_trim", "orchestrator", d, contract=trimmed.envelope.ref, removed=removed)
         if not ok:
             return {"next": "escalate", "escalation_reason": "; ".join(d.reasons)}
-        nxt = "compare" if state.get("blind") else "blind"  # la lectura a ciegas va antes de ver la spec
-        return {"next": nxt, "spec_ok": True, "spec_violations": []}
-
-    def arbitrate(self, state: SliceState) -> SliceState:
-        """SPEC-8: el Architect decide cada punto en disputa entre PO y QE, con cita literal de la fuente."""
-        spec = self._spec()
-        review = self.registry.get_typed(ReviewReport, f"C06-{self.config.item}")
-        refs = rules.dispute_refs(review)
-        n = state.get("arbitration_attempts", 0) + 1
-        sources = self.workspace.sources()
-        prompt = (
-            f"# Fuentes autorizadas\n{self._dump(sources)}\n\n"
-            f"# Especificación del PO (solo hechos)\n{self._dump(evaluator_view(spec))}\n\n"
-            f"# Puntos en disputa (IDs a decidir: {', '.join(refs)})\n{self._dump(state.get('disputes', []))}"
-        )
-        if state.get("arbitration_problems"):
-            prompt += (
-                "\n\n# Tu arbitraje anterior no pasó la verificación; corrige esto\n"
-                f"{self._dump(state['arbitration_problems'])}"
-            )
-        try:
-            res = self._call("architect_arbiter", prompt)
-        except AgentError as exc:
-            return {"arbitration_attempts": n, **self._agent_failure(state, exc, "arbitrate")}
-        assert isinstance(res.output, outputs.ArbitrationOutput)
-        text = "\n".join(sources.values())
-        valid = [r for r in res.output.rulings if r.ref in refs and contains_literally(text, r.quote)]
-        problems = [
-            *(f"cita no literal en la fuente ({r.ref}): {r.quote}" for r in res.output.rulings
-              if r.ref in refs and not contains_literally(text, r.quote)),
-            *(f"ID que no está en disputa: {r.ref}" for r in res.output.rulings if r.ref not in refs),
-            *(f"punto sin decidir: {ref}" for ref in refs if ref not in {r.ref for r in valid}),
-        ]  # fmt: skip
-        if problems and n < 2:
-            return {"arbitration_attempts": n, "arbitration_problems": problems, "next": "arbitrate"}
-        dismissed = sorted({r.ref for r in valid if r.verdict == "keep_spec"})
-        changes = [r.model_dump() for r in valid if r.verdict == "change_spec"]
-        d = rules.Decision(
-            "allow", "respecify" if changes else "gate", "SPEC-8",
-            (*(f"cambiar {r['ref']}: {r['instruction']}" for r in changes),
-             *(f"descartado {ref}" for ref in dismissed), *problems),
-        )  # fmt: skip
-        self._event("arbitration", "architect_arbiter", d, dismissed=dismissed, changes=changes)
-        out: SliceState = {
-            "arbitrated": True, "arbitration_attempts": n, "arbitration_problems": [],
-            "dismissed": dismissed, "arbitration": changes,
-        }  # fmt: skip
-        return {**out, "next": "specify" if changes else "gate"}
+        if removed:
+            self._notify("Quitado de la especificación por no tener respaldo literal en la fuente: "
+                         + ", ".join(removed))  # fmt: skip
+        return {"next": "strategy", "spec_ok": True, "spec_violations": []}
 
     def strategy(self, state: SliceState) -> SliceState:
         spec = self._spec()
@@ -851,20 +774,21 @@ class Factory:
         match d.action:
             case "remediate":
                 return {"next": "implement", "behaviors": behaviors}
-            case "upgrade_model":
+            case "upgrade_model":  # último intento, con un modelo más potente
                 return {
                     "next": "implement",
                     "behaviors": behaviors,
-                    "attempt": 0,
                     "model_tier": state.get("model_tier", 0) + 1,
                     "repeated_finding": False,
                 }
-            case "back_to_spec":
-                return {"next": "specify", "round": 0}
             case "fix_test":
                 return {"next": "strategy", "fixing_tests": True}
-            case _:  # activate_architect (no existe en la primera versión) o escalate
-                return {"next": "escalate", "escalation_reason": f"{d.rule_id}: {d.action}"}
+            case _:
+                last = "; ".join(f"{f.id}: {f.behavior.model_dump()}" for f in report.payload.findings)[:1500]
+                return {
+                    "next": "escalate",
+                    "escalation_reason": f"{'; '.join(d.reasons)}. Último fallo: {last}",
+                }
 
     def _factory_evidence(self, allowed: tuple[str, ...], state: SliceState) -> dict[str, float]:
         """Métricas que mide la fábrica (negocio e integridad), recalculadas desde los contratos."""
@@ -943,7 +867,7 @@ class Factory:
         if d.action == "remediate":
             return {**common, "next": "implement"}
         if d.action == "upgrade_model":
-            return {**common, "next": "implement", "attempt": 0, "model_tier": state.get("model_tier", 0) + 1}
+            return {**common, "next": "implement", "model_tier": state.get("model_tier", 0) + 1}
         return {**common, "next": "escalate", "escalation_reason": f"{d.rule_id}: {reason}"}
 
     def _after_ci_failure(self, state: SliceState, out: DeliveryOutcome, head: str) -> SliceState:
@@ -1042,7 +966,6 @@ class Factory:
             "blind": self.blind,
             "compare": self.compare,
             "spec_gate": self.spec_gate,
-            "arbitrate": self.arbitrate,
             "strategy": self.strategy,
             "implement": self.implement,
             "verify": self.verify,
@@ -1089,16 +1012,8 @@ class Factory:
             {
                 "strategy": "strategy",
                 "specify": "specify",
-                "arbitrate": "arbitrate",
-                "compare": "compare",
-                "blind": "blind",
                 "escalate": "escalate",
             },  # fmt: skip
-        )
-        g.add_conditional_edges(
-            "arbitrate",
-            lambda s: s["next"],
-            {"specify": "specify", "gate": "spec_gate", "arbitrate": "arbitrate", "escalate": "escalate"},
         )
         g.add_conditional_edges(
             "strategy",
@@ -1164,8 +1079,11 @@ class Factory:
                     sha for sha in (saved.values.get("base_sha"), saved.values.get("head_sha"))
                     if sha and not self.workspace.has_commit(sha)
                 ]  # fmt: skip
-                if lost:  # la vuelta anterior se cortó sin guardar la rama: se empieza de nuevo
-                    self._event("resume_discarded", "orchestrator", missing=lost)
+                # Si la historia montó su propio stack y ahora dev ya trae la base común, empieza de nuevo
+                # sobre esa base (si no, cada historia tendría su stack y no encajarían al integrarse).
+                stale = not self.config.needs_stack and bool(saved.values.get("stack_attempts"))
+                if lost or stale:  # o la vuelta anterior se cortó sin guardar la rama
+                    self._event("resume_discarded", "orchestrator", missing=lost, base_ready=stale)
                     checkpointer.delete_thread(thread)
                 else:
                     self._event("resumed", "orchestrator")
