@@ -103,6 +103,10 @@ class Releaser:
     # ------------------------------------------------------------------ pasos
     def _preconditions(self, item: str) -> rules.Decision:
         merged = any(e["kind"] == "merged" for e in self.registry.events(item))
+        freeze = self.registry.active_freeze(self.product)
+        fix = str((freeze or {}).get("fix_item") or "")
+        if fix and any(e["kind"] == "merged" for e in self.registry.events(fix)):
+            self._close_freeze(fix)  # su arreglo ya está en dev (0.42.3)
         frozen = self.registry.active_freeze(self.product) is not None
         return rules.release_gate(
             slices_total=1,
@@ -166,6 +170,13 @@ class Releaser:
         return ReleaseResult("failed", detail, tuple(failures), pr, fix, rule_id)
 
     # ------------------------------------------------------------------ arreglo de la fábrica
+    def _close_freeze(self, fix: str) -> None:
+        """El arreglo que abrió la parada de línea la cierra al quedar en dev (0.42.3: también cuando
+        RELEASE-12 lo da por hecho)."""
+        freeze = self.registry.active_freeze(self.product)
+        if freeze and freeze.get("fix_item") == fix:
+            self.registry.close_freeze(self.product, closed_by=fix)
+
     def factory_fix(self, item: str, fix: str, failures: tuple[str, ...]) -> bool:
         """RELEASE-10: si la release falló solo por causas de la fábrica que ya están arregladas, el arreglo
         no va al Developer (no puede tocar qa/ ni .github/ ni medir el ruido): el orquestador lleva a dev
@@ -187,6 +198,7 @@ class Releaser:
                 )
                 self._event(item, "factory_fix", d, fix_item=fix, pr=pr)
                 self.registry.log_event(fix, "merged", {"role": "orchestrator", "pr": pr})
+                self._close_freeze(fix)
                 return True
             metrics = self.github.gate_metrics([{**c, "bucket": "pass"} for c in checks])
             failures = (
@@ -226,9 +238,7 @@ class Releaser:
             return False
         self.github.merge(fix_pr, branch, "dev", head_sha=self.git("rev-parse", branch), gate_allows=True)
         self.registry.log_event(fix, "merged", {"role": "orchestrator", "pr": fix_pr})
-        freeze = self.registry.active_freeze(self.product)
-        if freeze and freeze.get("fix_item") == fix:
-            self.registry.close_freeze(self.product, closed_by=fix)
+        self._close_freeze(fix)
         self.notify(f"Arreglo de la fábrica en dev ({fix}); se repite el paso a producción.")
         return True
 
