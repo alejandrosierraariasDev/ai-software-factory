@@ -599,5 +599,16 @@ def test_factory_fix_waits_for_the_release_ci_and_skips_when_green(tmp_path: Pat
     reg.log_event(
         "INE-1", "release_failed", {"pr": "PR-9", "failures": ["x: no alcanza"], "fix_item": "INE-1-fix1"}
     )
+    reg.open_freeze("ine", rule_id="RELEASE-6", reason="release en rojo", fix_item="INE-1-fix1")
     assert r.factory_fix("INE-1", "INE-1-fix1", ("x: no alcanza",))
     assert any(e["kind"] == "merged" for e in reg.events("INE-1-fix1")) and gh.merged == []
+    assert reg.active_freeze("ine") is None  # 0.42.3: la parada de línea se levanta
+
+
+def test_release_lifts_the_freeze_whose_fix_is_already_in_dev() -> None:
+    """FACT-8 (0.42.3): el arreglo quedó hecho pero la parada de línea seguía abierta y bloqueó la release."""
+    gh = FakeGh(GREEN)
+    r, reg, _ = _releaser(gh, [ReleaseVerdictOutput(recommendation="PASS")])
+    reg.open_freeze("ine", rule_id="RELEASE-6", reason="release en rojo", fix_item="INE-1-fix1")
+    reg.log_event("INE-1-fix1", "merged", {"role": "orchestrator"})
+    assert r.release("INE-1").status == "released"
