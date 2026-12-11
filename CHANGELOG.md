@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.42.0 — La release solo mira los checks del commit que sube
+El arreglo de la fábrica (`FACT-8-fix1`, RELEASE-10) entró en dev con la CI en verde. Pero la release se repitió en el mismo segundo y leyó los checks rojos del commit ANTERIOR, porque GitHub aún no había movido la PR. Así abrió `FACT-8-fix2`, y como en ese momento no había medidas, ese arreglo fue al Developer.
+- **RELEASE-11:** `Releaser._wait(pr, head)` solo acepta checks cuando la PR ya apunta al commit de dev que se sube (`GitHubGateway.pr_head`). Lo mismo al esperar la PR del arreglo de la fábrica.
+- El evento `release_failed` guarda las medidas de esa CI, también de las fases en rojo. RELEASE-10 decide con ellas, no con la CI que haya en ese momento.
+- APRENDIZAJE.md: punto 64.
+
 ## 0.41.1 — El arreglo de la fábrica solo copia lo que mide la fábrica
 El primer arreglo con RELEASE-10 (`FACT-8-fix1`) se paró en la CI de dev: «Métrica perf_regression_ratio con valores distintos en varios ficheros». La evidencia copiada de FACT-8 traía el 0 de la primera entrega (GATE-2), y F6 ya lo medía porque dev tiene app.
 - Al copiar la evidencia, solo se llevan las métricas de negocio e integridad (según `qa/gates.json`); lo técnico lo vuelven a medir las fases.
