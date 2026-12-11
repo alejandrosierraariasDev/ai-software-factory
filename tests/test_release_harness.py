@@ -588,3 +588,16 @@ def test_release_waits_for_the_checks_of_the_current_dev_commit() -> None:
     gh.stale_first = True
     r, _, _ = _releaser(gh, [ReleaseVerdictOutput(recommendation="PASS")])
     assert r.release("INE-1").status == "released" and gh.heads_asked >= 2
+
+
+def test_factory_fix_waits_for_the_release_ci_and_skips_when_green(tmp_path: Path) -> None:
+    """FACT-8 (0.42.2): el fallo venía de checks antiguos y la CI buena seguía corriendo; el arreglo fue a
+    los agentes. RELEASE-12: se espera a esa CI y, si acaba en verde, no hay nada que arreglar."""
+    gh = FakeGh(GREEN)
+    r, reg, _ = _releaser(gh, [])
+    r.repo = tmp_path
+    reg.log_event(
+        "INE-1", "release_failed", {"pr": "PR-9", "failures": ["x: no alcanza"], "fix_item": "INE-1-fix1"}
+    )
+    assert r.factory_fix("INE-1", "INE-1-fix1", ("x: no alcanza",))
+    assert any(e["kind"] == "merged" for e in reg.events("INE-1-fix1")) and gh.merged == []

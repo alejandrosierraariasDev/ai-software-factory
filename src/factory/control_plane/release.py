@@ -176,9 +176,25 @@ class Releaser:
         fails = [e for e in self.registry.events(item) if e["kind"] == "release_failed"]
         pr = str(fails[-1]["data"].get("pr") or "") if fails else ""
         metrics: dict[str, float] = dict(fails[-1]["data"].get("metrics") or {}) if fails else {}
-        if not metrics and pr:  # fallos de antes de 0.42.0: las medidas de la última CI de la release
-            checks = self.github.checks(pr)
+        if not metrics and pr:  # fallos de antes de 0.42.0: las medidas de la CI de la release
+            # RELEASE-12 (0.42.2): si esa CI aún corre, se espera; si acaba en verde, no hay nada que
+            # arreglar (el fallo venía de leer checks antiguos) y se repite el paso a producción.
+            self.git("fetch", "--prune", "origin")
+            checks = self._wait(pr, self.git("rev-parse", "origin/dev"))
+            if not [c for c in checks if c["bucket"] not in ("pass", "skipping")]:
+                d = rules.Decision(
+                    "allow", "factory_fix", "RELEASE-12", ("la CI de la release ya está en verde",)
+                )
+                self._event(item, "factory_fix", d, fix_item=fix, pr=pr)
+                self.registry.log_event(fix, "merged", {"role": "orchestrator", "pr": pr})
+                return True
             metrics = self.github.gate_metrics([{**c, "bucket": "pass"} for c in checks])
+            failures = (
+                tuple(
+                    self.github.failed_gates([c for c in checks if c["bucket"] not in ("pass", "skipping")])
+                )
+                or failures
+            )
         if not factory_caused(failures, metrics):
             return False
         from factory.product_template import refresh_managed_files
