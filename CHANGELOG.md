@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.33.0 — «Sin evidencia» dice qué crear; el bloqueo por CI también se retoma
+Con 0.32.0 FACT-8 pasó por primera vez la verificación del QE y la aceptación del PO, pero la CI la paró 3 veces por una sola gate: `regression_failures` sin evidencia (F7 no encontró tests de interfaz). El Developer creyó que `e2e/` y `playwright.config.ts` no estaban entre sus ficheros (sí lo estaban), abrió una disputa y no entregó nada.
+- Un fallo de CI «sin evidencia» llega al Developer explicado: falta algo que la fase espera (mira su cabecera), créalo tú, estos son tus ficheros permitidos, una disputa no cierra una gate. El prompt del Developer lo dice también.
+- RESUME-1 se aplica también al bloqueo por la CI: con QE y PO ya conformes, la próxima versión sigue en desarrollo desde esa entrega.
+- APRENDIZAJE.md: punto 53.
+
 ## 0.32.0 — Bloqueada en desarrollo, se retoma en desarrollo (RESUME-1)
 Cada versión nueva reintentaba FACT-8 desde cero: spec, stack, plan de gates, scripts de fases y estrategia otra vez (≈1 h) y el código anterior se tiraba. Cada vuelta además salía distinta (otra spec, otro plan), así que el Developer nunca acumulaba lo aprendido.
 - Regla RESUME-1: si una historia se bloquea por agotar los intentos del Developer (FIX-7), la fábrica guarda en GitHub su mejor entrega y el punto en que se quedó. Con la versión nueva sigue en desarrollo, desde esa entrega y con sus fallos, la misma spec, stack y pruebas, y un cupo de intentos nuevo. Si dev ya trae otra base común o el orden de pasos cambió, empieza de cero como antes.

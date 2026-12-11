@@ -999,8 +999,21 @@ class Factory:
             self._notify(
                 f"Parada de línea: el rendimiento empeora ({'; '.join(perf)}). Se avisa al Architect."
             )
+        allowed = ", ".join(self._allowed(state))
         behaviors = [
-            Behavior(requirement_id="quality-gate", input=f, expected="gate en verde", actual=f).model_dump()
+            Behavior(
+                requirement_id="quality-gate",
+                input=f,
+                expected="gate en verde"
+                + (
+                    ". «Sin evidencia» = falta algo que la fase espera encontrar en el repositorio (mira la "
+                    "cabecera de esa fase en «Qué mide cada fase»): créalo tú. Tus ficheros permitidos son: "
+                    f"{allowed}. Una disputa no cierra una gate."
+                    if "sin evidencia" in f
+                    else ""
+                ),
+                actual=f,
+            ).model_dump()
             for f in failures
         ]
         # La CI tiene su propio cupo: lo que solo se ve en la CI llega cuando el Developer ya ha gastado sus
@@ -1010,6 +1023,8 @@ class Factory:
             state, behaviors, source="ci", key="previous_ci", reason=out.detail, attempt=ci_round
         )
         fresh: SliceState = {"attempt": 0} if nxt.get("next") == "implement" else {}
+        if nxt.get("next") == "escalate":  # QE y PO ya dijeron que sí: la próxima versión sigue desde aquí
+            fresh = {"resume_at": "implement", "best": {"failed": 0, "sha": head, "behaviors": behaviors}}
         return {"head_sha": head, "ci_attempt": ci_round, **nxt, **fresh}
 
     # ================================================================== aceptación a ciegas del PO

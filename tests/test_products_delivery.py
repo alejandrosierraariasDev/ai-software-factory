@@ -613,3 +613,19 @@ def test_built_web_is_not_part_of_the_delivery(tmp_path: Path) -> None:
     assert scratch_paths(tmp_path) == (*SCRATCH, "dist")
     (tmp_path / "qa" / "publish.json").write_text('{"build": "x", "dir": "src"}')  # nunca el código
     assert scratch_paths(tmp_path) == SCRATCH
+
+
+def test_gate_without_evidence_tells_the_developer_what_to_create(repo: Path, tmp_path: Path) -> None:
+    """FACT-8: F7 no encontró tests de interfaz y el Developer creyó que no podía escribirlos."""
+    missing = "regression_failures: None (≤ 0.0) sin evidencia"
+    red = DeliveryOutcome("ci_failed", detail="CI en rojo: gates en pre (dev)", failures=(missing,))
+
+    def fix(call: AgentCall) -> DeveloperOutput:
+        assert "créalo tú" in call.prompt and "Tus ficheros permitidos son: src/*" in call.prompt
+        assert call.cwd is not None
+        (call.cwd / "tests" / "test_more.py").write_text("def test_x():\n    assert True\n")
+        return DeveloperOutput(files_changed=[FileChange(path="tests/test_more.py", change="add")])
+
+    script = base_script() | {"developer": [developer(GOOD_CODE), fix], "qe_verifier": [PASS, PASS]}
+    f, _, _ = _factory(repo, tmp_path, script, [red, DeliveryOutcome("merged")])
+    assert f.run()["status"] == "merged"

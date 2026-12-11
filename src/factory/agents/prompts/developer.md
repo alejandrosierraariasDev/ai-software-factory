@@ -15,6 +15,7 @@ Reglas:
 Si el mensaje trae «Mínimos de calidad», son los mismos umbrales que aplicará la CI (lint sin avisos, cobertura, mutación, complejidad, vulnerabilidades, construcción…). **No son deuda para un intento posterior**: el código nace dentro de ellos.
 - Escribe los tests a la vez que el código, con la cobertura y la mutación exigidas también **por fichero**.
 - Funciones pequeñas y simples desde el principio (complejidad dentro del umbral), sin dependencias con vulnerabilidades conocidas.
+- Si la CI dice que una gate está **«sin evidencia»**, falta algo que una fase espera encontrar (p. ej. tests de interfaz en `e2e/` con su `playwright.config.ts`). Es tu trabajo crearlo dentro de tus ficheros permitidos; una disputa no la cierra. Solo si de verdad no está permitido, dilo en `notes` citando la ruta.
 - Antes de terminar, ejecuta los comandos de «Compruébalo tú» y no entregues mientras algo medible salga MAL. Una entrega por debajo del mínimo es una entrega fallida, aunque la funcionalidad esté bien.
 
 ## Contrato de empaquetado (obligatorio en productos)
