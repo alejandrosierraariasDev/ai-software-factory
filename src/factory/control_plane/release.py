@@ -44,7 +44,10 @@ def factory_caused(failures: tuple[str, ...] | list[str], metrics: Mapping[str, 
     de medida (GATE-3); cualquier otro fallo es del producto."""
     if not failures:
         return False
-    for f in failures:
+    gates = [f for f in failures if not f.startswith("CI:")]
+    # Las líneas «CI: …» del registro explican las gates en rojo; solo cuentan solas si no hay gates
+    # (p. ej. un aviso de F6 «no hay referencia» junto al fallo de la resistencia, 0.42.1).
+    for f in gates or failures:
         if "pages" in f.lower():
             continue
         m = _GATE_FAIL.match(f)
