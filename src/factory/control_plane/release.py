@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -53,6 +52,19 @@ def factory_caused(failures: tuple[str, ...] | list[str], metrics: Mapping[str, 
             continue
         return False
     return True
+
+
+def factory_only(evidence: Path, plan: Path) -> dict[str, float]:
+    """De la evidencia de una historia, solo lo que mide la fábrica (negocio e integridad). Lo técnico lo
+    vuelven a medir las fases, y si va en los dos sitios con valores distintos el evaluador lo rechaza
+    (p. ej. perf_regression_ratio = 0 de la primera entrega frente a la medida de F6)."""
+    data = json.loads(evidence.read_text(encoding="utf-8"))
+    category = (
+        {g["name"]: g["category"] for g in json.loads(plan.read_text(encoding="utf-8")).get("gates", [])}
+        if plan.is_file()
+        else {}
+    )
+    return {k: v for k, v in data.items() if category.get(k, "business") in ("business", "integrity")}
 
 
 @dataclass(frozen=True)
@@ -168,8 +180,11 @@ class Releaser:
         self.git("checkout", "-B", branch, "origin/dev")
         refresh_managed_files(self.repo, self.product)
         evidence = self.repo / "qa" / "evidence" / f"{item}.json"
-        if evidence.is_file():  # el mismo código ya verificado: su evidencia vale para el arreglo
-            shutil.copyfile(evidence, evidence.with_name(f"{fix}.json"))
+        if evidence.is_file():  # el mismo código ya verificado: su evidencia de negocio vale para el arreglo
+            evidence.with_name(f"{fix}.json").write_text(
+                json.dumps(factory_only(evidence, self.repo / "qa" / "gates.json"), indent=2, sort_keys=True)
+                + "\n"
+            )
         self.git("add", "-A")
         self.git("commit", "--allow-empty", "-m",
                  f"{fix}: ficheros de la fábrica al día (RELEASE-10)\n\nFactory-Role: orchestrator\n"
