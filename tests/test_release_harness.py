@@ -297,6 +297,14 @@ def test_release_goes_to_main_when_gates_and_qe_agree() -> None:
     assert [e["rule_id"] for e in reg.events("INE-1") if e["kind"] == "release_gate"] == ["RELEASE-6"]
 
 
+def test_pages_publication_is_not_a_release_gate() -> None:
+    """FACT-8 (0.38.0): Pages se activa en la Entrega, después; su flujo en rojo no para la release."""
+    pages = {"name": "publicar", "bucket": "fail", "link": "", "workflow": "pages"}
+    gh = FakeGh([*GREEN, pages])
+    r, _, _ = _releaser(gh, [ReleaseVerdictOutput(recommendation="PASS")])
+    assert r.release("INE-1").status == "released"
+
+
 def test_release_red_goes_back_to_pre_and_stops_the_line_on_performance() -> None:
     gh = FakeGh(RED, ["spike_p95_ms: no alcanza el umbral (valor 2600, umbral 2000)"])
     r, reg, notes = _releaser(gh, [])
