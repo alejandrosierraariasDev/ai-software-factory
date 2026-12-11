@@ -210,3 +210,11 @@ def test_release_gate() -> None:
     assert rules.release_gate(**{**ok, "main_gates_passed": False}).action == "remediate"  # type: ignore[arg-type]
     assert rules.release_gate(**{**ok, "main_gates_passed": None}).rule_id == "RELEASE-4"  # type: ignore[arg-type]
     assert rules.release_gate(**{**ok, "open_incidents": 1}).rule_id == "RELEASE-3"  # type: ignore[arg-type]
+
+
+def test_worse_delivery_goes_back_to_the_best_one() -> None:
+    step = rules.remediation_step
+    none: frozenset = frozenset()  # type: ignore[type-arg]
+    assert step(attempt=2, model_tier=0, root_causes=none, regressed=True).rule_id == "FIX-9"
+    assert step(attempt=4, model_tier=1, root_causes=none, regressed=True, extra_used=1).rule_id == "FIX-9"
+    assert step(attempt=5, model_tier=1, root_causes=none, regressed=True, extra_used=2).rule_id == "FIX-7"

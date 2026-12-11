@@ -83,6 +83,11 @@ class GitWorkspace:
         self._git("reset", "--hard")
         self._git("clean", "-fd")
 
+    def reset_to(self, sha: str) -> None:
+        """Vuelve la rama a un commit anterior suyo (la mejor entrega), sin tocar lo ignorado."""
+        self._git("reset", "--hard", sha)
+        self._git("clean", "-fd")
+
     def discard_outside(self, prefix: str) -> list[str]:
         """Deshace lo que un agente dejó fuera de `prefix` (borradores, cachés). Devuelve qué quitó."""
         tracked = [p for p in self._git("diff", "--name-only", "HEAD").splitlines() if p]

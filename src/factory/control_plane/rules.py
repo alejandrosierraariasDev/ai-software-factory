@@ -141,13 +141,17 @@ def remediation_step(
     improved: bool = False,
     extra_used: int = 0,
     max_extra: int = 2,
+    regressed: bool = False,
 ) -> Decision:
     """Lo que falla vuelve al Developer con los motivos hasta `max_attempts` veces (el último intento con
     un modelo más potente); si el fallo es del test, lo arregla el QE. Agotados los intentos, si la última
     entrega arregló requisitos que antes fallaban se da otra vuelta (FIX-8, hasta `max_extra`); si no, se
-    escala."""
+    escala. Si una entrega deja más requisitos en rojo que la mejor hasta ahora, se vuelve a la mejor y se
+    sigue desde ella (FIX-9), con el mismo cupo."""
     if "test" in root_causes and root_causes == {"test"}:
         return Decision("deny", "fix_test", "FIX-3")
+    if regressed and (attempt < max_attempts or extra_used < max_extra):
+        return Decision("deny", "rollback", "FIX-9", ("la entrega empeora: se vuelve a la mejor",))
     if attempt >= max_attempts and improved and extra_used < max_extra:
         return Decision("deny", "remediate", "FIX-8", ("hay progreso: menos requisitos en rojo",))
     if attempt >= max_attempts:
