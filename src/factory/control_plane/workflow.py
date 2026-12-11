@@ -96,6 +96,7 @@ class SliceState(TypedDict, total=False):
     previous_failed: int  # requisitos en rojo en la verificación anterior (0.30.0)
     extra_rounds: int  # vueltas extra por progreso (FIX-8, 0.30.0)
     best: dict[str, Any]  # mejor entrega verificada: failed, sha, behaviors (FIX-9, 0.31.0)
+    acceptance_missed: list[str]  # criterios que el PO no revisó (ACCEPT-4, 0.34.0)
     resume_at: str | None  # bloqueada en desarrollo: la próxima versión sigue desde ahí (RESUME-1, 0.32.0)
     po_accepted: bool
     app_ratio: float
@@ -1042,6 +1043,12 @@ class Factory:
             f"# Fuentes (lo que pidió el negocio)\n{self._dump(self.workspace.sources())}\n\n"
             f"# Criterios de aceptación\n{self._dump(criteria)}\n\n"
             f"# Evidencia de la app (IDs)\n{self._dump(evidence)}"
+            + (
+                "\n\n# Tu revisión anterior no se pudo usar: pon en acceptance_criterion SOLO el ID del "
+                f"criterio (p. ej. AC-X-1-1) y revisa todos estos\n{self._dump(missed)}"
+                if (missed := state.get("acceptance_missed"))
+                else ""
+            )
         )
         try:
             res = self._call("po_acceptance", prompt)
@@ -1060,7 +1067,13 @@ class Factory:
                 "exception", "orchestrator", rules.Decision("deny", "log", "ACCEPT-3", tuple(v.issues))
             )
         if v.accepted:
-            return {"next": "merge", "po_accepted": True, "app_ratio": v.app_ratio}
+            return {"next": "merge", "po_accepted": True, "app_ratio": v.app_ratio, "acceptance_missed": []}
+        missed = [i.split(":", 1)[0] for i in v.issues if i.endswith("sin revisión del PO")]
+        if missed and {a for a, _ in v.rejected} <= set(missed) and not state.get("acceptance_missed"):
+            # ACCEPT-4: el PO se dejó criterios sin revisar; es fallo del PO, no del código: lo repite el PO.
+            d4 = rules.Decision("deny", "retry", "ACCEPT-4", tuple(missed))
+            self._event("exception", "orchestrator", d4)
+            return {"next": "acceptance", "acceptance_missed": missed}
         behaviors = [
             Behavior(
                 requirement_id=ac, input=obs, expected="aceptado por el PO en la app", actual=obs
@@ -1068,7 +1081,10 @@ class Factory:
             for ac, obs in v.rejected
         ]
         out = self._ladder(state, behaviors, source="po", key="previous_rejections", reason="el PO no acepta")
-        return {**out, "po_accepted": False, "app_ratio": v.app_ratio}
+        if out.get("next") == "escalate":  # el QE ya dijo que sí: la próxima versión sigue desde aquí
+            best = {"failed": 0, "sha": state["head_sha"], "behaviors": behaviors}
+            out = {**out, "resume_at": "implement", "best": best}
+        return {**out, "po_accepted": False, "app_ratio": v.app_ratio, "acceptance_missed": []}
 
     def escalate(self, state: SliceState) -> SliceState:
         reason = state.get("escalation_reason") or "sin motivo registrado"

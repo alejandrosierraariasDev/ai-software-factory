@@ -490,3 +490,33 @@ def test_doubles_override_points_the_app_to_the_double(tmp_path: Path) -> None:
         {"services": {"app": {"networks": {"default": {"aliases": ["qe-app"]}}}}},
         {},
     )
+
+
+def test_po_that_skips_criteria_repeats_its_review_without_touching_the_code(
+    repo: Path, tmp_path: Path
+) -> None:
+    """FACT-8: el PO aceptó todo pero escribió «AC-…: texto» o se dejó criterios; no es culpa del código."""
+    from factory.agents.outputs import AcceptanceCheck, AcceptanceOutput
+    from factory.control_plane.acceptance import _ac_id
+    from factory.demo import po_accepts
+
+    assert _ac_id("AC-PORT-1-1: Tras un único comando") == "AC-PORT-1-1"
+
+    def skips(call: AgentCall) -> AcceptanceOutput:
+        check = AcceptanceCheck(
+            acceptance_criterion="AC-OTRO", evidence_ids=["x"], observed="-", verdict="accept"
+        )
+        return AcceptanceOutput(checks=[check], verdict="accept")
+
+    def again(call: AgentCall) -> AcceptanceOutput:
+        assert "Tu revisión anterior no se pudo usar" in call.prompt
+        return po_accepts(call)
+
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE)],
+        "qe_verifier": [PASS],
+        "po_acceptance": [skips, again],
+    }
+    f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")])
+    assert f.run()["status"] == "merged"
+    assert "ACCEPT-4" in [e["rule_id"] for e in f.registry.events("CALC-1")]
