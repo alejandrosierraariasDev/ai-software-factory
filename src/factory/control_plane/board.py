@@ -72,6 +72,12 @@ DEV_FROM, DEV_TO = 30, 80
 CHECKS_PCT = 90  # el PO aceptó: quedan las comprobaciones automáticas de la integración
 
 
+def fix_parent(key: str) -> tuple[str, str]:
+    """«FACT-8-fix2» → ("FACT-8", "arreglo 2 del paso a producción"); una historia normal → (key, "")."""
+    story, sep, n = key.rpartition("-fix")
+    return (story, f"arreglo {n} del paso a producción") if sep and n.isdigit() else (key, "")
+
+
 def tests_pct(green: int, total: int) -> int:
     return DEV_FROM + (DEV_TO - DEV_FROM) * green // total if total else DEV_FROM
 
@@ -129,11 +135,18 @@ class Board:
     def role(self, key: str, role: str) -> None:
         if role in ROLE_STATE:
             state, agent = ROLE_STATE[role]
+            story, fix = fix_parent(key)
+            if fix:  # un arreglo del paso a producción se ve en su historia, que ya pasó dev (0.40.0)
+                self.move(story, state, f"{agent} · {fix}", pct=CHECKS_PCT)
+                self.watch(story)
+                return
             self.move(key, state, agent, pct=ROLE_PCT.get(role))
             self.watch(key)
 
     def progress(self, key: str, pct: int, note: str = "") -> None:
         """El orquestador apunta avance dentro de una fase (requisitos en verde, PO conforme)."""
+        if fix_parent(key)[1]:
+            return  # el arreglo no cambia la completitud de la historia (ya está en CHECKS_PCT)
         if key in self.where and pct > self.pct.get(key, 0):
             state, agent = self.where[key]
             self.move(key, state, agent, note=note, pct=pct)

@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.40.0 — Los arreglos del paso a producción se ven en su historia
+Mientras la fábrica trabajaba en `FACT-8-fix1`, el tablero no se movía: FACT-8 seguía en «Por hacer» al 0 %, porque el arreglo no tiene ticket propio en Jira.
+- Un arreglo `<historia>-fixN` mueve su historia en el tablero, con el agente «… · arreglo N del paso a producción». La completitud se queda en el 90 % (ya pasó dev, el PO y la CI) hasta el despliegue.
+- APRENDIZAJE.md: punto 60.
+
 ## 0.39.0 — La publicación en Pages no es una gate del paso a producción
 Con 0.37.0 el bloqueo de FACT-8 traía un segundo motivo: «CI: Get Pages site failed». El flujo `pages` corre en cada push a dev y falla mientras Pages no está activado. Pero Pages lo activa la Entrega, que va después del paso a producción, y ese paso contaba el flujo como un check en rojo: un círculo que no podía cerrarse.
 - **RELEASE-9:** el paso a producción no espera ni cuenta el flujo de publicación en Pages (workflow `pages`, job `publicar`). Lo sigue haciendo la Entrega: activa Pages y relanza la publicación.
