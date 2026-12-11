@@ -245,6 +245,7 @@ class FakeGh:
         self._checks, self._failures = checks, failures or []
         self.merged: list[tuple[str, str, str]] = []
         self.tags: list[str] = []
+        self.heads_asked, self.stale_first = 0, False
 
     def find_pr(self, head: str, base: str) -> str | None:
         return None
@@ -255,6 +256,10 @@ class FakeGh:
 
     def checks(self, pr: str) -> list[dict[str, str]]:
         return self._checks
+
+    def pr_head(self, pr: str) -> str:
+        self.heads_asked += 1
+        return "sha-old" if self.heads_asked == 1 and self.stale_first else "sha-dev"
 
     def failed_gates(self, failed: list[dict[str, str]]) -> list[str]:
         return self._failures
@@ -571,3 +576,12 @@ def test_factory_fix_keeps_only_what_the_factory_measures(tmp_path: Path) -> Non
     plan = tmp_path / "gates.json"
     plan.write_text(json.dumps(export_plan(floor_plan("p"))))
     assert factory_only(evidence, plan) == {"po_blind_acceptance": 1.0, "blocking_findings": 0}
+
+
+def test_release_waits_for_the_checks_of_the_current_dev_commit() -> None:
+    """FACT-8 (0.42.0): justo tras el merge del arreglo, la release leyó los checks rojos del commit anterior
+    y abrió otro arreglo. RELEASE-11: solo cuentan los checks del commit de dev que se sube."""
+    gh = FakeGh(GREEN)
+    gh.stale_first = True
+    r, _, _ = _releaser(gh, [ReleaseVerdictOutput(recommendation="PASS")])
+    assert r.release("INE-1").status == "released" and gh.heads_asked >= 2

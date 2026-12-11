@@ -112,6 +112,12 @@ class GitHubGateway:
         prs = json.loads(raw or "[]")
         return str(prs[0]["url"]) if prs else None
 
+    def pr_head(self, pr: str) -> str:
+        """Commit al que apunta ahora la PR."""
+        return self.exec(
+            ["gh", "pr", "view", pr, "--repo", self.repo, "--json", "headRefOid", "-q", ".headRefOid"]
+        )
+
     def checks(self, pr: str) -> list[dict[str, str]]:
         """Checks del último commit de la PR: nombre, estado (pass/fail/pending/skipping) y enlace.
 

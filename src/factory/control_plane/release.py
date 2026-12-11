@@ -89,6 +89,7 @@ class Releaser:
     poll_s: int = 60
     sleep: Callable[[float], None] = field(default=time.sleep)
     repo: Path | None = None  # la copia gestionada del producto (para los arreglos de la fábrica)
+    _measured: dict[str, float] = field(default_factory=dict, init=False, repr=False)
 
     def _event(self, item: str, kind: str, d: rules.Decision | None = None, **data: Any) -> None:
         payload: dict[str, Any] = {"role": "orchestrator", "actor": "orchestrator", **data}
@@ -109,10 +110,13 @@ class Releaser:
             open_incidents=1 if frozen else 0,
         )
 
-    def _wait(self, pr: str) -> list[dict[str, str]]:
+    def _wait(self, pr: str, head: str | None = None) -> list[dict[str, str]]:
+        """Checks de la PR cuando acaban. Con `head`, solo cuentan si son de ese commit: justo después de un
+        merge, GitHub aún enseña los del commit anterior (RELEASE-11, 0.42.0)."""
         waited = 0
         while True:
-            checks = [c for c in self.github.checks(pr) if not is_publication(c)]
+            fresh = head is None or self.github.pr_head(pr) == head
+            checks = [c for c in self.github.checks(pr) if not is_publication(c)] if fresh else []
             if checks and all(c["bucket"] != "pending" for c in checks):
                 return checks
             if waited >= self.timeout_s:
@@ -153,7 +157,8 @@ class Releaser:
             self.registry.open_freeze(self.product, rule_id="RATCHET-1", reason="; ".join(perf), fix_item=fix)
             self._event(item, "stop_the_line", reason=perf, fix_item=fix)
             self._event(item, "architect_notified", reason=perf)
-        self._event(item, "release_failed", pr=pr, failures=failures[:50], fix_item=fix)
+        measured, self._measured = self._measured, {}
+        self._event(item, "release_failed", pr=pr, failures=failures[:50], fix_item=fix, metrics=measured)
         self.notify(f"No sube a producción: {detail}. Vuelve a pre como {fix}.")
         return ReleaseResult("failed", detail, tuple(failures), pr, fix, rule_id)
 
@@ -167,8 +172,8 @@ class Releaser:
             return False
         fails = [e for e in self.registry.events(item) if e["kind"] == "release_failed"]
         pr = str(fails[-1]["data"].get("pr") or "") if fails else ""
-        metrics: dict[str, float] = {}
-        if pr:
+        metrics: dict[str, float] = dict(fails[-1]["data"].get("metrics") or {}) if fails else {}
+        if not metrics and pr:  # fallos de antes de 0.42.0: las medidas de la última CI de la release
             checks = self.github.checks(pr)
             metrics = self.github.gate_metrics([{**c, "bucket": "pass"} for c in checks])
         if not factory_caused(failures, metrics):
@@ -194,7 +199,7 @@ class Releaser:
         fix_pr = self.github.find_pr(branch, "dev") or self.github.open_pr(
             branch, "dev", f"{fix}: fábrica", body
         )
-        checks = self._wait(fix_pr)
+        checks = self._wait(fix_pr, self.git("rev-parse", branch))
         red = [c["name"] for c in checks if c["bucket"] not in ("pass", "skipping")]
         d = rules.Decision("allow" if not red else "deny", "factory_fix", "RELEASE-10", tuple(red[:10]))
         self._event(item, "factory_fix", d, fix_item=fix, pr=fix_pr)
@@ -219,10 +224,12 @@ class Releaser:
         body = pr_body(f"Release {item}", "Paso de pre (dev) a pro (main).", self.registry.events(item))
         pr = self.github.find_pr("dev", "main") or self.github.open_pr("dev", "main", f"Release {item}", body)
         self._event(item, "release_started", pr=pr, sha=head)
-        checks = self._wait(pr)
+        checks = self._wait(pr, head)
         failed = [c for c in checks if c["bucket"] not in ("pass", "skipping")]
         if failed:
             failures = self.github.failed_gates(failed) or [c["name"] for c in failed]
+            # las medidas de esta CI, también las de las fases en rojo (para RELEASE-10)
+            self._measured = self.github.gate_metrics([{**c, "bucket": "pass"} for c in checks])
             d = rules.release_gate(slices_total=1, slices_in_dev=1, ci_green_dev=True,
                                    main_gates_passed=False, release_qe=None)  # fmt: skip
             self._event(item, "release_gate", d, failures=failures[:50])
