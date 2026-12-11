@@ -559,3 +559,15 @@ def test_release_failures_caused_by_the_factory_are_fixed_by_the_factory() -> No
         release=lambda _: results.pop(0), factory_fix=factory_fix,
     )  # fmt: skip
     assert status == "released" and slices == ["INE-1"] and fixed == [("INE-1", "INE-1-fix1")]
+
+
+def test_factory_fix_keeps_only_what_the_factory_measures(tmp_path: Path) -> None:
+    """FACT-8 (0.41.1): la evidencia copiada llevaba perf_regression_ratio=0 y F6 ya lo medía: conflicto."""
+    from factory.control_plane.release import factory_only
+    from factory.quality.gates import export_plan, floor_plan
+
+    evidence = tmp_path / "FACT-8.json"
+    evidence.write_text('{"po_blind_acceptance": 1.0, "blocking_findings": 0, "perf_regression_ratio": 0.0}')
+    plan = tmp_path / "gates.json"
+    plan.write_text(json.dumps(export_plan(floor_plan("p"))))
+    assert factory_only(evidence, plan) == {"po_blind_acceptance": 1.0, "blocking_findings": 0}
