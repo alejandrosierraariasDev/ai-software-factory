@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.37.0 — La fábrica aporta las medidas que el Developer no puede dar
+Con 0.35.0 FACT-8 pasó la verificación del QE y la aceptación del PO, pero la CI la paró tres veces (FIX-7) por dos gates «sin evidencia» que el Developer no podía cerrar desde sus ficheros, y que él mismo explicó:
+- `ui_smoke_failures` es de negocio, y el arnés del QE descarta lo que miden los scripts para ella («la aporta la fábrica»), pero la fábrica no la aportaba. **GATE-1:** la evidencia firmada de la fábrica la incluye: son los criterios que la caja negra del QE no pudo comprobar en la app arrancada.
+- `perf_regression_ratio` necesita una referencia (`load_p95_ms` en `qa/baseline.json` o una app en dev), y la primera entrega del producto no tiene ninguna. **GATE-2:** en la primera entrega, y sin referencia, la fábrica aporta 0 (no hay nada con lo que empeorar). Desde la segunda entrega la mide F6 contra la referencia de dev.
+- APRENDIZAJE.md: punto 57.
+
 ## 0.36.0 — Completitud por subtarea y el Architect ayuda al Developer tras cada fallo
 Decisiones del usuario (2026-12-11): quiere ver el porcentaje de completitud de cada subtarea y sus bloqueos, y no la lista de estados que faltan. Ese porcentaje lo calcula el orquestador, que lo vigila todo el tiempo. Además, el Developer escala al Architect y el Architect al orquestador; el Architect ayuda tras cada fallo.
 - **Completitud** (control_plane/board.py): el 100 % es «desplegada en GitHub Pages», y después el Delivery Manager saca las cifras. Cada fase vale un tramo: análisis 5 %, revisión del QE 10 %, arquitectura 15 %, desarrollo y verificación del 30 al 80 % según los requisitos en verde, PO conforme 85 %, comprobaciones automáticas 90 %, despliegue 95 % y desplegada 100 %. En una vuelta nunca baja, y una historia bloqueada conserva lo que ya tenía hecho. Se ve en el campo Agente («Developer · 55 %»), en la línea de cada paso y con la orden `factory progreso`, que da una línea por subtarea, el total de la historia y el motivo de cada bloqueo.

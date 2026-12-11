@@ -636,3 +636,20 @@ def test_gate_without_evidence_tells_the_developer_what_to_create(repo: Path, tm
     script = base_script() | {"developer": [developer(GOOD_CODE), fix], "qe_verifier": [PASS, PASS]}
     f, _, _ = _factory(repo, tmp_path, script, [red, DeliveryOutcome("merged")])
     assert f.run()["status"] == "merged"
+
+
+def test_factory_brings_smoke_and_first_delivery_regression(repo: Path, tmp_path: Path) -> None:
+    """FACT-8 (0.37.0): «sin evidencia» en ui_smoke_failures (de negocio: la aporta la fábrica) y en
+    perf_regression_ratio (la primera entrega no tiene referencia con la que compararse)."""
+    script = base_script() | {"developer": [developer(GOOD_CODE)], "qe_verifier": [PASS]}
+    f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")])
+    assert f.run()["status"] == "merged"
+    evidence = json.loads((repo / "qa" / "evidence" / "CALC-1.json").read_text())
+    assert evidence["ui_smoke_failures"] == 0.0
+    assert "perf_regression_ratio" not in evidence  # no es la primera entrega del producto
+    f.config.needs_stack = True
+    state = {"app_ratio": 0.5}
+    first = f._factory_evidence(f.config.allowed_paths, state)  # type: ignore[arg-type]
+    assert first["perf_regression_ratio"] == 0.0 and first["ui_smoke_failures"] >= 1
+    f.registry.save_baseline("product", {"load_p95_ms": 120.0})
+    assert "perf_regression_ratio" not in f._factory_evidence(f.config.allowed_paths, state)  # type: ignore[arg-type]
