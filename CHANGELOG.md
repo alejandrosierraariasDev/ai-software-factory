@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.32.0 — Bloqueada en desarrollo, se retoma en desarrollo (RESUME-1)
+Cada versión nueva reintentaba FACT-8 desde cero: spec, stack, plan de gates, scripts de fases y estrategia otra vez (≈1 h) y el código anterior se tiraba. Cada vuelta además salía distinta (otra spec, otro plan), así que el Developer nunca acumulaba lo aprendido.
+- Regla RESUME-1: si una historia se bloquea por agotar los intentos del Developer (FIX-7), la fábrica guarda en GitHub su mejor entrega y el punto en que se quedó. Con la versión nueva sigue en desarrollo, desde esa entrega y con sus fallos, la misma spec, stack y pruebas, y un cupo de intentos nuevo. Si dev ya trae otra base común o el orden de pasos cambió, empieza de cero como antes.
+- APRENDIZAJE.md: punto 52.
+
 ## 0.31.0 — Si una entrega empeora, se vuelve a la mejor (FIX-9)
 Con 0.30.1, FACT-8 llegó a 8 de 9 pruebas bien (un solo requisito en rojo) y FIX-8 le dio otra vuelta; en ella el Developer rompió la portada (502) y todo volvió a fallar. Se bloqueó con la peor entrega en la rama y la mejor perdida.
 - La fábrica guarda la mejor entrega verificada (menos requisitos en rojo). Si una entrega deja más requisitos en rojo que la mejor, la rama vuelve a la mejor y el Developer sigue desde ella con sus fallos (regla FIX-9). Gasta el mismo cupo (intentos y, agotados, las vueltas extra).
