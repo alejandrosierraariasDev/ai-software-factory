@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.36.0 — Completitud por subtarea y el Architect ayuda al Developer tras cada fallo
+Decisiones del usuario (2026-12-11): quiere ver el porcentaje de completitud de cada subtarea y sus bloqueos, y no la lista de estados que faltan. Ese porcentaje lo calcula el orquestador, que lo vigila todo el tiempo. Además, el Developer escala al Architect y el Architect al orquestador; el Architect ayuda tras cada fallo.
+- **Completitud** (control_plane/board.py): el 100 % es «desplegada en GitHub Pages», y después el Delivery Manager saca las cifras. Cada fase vale un tramo: análisis 5 %, revisión del QE 10 %, arquitectura 15 %, desarrollo y verificación del 30 al 80 % según los requisitos en verde, PO conforme 85 %, comprobaciones automáticas 90 %, despliegue 95 % y desplegada 100 %. En una vuelta nunca baja, y una historia bloqueada conserva lo que ya tenía hecho. Se ve en el campo Agente («Developer · 55 %»), en la línea de cada paso y con la orden `factory progreso`, que da una línea por subtarea, el total de la historia y el motivo de cada bloqueo.
+- **Ayuda del Architect** (rol nuevo `architect_help`, Opus, solo lectura):
+  - Regla HELP-1: tras cada fallo (verificación, integración continua, PO o entrega mal declarada) el Architect da diagnóstico y pasos concretos, que llegan al Developer como «Ayuda del Arquitecto».
+  - Regla HELP-3: puede conceder ficheros que falten, solo los que el Developer puede tener.
+  - Regla HELP-2: lo que no se arregla en el código lo escala al orquestador. Queda apuntado, el Developer sigue con sus intentos, y si la escalera se agota, el motivo del bloqueo lo incluye.
+- APRENDIZAJE.md: punto 56.
+
 ## 0.35.0 — Las dependencias se leen del fichero, no línea a línea
 Con 0.34.0 FACT-8 se bloqueó en 4 minutos (EX-03): el comprobador de dependencias del Developer tomaba cada línea nueva de `pyproject.toml` (`name = "ine-explorer"`, `testpaths = [...]`…) como una dependencia sin declarar. El Developer no entendía qué faltaba y gastó sus tres entregas; antes había subido además `src/ine_explorer.egg-info/`.
 - El verificador de la entrega lee `pyproject.toml`, `package.json` y `requirements*.txt` en los dos commits y compara solo los nombres de paquete (dependencias, opcionales, grupos, `build-system.requires`, Poetry). El aviso dice exactamente qué paquetes faltan por declarar.

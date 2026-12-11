@@ -1,6 +1,6 @@
 # AI-Native Software Factory — Adaptive SDD
 
-**Versión de la metodología: 0.35.0** · ver [CHANGELOG.md](CHANGELOG.md) y [APRENDIZAJE.md](APRENDIZAJE.md) (todo cambio de metodología cambia la versión).
+**Versión de la metodología: 0.36.0** · ver [CHANGELOG.md](CHANGELOG.md) y [APRENDIZAJE.md](APRENDIZAJE.md) (todo cambio de metodología cambia la versión).
 
 Fábrica de software con agentes de IA en la que un **orquestador sin IA** decide con reglas, **no se confía en ningún agente**, cada agente trabaja **sin el contexto de los demás** y el **QE vigila cada paso**. Una persona interviene solo como **última opción**.
 
@@ -14,7 +14,7 @@ Fábrica de software con agentes de IA en la que un **orquestador sin IA** decid
 | Un documento funcional o una transcripción (texto, Markdown, subtítulos, Word o PDF) | `factory pedir --archivo reunion.vtt --archivo funcional.docx` |
 | Un ticket que ya está en Jira | Nada: la fábrica lo recoge sola |
 
-Después, **sin hacer nada más**: un PO trocea la petición en entregas pequeñas (las crea en Jira), y la fábrica las construye de una en una, por prioridad, hasta producción. En Jira cada historia avanza por un **tablero**: Por hacer → Análisis (PO) → Revisión QE → Arquitectura → Desarrollo → Verificación → Release (publicada en GitHub Pages) → Entrega (cifras) → Finalizada, o Bloqueada. El campo **Agente** dice quién la tiene y cada paso deja una sola línea. Lo que se dicen los agentes no va a Jira: se lee con `factory conversaciones FACT-2 --bajar`.
+Después, **sin hacer nada más**: un PO trocea la petición en entregas pequeñas (las crea en Jira), y la fábrica las construye de una en una, por prioridad, hasta producción. En Jira cada historia avanza por un **tablero**: Por hacer → Análisis (PO) → Revisión QE → Arquitectura → Desarrollo → Verificación → Release (publicada en GitHub Pages) → Entrega (cifras) → Finalizada, o Bloqueada. El campo **Agente** dice quién la tiene y su **completitud** («Developer · 55 %»; 100 % = desplegada en GitHub Pages, y dentro de desarrollo sube con los requisitos en verde), y cada paso deja una sola línea. Lo que se dicen los agentes no va a Jira: se lee con `factory conversaciones FACT-2 --bajar`.
 
 **Cuándo te necesita.** Nunca por Jira. Lo que la fábrica no resuelve sola queda **Bloqueado** con una línea de motivo; el orquestador lo reintenta solo con cada versión nueva y, si lleva más de 2 horas bloqueado, lo revisa y lo desbloquea (como mucho dos veces por versión). Para quitar un bloqueo a mano: `factory desbloquear FACT-2`. Para **pausar** un ticket, ponle la etiqueta `pausa`.
 
@@ -38,6 +38,7 @@ Después, **sin hacer nada más**: un PO trocea la petición en entregas pequeñ
 
 | Para | Orden |
 |---|---|
+| Completitud de cada subtarea (100 % = desplegada) y bloqueos | `factory progreso` |
 | Ver quién hizo qué en un ticket | `factory audit --item <CLAVE-1>` (antes, `factory nube bajar` para traer el registro de la nube) |
 | Productos registrados | `factory product list` |
 | Ver todas las órdenes | `factory --help` |

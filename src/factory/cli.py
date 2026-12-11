@@ -9,7 +9,7 @@ import subprocess
 import sys
 from importlib.metadata import version as pkg_version
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from factory.settings import Settings, config_file, load_dotenv
 
@@ -184,6 +184,10 @@ class _Session:
             if board is not None:
                 board.role(item, role)
 
+        def on_progress(pct: int, note: str) -> None:
+            if board is not None:
+                board.progress(item, pct, note)
+
         def conversation(role: str, model: str, prompt: str, output: object, error: str | None) -> None:
             if error is None:
                 convlog.agent(item, role, model, prompt, output)
@@ -194,7 +198,7 @@ class _Session:
             final = Factory(
                 _runner(self.settings), self.registry, ws, config,
                 publisher=publisher, on_stack=on_stack, notify=self.notify,
-                on_role=on_role, conversation=conversation,
+                on_role=on_role, on_progress=on_progress, conversation=conversation,
             ).run(checkpointer=saver)  # fmt: skip
         except BaseException:  # cupo, corte de GitHub o error: lo ya hecho queda en GitHub para seguir
             try:
@@ -338,6 +342,56 @@ def cmd_desbloquear(args: argparse.Namespace) -> int:
     note = f"{tablero.now_madrid()} · {tablero.TODO} · desbloqueada por el orquestador"
     jira.set_agent("po", args.item, field, tablero.ORCHESTRATOR, note)  # type: ignore[attr-defined]
     print(f"{args.item}: desbloqueada")
+    return 0
+
+
+def progress_lines(
+    issues: list[dict[str, Any]], agent_field: str | None, reasons: dict[str, str]
+) -> list[str]:
+    """Una línea por subtarea: completitud (100 % = desplegada) y bloqueo; y el total de cada historia."""
+    from factory.control_plane import board as tablero
+
+    lines: list[str] = []
+    by_parent: dict[str, list[int]] = {}
+    for issue in issues:
+        f: dict[str, Any] = issue.get("fields") or {}
+        status = tablero.status_name(issue)
+        label = str(f.get(agent_field) or "") if agent_field else ""
+        agent, pct = tablero.parse_label(label)
+        if pct is None:  # sin dato aún: lo que vale su estado
+            pct = tablero.STATE_PCT.get(status, 0)
+        parent = (f.get("parent") or {}).get("key")
+        if parent:
+            by_parent.setdefault(str(parent), []).append(pct)
+        else:
+            continue
+        line = f"{issue['key']}  {pct:>3} %  {status}" + (f" · {agent}" if agent else "")
+        if status == tablero.BLOCKED:
+            line += f"  ⛔ BLOQUEADA: {reasons.get(str(issue['key']), 'sin motivo')}"
+        lines.append(line)
+    for parent, values in by_parent.items():
+        lines.append(f"{parent}  {sum(values) // len(values):>3} %  en total ({len(values)} subtareas)")
+    return lines
+
+
+def cmd_progreso(args: argparse.Namespace) -> int:
+    """Completitud de cada subtarea y bloqueos, como los ve el orquestador."""
+    from factory.control_plane import board as tablero
+    from factory.integrations.jira import adf_text
+
+    _, jira, _ = _jira_for(args.product)
+    field = jira.field_id(tablero.AGENT_FIELD)  # type: ignore[attr-defined]
+    fields = ",".join(x for x in ("status", "parent", field) if x)
+    issues = jira.search("po", f"project = {jira.project} ORDER BY key", fields)  # type: ignore[attr-defined]
+    reasons: dict[str, str] = {}
+    for issue in issues:
+        if tablero.status_name(issue) == tablero.BLOCKED:
+            full = jira.full_issue("po", issue["key"])  # type: ignore[attr-defined]
+            comments = full["fields"].get("comment", {}).get("comments", [])
+            texts = [adf_text(c.get("body")) for c in comments]
+            why = next((t for t in reversed(texts) if "BLOQUEADA" in t), texts[-1] if texts else "")
+            reasons[issue["key"]] = tablero.blocked_line(why.replace("BLOQUEADA:", ""), 200)
+    print("\n".join(progress_lines(issues, field, reasons)))
     return 0
 
 
@@ -663,6 +717,9 @@ def main(argv: list[str] | None = None) -> int:
     de.add_argument("item")
     de.add_argument("--product")
     de.set_defaults(fn=cmd_desbloquear)
+    pg = sub.add_parser("progreso", help="Completitud de cada subtarea (100 % = desplegada) y bloqueos")
+    pg.add_argument("--product")
+    pg.set_defaults(fn=cmd_progreso)
     ji = sub.add_parser("jira", help="Prepara el tablero de Jira (estados, transiciones y campo Agente)")
     ji.add_argument("accion", choices=["preparar"])
     ji.add_argument("--product")
