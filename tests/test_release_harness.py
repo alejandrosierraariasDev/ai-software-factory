@@ -281,12 +281,16 @@ GREEN = [{"name": "gates de paso a pro (main)", "bucket": "pass", "link": ""}]
 RED = [{"name": "gates de paso a pro (main)", "bucket": "fail", "link": ""}]
 
 
+def _fake_git(*a: str) -> str:
+    return "sha-main" if a[:1] == ("merge-base",) else "sha-dev"  # dev aún no está en main
+
+
 def _releaser(gh: FakeGh, qe: list[Any], *, merged: bool = True) -> tuple[Releaser, Registry, list[str]]:
     reg = Registry()
     if merged:
         reg.log_event("INE-1", "merged", {"role": "orchestrator"})
     notes: list[str] = []
-    r = Releaser(reg, gh, FakeRunner({"qe_release": qe}), "ine", lambda *a: "sha-dev", notify=notes.append,  # type: ignore[arg-type]
+    r = Releaser(reg, gh, FakeRunner({"qe_release": qe}), "ine", _fake_git, notify=notes.append,  # type: ignore[arg-type]
                  sleep=lambda _: None)  # fmt: skip
     return r, reg, notes
 
@@ -612,3 +616,13 @@ def test_release_lifts_the_freeze_whose_fix_is_already_in_dev() -> None:
     reg.open_freeze("ine", rule_id="RELEASE-6", reason="release en rojo", fix_item="INE-1-fix1")
     reg.log_event("INE-1-fix1", "merged", {"role": "orchestrator"})
     assert r.release("INE-1").status == "released"
+
+
+def test_release_recognises_dev_already_in_main() -> None:
+    """FACT-8 (0.42.4): la PR de release se fusionó fuera de la fábrica y abrir otra fallaba («No commits
+    between main and dev»). RELEASE-13: si dev ya está en main, la release está hecha."""
+    gh = FakeGh(GREEN)
+    r, reg, _ = _releaser(gh, [])
+    r.git = lambda *a: "sha-dev"  # merge-base == head: dev ya está en main
+    res = r.release("INE-1")
+    assert res.status == "released" and res.rule_id == "RELEASE-13" and gh.tags == ["release-INE-1"]
