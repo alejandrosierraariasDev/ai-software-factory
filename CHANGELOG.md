@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.39.0 — La publicación en Pages no es una gate del paso a producción
+Con 0.37.0 el bloqueo de FACT-8 traía un segundo motivo: «CI: Get Pages site failed». El flujo `pages` corre en cada push a dev y falla mientras Pages no está activado. Pero Pages lo activa la Entrega, que va después del paso a producción, y ese paso contaba el flujo como un check en rojo: un círculo que no podía cerrarse.
+- **RELEASE-9:** el paso a producción no espera ni cuenta el flujo de publicación en Pages (workflow `pages`, job `publicar`). Lo sigue haciendo la Entrega: activa Pages y relanza la publicación.
+- APRENDIZAJE.md: punto 59.
+
 ## 0.38.0 — El ruido de medida no para un paso a producción
 Con 0.37.0 FACT-8 entró en dev. En las pruebas exhaustivas del paso a producción, 38 de 39 gates salieron en verde. La única en rojo fue `soak_degradation_ratio` = 0,76 frente a un máximo de 0,10: la web responde en unos 11 ms, y pasar de unos 6 a unos 11 ms entre el principio y el final de la prueba de resistencia da un 76 % «relativo». Eso abría un arreglo de rendimiento que el Developer no puede hacer.
 - **GATE-3:** los empeoramientos relativos de latencia (`soak_degradation_ratio`, `perf_regression_ratio` y el trinquete de `load_p95_ms`) solo cuentan si la latencia empeorada pasa de 50 ms de p95. Por debajo de eso es ruido del ejecutor, y se marca «dentro del ruido de medida». Lo aplican igual el evaluador de la fábrica y el del producto.

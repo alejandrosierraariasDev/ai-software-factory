@@ -44,7 +44,16 @@ def _bucket(check: Mapping[str, Any]) -> dict[str, str]:
     else:
         conclusion = str(check.get("conclusion", "")).upper()
         bucket = {"SUCCESS": "pass", "NEUTRAL": "pass", "SKIPPED": "skipping"}.get(conclusion, "fail")
-    return {"name": name, "bucket": bucket, "link": link}
+    out = {"name": name, "bucket": bucket, "link": link}
+    return out | ({"workflow": str(check["workflowName"])} if check.get("workflowName") else {})
+
+
+PAGES_WORKFLOW, PAGES_JOB = "pages", "publicar"  # la publicación en Pages (fichero de la fábrica)
+
+
+def is_publication(check: Mapping[str, str]) -> bool:
+    """El flujo que publica dev en Pages no es una gate: lo activa y relanza la Entrega (RELEASE-9)."""
+    return check.get("workflow") == PAGES_WORKFLOW or check.get("name") == PAGES_JOB
 
 
 def pr_body(item: str, summary: str, events: Iterable[Mapping[str, Any]]) -> str:
