@@ -56,6 +56,7 @@ ROLES: dict[str, Role] = {
         Role("qe_gates", "qe_gates.md", outputs.GateProposalOutput, "claude-opus-5-5", "high"),
         Role("architect_gates", "architect_gates.md", outputs.GateProposalOutput, "claude-opus-5-5", "high"),
         Role("architect_stack", "architect_stack.md", outputs.StackDecisionOutput, "claude-opus-5-5", "high"),
+        Role("architect_help", "architect_help.md", outputs.ArchitectHelpOutput, "claude-opus-5-5", "high"),
         Role(
             "qe_harness",
             "qe_harness.md",

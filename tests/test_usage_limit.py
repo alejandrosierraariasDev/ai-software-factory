@@ -193,6 +193,7 @@ def test_blocked_in_development_resumes_there_with_a_new_version(repo: Path, tmp
     )
     final = Factory(second, registry, ws, cfg).run(checkpointer=saver)
     assert final["status"] == "merged"
-    assert [c.role for c in second.calls][0] == "developer"
-    assert "Fallos a corregir" in second.calls[0].prompt
+    dev = [c for c in second.calls if c.role != "architect_help"]  # el Architect ayuda antes (HELP-1)
+    assert [c.role for c in second.calls][:2] == ["architect_help", "developer"]
+    assert "Fallos a corregir" in dev[0].prompt
     assert any(e["data"].get("rule") == "RESUME-1" for e in registry.events("CALC-1"))

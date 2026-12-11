@@ -314,3 +314,40 @@ def test_developer_retry_gets_the_reasons(repo: Path, tmp_path: Path) -> None:
     assert f.run()["status"] == "merged"
     prompts = [c.prompt for c in runner.calls if c.role == "developer"]
     assert "no pasó la verificación" not in prompts[0] and "no pasó la verificación" in prompts[1]
+
+
+def test_architect_helps_the_developer_after_each_failure(repo: Path, tmp_path: Path) -> None:
+    """HELP-1..3 (0.36.0): tras un fallo, el Architect guía; concede rutas válidas y escala al orquestador."""
+    from factory.agents.outputs import ArchitectHelpOutput
+
+    def helper(call: AgentCall) -> ArchitectHelpOutput:
+        assert call.cwd is not None and "devuelve 3.5" in call.prompt
+        assert "Read" in call.allowed_tools and "Write" not in call.allowed_tools  # solo lectura
+        return ArchitectHelpOutput(
+            diagnosis="La media usa división entera.",
+            instructions=["Usa / en vez de // en src/calc.py"],
+            extra_paths=["e2e/*", "qa/*"],
+            escalate="la spec no dice cómo redondear",
+        )
+
+    def fix(call: AgentCall) -> DeveloperOutput:
+        assert "Ayuda del Arquitecto" in call.prompt and "Usa / en vez de //" in call.prompt
+        assert "e2e/*" in call.write_allowed_paths and "qa/*" not in call.write_allowed_paths
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE)
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE), fix], "qe_verifier": [FAIL, PASS], "architect_help": [helper],
+    }  # fmt: skip
+    progress: list[tuple[int, str]] = []
+    f, runner = build(repo, tmp_path, script)
+    f.on_progress = lambda pct, note: progress.append((pct, note))
+    assert f.run()["status"] == "merged"
+    roles = [c.role for c in runner.calls if c.role in ("developer", "architect_help")]
+    assert roles == ["developer", "architect_help", "developer"]  # el primer intento no necesita ayuda
+    events = f.registry.events("CALC-1")
+    help_event = next(e for e in events if e["kind"] == "architect_help")
+    assert help_event["data"]["granted"] == ["e2e/*"] and help_event["data"]["refused"] == ["qa/*"]
+    assert any(e["kind"] == "architect_escalation" for e in events)
+    assert progress[-1][0] == 90 and progress[0][0] < progress[1][0] < 90  # sube con los requisitos en verde

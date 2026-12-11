@@ -172,3 +172,24 @@ class TriageOutput(Strict):
         default_factory=list, description="Dudas resueltas con un supuesto (solo constancia: no paran nada)"
     )
     reasoning: str = argument("")
+
+
+class ArchitectHelpOutput(Strict):
+    """El Architect ayuda al Developer tras cada fallo (HELP-1, 0.36.0)."""
+
+    diagnosis: str = Field(description="Causa del fallo, mirando el código y los motivos (2-5 frases)")
+    instructions: list[str] = Field(
+        min_length=1,
+        description="Pasos concretos para el Developer en este intento: qué fichero, qué cambiar, cómo "
+        "comprobarlo. Sin pedirle que relaje pruebas ni umbrales",
+    )
+    extra_paths: list[str] = Field(
+        default_factory=list,
+        description="Patrones de ficheros que el Developer necesita y aún no puede escribir "
+        "(p. ej. 'e2e/*'). Nunca qa/, .github/, tests/acceptance/ ni .env reales",
+    )
+    escalate: str | None = Field(
+        default=None,
+        description="Solo si el Developer NO puede arreglarlo en su código (spec contradictoria, fallo de la "
+        "fábrica o de una herramienta): qué pasa, para el orquestador. Si no, null",
+    )

@@ -57,8 +57,35 @@ ROLE_STATE: dict[str, tuple[str, str]] = {
     "developer": (DEVELOPMENT, "Developer"),
     "qe_verifier": (VERIFICATION, "QE verificador"),
     "po_acceptance": (VERIFICATION, "PO (aceptación)"),
+    "architect_help": (DEVELOPMENT, "Arquitecto (ayuda al Developer)"),
 }
 ORCHESTRATOR = "Orquestador"
+
+# Completitud (0.36.0): 100 % = desplegada en GitHub Pages; luego el Delivery Manager saca las cifras.
+# Por fase, y dentro de desarrollo y verificación según los requisitos en verde (DEV_FROM → DEV_TO).
+STATE_PCT: dict[str, int] = {
+    TODO: 0, ANALYSIS: 5, REVIEW: 10, ARCHITECTURE: 15, DEVELOPMENT: 30, VERIFICATION: 30,
+    RELEASE: 95, DELIVERY: 100, DONE: 100,
+}  # fmt: skip
+ROLE_PCT: dict[str, int] = {"po_acceptance": 85}
+DEV_FROM, DEV_TO = 30, 80
+CHECKS_PCT = 90  # el PO aceptó: quedan las comprobaciones automáticas de la integración
+
+
+def tests_pct(green: int, total: int) -> int:
+    return DEV_FROM + (DEV_TO - DEV_FROM) * green // total if total else DEV_FROM
+
+
+def agent_label(agent: str, pct: int) -> str:
+    return f"{agent} · {pct} %"
+
+
+def parse_label(label: str) -> tuple[str, int | None]:
+    """«Developer · 45 %» → ("Developer", 45)."""
+    agent, sep, rest = label.rpartition(" · ")
+    if sep and rest.endswith("%") and rest[:-1].strip().isdigit():
+        return agent, int(rest[:-1])
+    return label, None
 
 
 def now_madrid() -> str:
@@ -78,25 +105,38 @@ class Board:
     stuck_after_s: float = 2 * 3600
     since: dict[str, float] = field(default_factory=dict)  # clave → cuándo entró en su estado
     warned: set[str] = field(default_factory=set)
+    pct: dict[str, int] = field(default_factory=dict)  # clave → completitud (nunca baja en una vuelta)
+    shown: dict[str, int] = field(default_factory=dict)  # clave → completitud ya escrita en Jira
 
-    def move(self, key: str, state: str, agent: str, note: str = "") -> None:
-        if self.where.get(key) == (state, agent) and not note:
+    def move(self, key: str, state: str, agent: str, note: str = "", pct: int | None = None) -> None:
+        if state in (TODO, ANALYSIS) and self.where.get(key, ("",))[0] in ("", TODO, BLOCKED):
+            self.pct.pop(key, None)  # empieza (o vuelve a empezar) desde el principio
+        wanted = max(STATE_PCT.get(state, 0), pct or 0)
+        done = self.pct[key] = max(self.pct.get(key, 0), wanted)
+        if self.where.get(key) == (state, agent) and not note and self.shown.get(key) == done:
             return
         previous = self.where.get(key, ("", ""))
         if previous[0] != state:
             self.transition(key, state)
             self.since[key] = self.now()
             self.warned.discard(key)
-        line = f"{self.clock()} · {state} · lo recibe: {agent}" + (f" · {note}" if note else "")
-        self.assign(key, agent, line)
+        line = f"{self.clock()} · {state} · {done} % · lo recibe: {agent}" + (f" · {note}" if note else "")
+        self.assign(key, agent_label(agent, done), line)
         self.where[key] = (state, agent)
+        self.shown[key] = done
         self.log(key, f"[tablero] {line}")
 
     def role(self, key: str, role: str) -> None:
         if role in ROLE_STATE:
             state, agent = ROLE_STATE[role]
-            self.move(key, state, agent)
+            self.move(key, state, agent, pct=ROLE_PCT.get(role))
             self.watch(key)
+
+    def progress(self, key: str, pct: int, note: str = "") -> None:
+        """El orquestador apunta avance dentro de una fase (requisitos en verde, PO conforme)."""
+        if key in self.where and pct > self.pct.get(key, 0):
+            state, agent = self.where[key]
+            self.move(key, state, agent, note=note, pct=pct)
 
     def watch(self, key: str) -> None:
         """Vigilante: más de 2 h en el mismo estado mientras se trabaja queda avisado (una vez por estado)
