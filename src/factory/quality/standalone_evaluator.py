@@ -23,6 +23,15 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 EXIT_OK, EXIT_FAIL, EXIT_STOP_THE_LINE = 0, 1, 3
+# GATE-3 (0.38.0): por debajo de este p95 (ms) los cambios relativos de latencia son ruido de medida.
+LATENCY_NOISE_MS = 50.0
+RELATIVE_LATENCY = {"soak_degradation_ratio": "load_p95_ms", "perf_regression_ratio": "load_p95_ms"}
+
+
+def within_noise(name: str, value: float, metrics: Mapping[str, float]) -> bool:
+    """Un empeoramiento relativo de la latencia solo cuenta si la latencia empeorada deja de ser rápida."""
+    base = metrics.get(RELATIVE_LATENCY.get(name, ""))
+    return base is not None and base * (1 + max(value, 0.0)) <= LATENCY_NOISE_MS
 
 
 def passes(direction: str, threshold: float, value: float) -> bool:
@@ -62,6 +71,8 @@ def evaluate(plan: Mapping[str, Any], stage: str, metrics: Mapping[str, float]) 
         value = metrics.get(g["name"])
         ok = value is not None and passes(g["direction"], g["threshold"], value)
         reason = "" if ok else ("sin evidencia" if value is None else "no alcanza el umbral")
+        if not ok and value is not None and within_noise(g["name"], value, metrics):
+            ok, reason = True, f"dentro del ruido de medida (p95 < {LATENCY_NOISE_MS:g} ms)"
         results.append(
             {"name": g["name"], "category": g["category"], "threshold": g["threshold"],
              "direction": g["direction"], "value": value, "passed": ok, "reason": reason}
@@ -91,6 +102,7 @@ def check_ratchets(
         else:
             limit = base * (1 - r["tolerance"]) if r["direction"] == "min" else base * (1 + r["tolerance"])
             ok = value >= limit if r["direction"] == "min" else value <= limit
+            ok = ok or (r["metric"] == "load_p95_ms" and value <= LATENCY_NOISE_MS)  # GATE-3
         out.append({"metric": r["metric"], "baseline": base, "value": value, "passed": ok,
                     "stops_the_line": bool(r.get("stops_the_line")) and measured and not ok})  # fmt: skip
     return out

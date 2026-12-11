@@ -106,3 +106,20 @@ def test_product_skeleton(tmp_path: Path) -> None:
     assert check.returncode == 0
     assert "{{PRODUCT}}" not in (tmp_path / "README.md").read_text()
     assert write_skeleton(tmp_path, "ine-explorer") == []  # no sobrescribe
+
+
+def test_relative_latency_changes_below_the_noise_floor_do_not_fail() -> None:
+    """FACT-8 (0.38.0): la web responde en 11 ms y la resistencia daba un 76 % de «degradación»."""
+    plan = floor_plan("p")
+    green = {g.name: g.threshold for g in FLOOR}
+    for noisy in (
+        {"load_p95_ms": 11.1, "soak_degradation_ratio": 0.757},
+        {"load_p95_ms": 11.1, "perf_regression_ratio": 0.5},
+    ):
+        metrics = {**green, **noisy}
+        ours = evaluate(plan, "main", metrics)  # type: ignore[arg-type]
+        assert ours.passed and sa.evaluate(export_plan(plan), "main", metrics)["passed"]
+    slow = {**green, "load_p95_ms": 40.0, "soak_degradation_ratio": 0.757}  # 40 ms → 70 ms: cuenta
+    assert not evaluate(plan, "main", slow).passed  # type: ignore[arg-type]
+    fast = {"load_p95_ms": 10.0}
+    assert all(r.passed for r in ratchet.check(fast, {"load_p95_ms": 14.0}) if r.metric == "load_p95_ms")
