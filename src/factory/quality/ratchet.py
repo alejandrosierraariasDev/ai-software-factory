@@ -13,6 +13,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from factory.quality.standalone_evaluator import LATENCY_NOISE_MS
+
 Direction = Literal["min", "max"]
 
 
@@ -64,6 +66,7 @@ def check(
         else:
             limit = _limit(r, base)
             ok = value >= limit if r.direction == "min" else value <= limit
+            ok = ok or (r.metric == "load_p95_ms" and value <= LATENCY_NOISE_MS)  # GATE-3: ruido
             reason = "" if ok else f"empeora: {value} frente a referencia {base} (límite {limit:g})"
         out.append(
             RatchetResult(

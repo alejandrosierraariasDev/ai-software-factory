@@ -150,6 +150,16 @@ def test_release_resumes_without_repeating_or_opening_more_fixes() -> None:
     assert release_progress(reg, "FACT-1").released
 
 
+def test_new_factory_version_gives_fresh_release_fixes_and_keeps_the_current_one() -> None:
+    """RELEASE-8 (0.38.0): agotados los arreglos se bloquea; la versión siguiente no se rinde de entrada."""
+    reg = Registry()
+    for n in (1, 2, 3):
+        reg.log_event("FACT-8", "release_failed", {"fix_item": f"FACT-8-fix{n}", "failures": ["soak"]})
+    reg.log_event("FACT-8", "build_escalated", {"version": "0.37.0"})
+    p = release_progress(reg, "FACT-8")
+    assert p.current == "FACT-8-fix3" and p.releases_failed == 0
+
+
 def test_resume_without_the_saved_commits_starts_again(repo: Path, tmp_path: Path) -> None:
     saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
     registry = Registry()

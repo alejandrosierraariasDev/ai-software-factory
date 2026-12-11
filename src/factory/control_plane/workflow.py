@@ -1009,6 +1009,12 @@ class Factory:
         self._event("merge", "orchestrator", d, source=f"feature/{self.config.item}", target="dev")
         if d.outcome != "allow":
             return {"next": "escalate", "escalation_reason": "; ".join(d.reasons)}
+        if (self.workspace.repo / "qa" / "evaluate_gates.py").is_file():
+            # GATE-4 (0.38.0): los ficheros de la fábrica en el producto (evaluador, fases, flujos) viajan
+            # con cada entrega en su versión vigente; antes solo se escribían al arrancar el producto.
+            from factory.product_template import refresh_managed_files
+
+            refresh_managed_files(self.workspace.repo, self.config.product)
         # La CI del producto evalúa también lo que mide la fábrica (viaja en la rama, firmado).
         evidence = self.workspace.repo / "qa" / "evidence" / f"{self.config.item}.json"
         evidence.parent.mkdir(parents=True, exist_ok=True)

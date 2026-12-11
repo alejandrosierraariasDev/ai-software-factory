@@ -197,7 +197,13 @@ def release_progress(registry: Registry, item: str) -> Progress:
     current = str(fails[-1]["data"].get("fix_item") or item) if fails else item
     failures = tuple(fails[-1]["data"].get("failures", [])) if fails else ()
     merged = any(e["kind"] == "merged" for e in registry.events(current))
-    return Progress(current, failures, len(fails), merged)
+    # RELEASE-8 (0.38.0): una versión nueva de la fábrica da un cupo nuevo de arreglos (como RESUME-1),
+    # sin perder en qué arreglo iba.
+    blocked = [i for i, e in enumerate(events) if e["kind"] == "build_escalated"]
+    since = sum(
+        1 for i, e in enumerate(events) if e["kind"] == "release_failed" and i > (blocked or [-1])[-1]
+    )
+    return Progress(current, failures, since, merged)
 
 
 def _fix_sources(
