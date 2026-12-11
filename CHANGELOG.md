@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.35.0 — Las dependencias se leen del fichero, no línea a línea
+Con 0.34.0 FACT-8 se bloqueó en 4 minutos (EX-03): el comprobador de dependencias del Developer tomaba cada línea nueva de `pyproject.toml` (`name = "ine-explorer"`, `testpaths = [...]`…) como una dependencia sin declarar. El Developer no entendía qué faltaba y gastó sus tres entregas; antes había subido además `src/ine_explorer.egg-info/`.
+- El verificador de la entrega lee `pyproject.toml`, `package.json` y `requirements*.txt` en los dos commits y compara solo los nombres de paquete (dependencias, opcionales, grupos, `build-system.requires`, Poetry). El aviso dice exactamente qué paquetes faltan por declarar.
+- Los `*.egg-info` que deja instalar el paquete en local se limpian antes de guardar la entrega, como `metrics/` o la web construida.
+- APRENDIZAJE.md: punto 55.
+
 ## 0.34.0 — Un fallo de forma del PO no lo paga el código (ACCEPT-4)
 Con 0.33.0 FACT-8 pasó la verificación del QE y el PO aceptó TODOS los criterios, pero escribió «AC-PORT-1-1: texto…» en vez del ID. La regla no los encontró («el PO no lo revisó»), el rechazo fue a la escalera del Developer, que ya estaba en su último intento, y se bloqueó.
 - El ID del criterio se reconoce aunque el PO copie el texto detrás.

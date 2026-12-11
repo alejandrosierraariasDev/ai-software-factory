@@ -150,7 +150,7 @@ class GitWorkspace:
 
     def discard_untracked(self, paths: tuple[str, ...]) -> None:
         """Borra lo no versionado (también lo ignorado) bajo esas rutas: restos de mediciones locales."""
-        present = [p for p in paths if (self.repo / p).exists()]
+        present = [p for p in paths if p.startswith(":(") or (self.repo / p).exists()]
         if present:
             self._git("clean", "-fdxq", "--", *present)
 
