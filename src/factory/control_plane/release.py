@@ -14,9 +14,12 @@
 from __future__ import annotations
 
 import json
+import re
+import shutil
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Literal
 
 from factory.agents import outputs
@@ -26,10 +29,30 @@ from factory.control_plane import rules
 from factory.control_plane.registry import Registry
 from factory.integrations.github import GitHubGateway, is_publication, pr_body
 from factory.quality.delivery import report as delivery_report
+from factory.quality.standalone_evaluator import within_noise
 
 Status = Literal["released", "failed", "blocked"]
 PERF = ("stress_error_rate", "spike_p95_ms", "soak_degradation_ratio", "perf_regression_ratio",
         "load_p95_ms", "load_error_rate", "trinquete load_")  # fmt: skip
+
+
+_GATE_FAIL = re.compile(r"^(\w+): no alcanza el umbral \(valor ([-+\d.eE]+)")
+
+
+def factory_caused(failures: tuple[str, ...] | list[str], metrics: Mapping[str, float]) -> bool:
+    """¿Todo lo que paró la release es de la fábrica y ya no cuenta con las reglas vigentes? (RELEASE-10)
+    Lo es la publicación en Pages (RELEASE-9) y un empeoramiento relativo de latencia dentro del ruido
+    de medida (GATE-3); cualquier otro fallo es del producto."""
+    if not failures:
+        return False
+    for f in failures:
+        if "pages" in f.lower():
+            continue
+        m = _GATE_FAIL.match(f)
+        if m and within_noise(m.group(1), float(m.group(2)), metrics):
+            continue
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -53,6 +76,7 @@ class Releaser:
     timeout_s: int = 3 * 3600  # la prueba de resistencia dura al menos una hora
     poll_s: int = 60
     sleep: Callable[[float], None] = field(default=time.sleep)
+    repo: Path | None = None  # la copia gestionada del producto (para los arreglos de la fábrica)
 
     def _event(self, item: str, kind: str, d: rules.Decision | None = None, **data: Any) -> None:
         payload: dict[str, Any] = {"role": "orchestrator", "actor": "orchestrator", **data}
@@ -120,6 +144,54 @@ class Releaser:
         self._event(item, "release_failed", pr=pr, failures=failures[:50], fix_item=fix)
         self.notify(f"No sube a producción: {detail}. Vuelve a pre como {fix}.")
         return ReleaseResult("failed", detail, tuple(failures), pr, fix, rule_id)
+
+    # ------------------------------------------------------------------ arreglo de la fábrica
+    def factory_fix(self, item: str, fix: str, failures: tuple[str, ...]) -> bool:
+        """RELEASE-10: si la release falló solo por causas de la fábrica que ya están arregladas, el arreglo
+        no va al Developer (no puede tocar qa/ ni .github/ ni medir el ruido): el orquestador lleva a dev
+        los ficheros vigentes de la fábrica en `feature/<fix>` y se repite la release. Si algo falla, el
+        arreglo sigue el camino normal."""
+        if self.repo is None:
+            return False
+        fails = [e for e in self.registry.events(item) if e["kind"] == "release_failed"]
+        pr = str(fails[-1]["data"].get("pr") or "") if fails else ""
+        metrics: dict[str, float] = {}
+        if pr:
+            checks = self.github.checks(pr)
+            metrics = self.github.gate_metrics([{**c, "bucket": "pass"} for c in checks])
+        if not factory_caused(failures, metrics):
+            return False
+        from factory.product_template import refresh_managed_files
+
+        branch = f"feature/{fix}"
+        self.git("fetch", "--prune", "origin")
+        self.git("checkout", "-B", branch, "origin/dev")
+        refresh_managed_files(self.repo, self.product)
+        evidence = self.repo / "qa" / "evidence" / f"{item}.json"
+        if evidence.is_file():  # el mismo código ya verificado: su evidencia vale para el arreglo
+            shutil.copyfile(evidence, evidence.with_name(f"{fix}.json"))
+        self.git("add", "-A")
+        self.git("commit", "--allow-empty", "-m",
+                 f"{fix}: ficheros de la fábrica al día (RELEASE-10)\n\nFactory-Role: orchestrator\n"
+                 f"Factory-Item: {fix}")  # fmt: skip
+        self.github.push_branch(str(self.repo), branch, item=fix)
+        body = pr_body(fix, "La release falló por causas de la fábrica ya arregladas.", [])
+        fix_pr = self.github.find_pr(branch, "dev") or self.github.open_pr(
+            branch, "dev", f"{fix}: fábrica", body
+        )
+        checks = self._wait(fix_pr)
+        red = [c["name"] for c in checks if c["bucket"] not in ("pass", "skipping")]
+        d = rules.Decision("allow" if not red else "deny", "factory_fix", "RELEASE-10", tuple(red[:10]))
+        self._event(item, "factory_fix", d, fix_item=fix, pr=fix_pr)
+        if red:
+            return False
+        self.github.merge(fix_pr, branch, "dev", head_sha=self.git("rev-parse", branch), gate_allows=True)
+        self.registry.log_event(fix, "merged", {"role": "orchestrator", "pr": fix_pr})
+        freeze = self.registry.active_freeze(self.product)
+        if freeze and freeze.get("fix_item") == fix:
+            self.registry.close_freeze(self.product, closed_by=fix)
+        self.notify(f"Arreglo de la fábrica en dev ({fix}); se repite el paso a producción.")
+        return True
 
     # ------------------------------------------------------------------ release
     def release(self, item: str) -> ReleaseResult:
@@ -227,6 +299,7 @@ def run_with_release(
     release: Callable[[str], ReleaseResult],
     max_fixes: int = 2,
     progress: Progress | None = None,
+    factory_fix: Callable[[str, str, tuple[str, ...]], bool] | None = None,
 ) -> tuple[str, list[ReleaseResult]]:
     """Item completo: pre (dev) y, si entra, pro (main). Si la release falla, la fábrica abre sola el
     item de arreglo con los fallos como fuente y lo vuelve a intentar; escala si se agotan los arreglos.
@@ -237,9 +310,12 @@ def run_with_release(
         return "released", history
     current, merged, failed = p.current, p.current_merged, p.releases_failed
     current_sources = sources if current == item else _fix_sources(item, sources, p.failures, "")
+    failures = p.failures
     while failed <= max_fixes:
-        if not merged and run_slice(current, current_sources) != "merged":
-            return "escalated", history
+        if not merged:
+            by_factory = current != item and factory_fix is not None and factory_fix(item, current, failures)
+            if not by_factory and run_slice(current, current_sources) != "merged":
+                return "escalated", history
         merged = False
         result = release(item)
         history.append(result)
@@ -248,6 +324,6 @@ def run_with_release(
         if result.status == "blocked" or result.fix_item is None:
             return "escalated", history
         failed += 1
-        current = result.fix_item
+        current, failures = result.fix_item, result.failures
         current_sources = _fix_sources(item, sources, result.failures, result.detail)
     return "escalated", history

@@ -360,6 +360,14 @@
       "sessions": 1,
       "memories": 1,
       "prompts": 0
+    },
+    {
+      "id": "8af5ca67",
+      "created_by": "alex",
+      "created_at": "2026-12-11T19:22:53.7458858Z",
+      "sessions": 1,
+      "memories": 1,
+      "prompts": 0
     }
   ]
 }
