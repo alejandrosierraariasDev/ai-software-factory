@@ -95,6 +95,7 @@ class SliceState(TypedDict, total=False):
     ci_attempt: int  # vueltas de CI en rojo (cupo propio, 0.27.0)
     previous_failed: int  # requisitos en rojo en la verificación anterior (0.30.0)
     extra_rounds: int  # vueltas extra por progreso (FIX-8, 0.30.0)
+    best: dict[str, Any]  # mejor entrega verificada: failed, sha, behaviors (FIX-9, 0.31.0)
     po_accepted: bool
     app_ratio: float
     previous_rejections: list[str]
@@ -838,6 +839,10 @@ class Factory:
         causes = frozenset(f.root_cause_phase for f in report.payload.findings)
         failed = sum(r.status == "VERIFIED_FAILED" for r in report.payload.requirement_results)
         before = state.get("previous_failed")
+        behaviors = [f.behavior.model_dump() for f in report.payload.findings]
+        best = state.get("best") or {}
+        if not best or failed <= best["failed"]:
+            best = {"failed": failed, "sha": state["head_sha"], "behaviors": behaviors}
         d = rules.remediation_step(
             attempt=state["attempt"],
             max_attempts=self.config.max_attempts,
@@ -847,22 +852,34 @@ class Factory:
             repeated_finding=state.get("repeated_finding", False),
             improved=before is not None and failed < before,
             extra_used=state.get("extra_rounds", 0),
+            regressed=failed > best["failed"],
         )
         self._event("remediation", "orchestrator", d)
-        behaviors = [f.behavior.model_dump() for f in report.payload.findings]
         match d.action:
+            case "rollback":  # se sigue desde la mejor entrega, con sus fallos
+                self.workspace.reset_to(best["sha"])
+                final = state["attempt"] + 1 >= self.config.max_attempts
+                extra = int(state["attempt"] >= self.config.max_attempts)
+                tier = state.get("model_tier", 0)
+                return {
+                    "next": "implement", "behaviors": best["behaviors"], "head_sha": best["sha"],
+                    "previous_failed": best["failed"], "best": best,
+                    "extra_rounds": state.get("extra_rounds", 0) + extra,
+                    "model_tier": tier + 1 if final and tier + 1 < len(rules.MODEL_LADDER) else tier,
+                }  # fmt: skip
             case "remediate" if d.rule_id == "FIX-8":  # progreso: otra vuelta con el modelo actual
                 return {
-                    "next": "implement", "behaviors": behaviors, "previous_failed": failed,
+                    "next": "implement", "behaviors": behaviors, "previous_failed": failed, "best": best,
                     "extra_rounds": state.get("extra_rounds", 0) + 1,
                 }  # fmt: skip
             case "remediate":
-                return {"next": "implement", "behaviors": behaviors, "previous_failed": failed}
+                return {"next": "implement", "behaviors": behaviors, "previous_failed": failed, "best": best}
             case "upgrade_model":  # último intento, con un modelo más potente
                 return {
                     "next": "implement",
                     "behaviors": behaviors,
                     "previous_failed": failed,
+                    "best": best,
                     "model_tier": state.get("model_tier", 0) + 1,
                     "repeated_finding": False,
                 }

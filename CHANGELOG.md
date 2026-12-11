@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.31.0 — Si una entrega empeora, se vuelve a la mejor (FIX-9)
+Con 0.30.1, FACT-8 llegó a 8 de 9 pruebas bien (un solo requisito en rojo) y FIX-8 le dio otra vuelta; en ella el Developer rompió la portada (502) y todo volvió a fallar. Se bloqueó con la peor entrega en la rama y la mejor perdida.
+- La fábrica guarda la mejor entrega verificada (menos requisitos en rojo). Si una entrega deja más requisitos en rojo que la mejor, la rama vuelve a la mejor y el Developer sigue desde ella con sus fallos (regla FIX-9). Gasta el mismo cupo (intentos y, agotados, las vueltas extra).
+- APRENDIZAJE.md: punto 51.
+
 ## 0.30.1 — La web construida no entra en la entrega
 FACT-8 (con 0.30.0) se bloqueó por «entregas que no pasan la verificación»: al comprobarse con `npm run build` (como pide 0.28.0), el Developer dejaba `dist/` en el repositorio y se subía sin declarar y fuera de su tarea; a la tercera, escalado.
 - Antes de guardar la entrega se borra lo no versionado de la carpeta de publicación de `qa/publish.json` (además de los restos de las fases). Nunca `src`, `qa` ni `.git`.
