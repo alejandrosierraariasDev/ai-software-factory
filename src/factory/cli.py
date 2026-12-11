@@ -224,8 +224,9 @@ class _Session:
             ).stdout.strip()
 
         return Releaser(
-            self.registry, self.github, _runner(self.settings), self.product.name, git, notify=self.notify
-        )
+            self.registry, self.github, _runner(self.settings), self.product.name, git, notify=self.notify,
+            repo=self.repo,
+        )  # fmt: skip
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -468,9 +469,10 @@ def cmd_cola(args: argparse.Namespace) -> int:
         ns = argparse.Namespace(product=product, item=key, local=False, no_release=False, sources=None,
                                 board=board, convlog=convlog)  # fmt: skip
         session = _Session(ns, need_sources=False)
+        releaser = session.releaser()
         status, history = run_with_release(
-            key, sources, run_slice=session.run_slice, release=session.releaser().release,
-            progress=release_progress(registry, key),
+            key, sources, run_slice=session.run_slice, release=releaser.release,
+            progress=release_progress(registry, key), factory_fix=releaser.factory_fix,
         )  # fmt: skip
         for r in history:
             print(f"{key} release: {r.status} {r.rule_id or ''}".rstrip())
