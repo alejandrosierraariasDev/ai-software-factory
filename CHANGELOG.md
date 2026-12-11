@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.40.1 — Un fichero que no está en UTF-8 no para la fábrica
+FACT-8 se bloqueó con «error interno de la fábrica: UnicodeDecodeError». La entrega del Developer en el arreglo del paso a producción traía un fichero con bytes que no son UTF-8, y al leer `git diff` para comprobar lo declarado, Python se paraba.
+- Toda salida de programas externos (git, gh, el agente, pdftotext, el arnés) se lee con `errors="replace"`: un byte raro se sustituye y no rompe nada.
+- APRENDIZAJE.md: punto 61.
+
 ## 0.40.0 — Los arreglos del paso a producción se ven en su historia
 Mientras la fábrica trabajaba en `FACT-8-fix1`, el tablero no se movía: FACT-8 seguía en «Por hacer» al 0 %, porque el arreglo no tiene ticket propio en Jira.
 - Un arreglo `<historia>-fixN` mueve su historia en el tablero, con el agente «… · arreglo N del paso a producción». La completitud se queda en el 90 % (ya pasó dev, el PO y la CI) hasta el despliegue.

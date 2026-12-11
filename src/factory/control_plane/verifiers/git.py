@@ -14,7 +14,9 @@ class GitError(RuntimeError):
 
 
 def _git(repo: Path, *args: str) -> str:
-    proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=False)
+    proc = subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, errors="replace", check=False
+    )
     if proc.returncode != 0:
         raise GitError(proc.stderr.strip() or f"git {' '.join(args)} falló")
     return proc.stdout

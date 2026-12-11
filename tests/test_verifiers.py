@@ -195,3 +195,14 @@ def test_double_star_also_matches_files_directly_in_the_folder() -> None:
     assert matches_any("src/app/web.py", pats) and matches_any("src/app/sub/x.py", pats)
     assert matches_any("tests/unit/test_a.py", pats) and matches_any("tests", pats)
     assert not matches_any("src/other/web.py", pats) and not matches_any("src/app/web.html", pats)
+
+
+def test_files_that_are_not_utf8_do_not_break_the_check(repo: Path) -> None:
+    """FACT-8 (0.41.0): un fichero en latin-1 en la entrega paraba la fábrica (UnicodeDecodeError)."""
+    _, base = _commit(repo, {"README.md": "x\n"})
+    (repo / "src").mkdir(exist_ok=True)
+    (repo / "src" / "datos.csv").write_bytes("año;índice\n2024;3,5\n".encode("latin-1"))
+    _, head = _commit(repo, {"src/otro.py": "x = 1\n"})
+    files = [FileChange(path="src/datos.csv", change="add"), FileChange(path="src/otro.py", change="add")]
+    r = verify_submission(_sub(base, head, files), repo, allowed_paths=["src/*"])
+    assert r.ok

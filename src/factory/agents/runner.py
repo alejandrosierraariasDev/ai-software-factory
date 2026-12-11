@@ -204,6 +204,7 @@ class ClaudeCodeRunner:
                 input=call.prompt,
                 capture_output=True,
                 text=True,
+                errors="replace",
                 cwd=call.cwd,
                 timeout=call.timeout_s,
                 check=False,
@@ -379,6 +380,7 @@ class DockerClaudeRunner(ClaudeCodeRunner):
                 input=call.prompt,
                 capture_output=True,
                 text=True,
+                errors="replace",
                 timeout=call.timeout_s,
                 check=False,
             )

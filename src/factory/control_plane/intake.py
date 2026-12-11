@@ -38,7 +38,11 @@ def read_document(path: Path) -> str:
         if shutil.which("pdftotext") is None:
             raise IntakeError("Para leer PDF hace falta `pdftotext` (paquete poppler-utils)")
         out = subprocess.run(
-            ["pdftotext", "-layout", str(path), "-"], capture_output=True, text=True, check=False
+            ["pdftotext", "-layout", str(path), "-"],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
         )
         if out.returncode != 0:
             raise IntakeError(f"No se pudo leer el PDF: {out.stderr.strip()[:300]}")

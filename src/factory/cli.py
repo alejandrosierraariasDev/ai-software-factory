@@ -216,7 +216,11 @@ class _Session:
 
         def git(*a: str) -> str:
             return subprocess.run(
-                ["git", "-C", str(self.repo), *a], capture_output=True, text=True, check=True
+                ["git", "-C", str(self.repo), *a],
+                capture_output=True,
+                text=True,
+                errors="replace",
+                check=True,
             ).stdout.strip()
 
         return Releaser(
