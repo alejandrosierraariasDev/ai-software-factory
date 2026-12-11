@@ -24,7 +24,7 @@ from factory.agents.roles import ROLES
 from factory.agents.runner import AgentCall, AgentError, AgentRunner
 from factory.control_plane import rules
 from factory.control_plane.registry import Registry
-from factory.integrations.github import GitHubGateway, pr_body
+from factory.integrations.github import GitHubGateway, is_publication, pr_body
 from factory.quality.delivery import report as delivery_report
 
 Status = Literal["released", "failed", "blocked"]
@@ -76,7 +76,7 @@ class Releaser:
     def _wait(self, pr: str) -> list[dict[str, str]]:
         waited = 0
         while True:
-            checks = self.github.checks(pr)
+            checks = [c for c in self.github.checks(pr) if not is_publication(c)]
             if checks and all(c["bucket"] != "pending" for c in checks):
                 return checks
             if waited >= self.timeout_s:
