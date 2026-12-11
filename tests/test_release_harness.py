@@ -528,3 +528,34 @@ def test_po_that_skips_criteria_repeats_its_review_without_touching_the_code(
     f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")])
     assert f.run()["status"] == "merged"
     assert "ACCEPT-4" in [e["rule_id"] for e in f.registry.events("CALC-1")]
+
+
+def test_release_failures_caused_by_the_factory_are_fixed_by_the_factory() -> None:
+    """FACT-8 (0.41.0): la release falló por ruido de medida y por Pages; el arreglo fue al Developer, que
+    no podía tocar .github/ ni medir el ruido, y gastó sus intentos. RELEASE-10 lo hace la fábrica."""
+    from factory.control_plane.release import factory_caused
+
+    noise = "soak_degradation_ratio: no alcanza el umbral (valor 0.75673, umbral 0.1)"
+    pages = "CI: Get Pages site failed. Please verify that the repository has Pages enabled"
+    assert factory_caused([noise, pages], {"load_p95_ms": 11.1})
+    assert not factory_caused([noise], {"load_p95_ms": 80.0})  # lenta de verdad: es del producto
+    mutation = "mutation_score_new_code: no alcanza el umbral (valor 0.5, umbral 0.8)"
+    assert not factory_caused([noise, mutation], {"load_p95_ms": 11.1})
+    assert not factory_caused([], {})
+
+    slices: list[str] = []
+    fixed: list[tuple[str, str]] = []
+    results = [
+        ReleaseResult("failed", "rojo", (noise, pages), "PR-9", "INE-1-fix1"),
+        ReleaseResult("released"),
+    ]
+
+    def factory_fix(item: str, fix: str, failures: tuple[str, ...]) -> bool:
+        fixed.append((item, fix))
+        return factory_caused(failures, {"load_p95_ms": 11.1})
+
+    status, _ = run_with_release(
+        "INE-1", {}, run_slice=lambda i, s: slices.append(i) or "merged",
+        release=lambda _: results.pop(0), factory_fix=factory_fix,
+    )  # fmt: skip
+    assert status == "released" and slices == ["INE-1"] and fixed == [("INE-1", "INE-1-fix1")]

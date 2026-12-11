@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.41.0 — Lo que rompió la fábrica en una release lo arregla la fábrica
+Con 0.40.1 FACT-8 se bloqueó en el arreglo `FACT-8-fix1`. Las causas del fallo de la release (ruido de medida en la resistencia y la publicación en Pages) se habían convertido en requisitos para el Developer, que no puede tocar `.github/` ni medir el ruido, y gastó sus 3 intentos sin poder hacer nada. Los arreglos de verdad (GATE-3, GATE-4, RELEASE-9) ya estaban en la fábrica, pero no llegaban a dev sin una entrega.
+- **RELEASE-10:** antes de dar un arreglo de release al Developer, el orquestador comprueba si TODO lo que la paró es de la fábrica y ya no cuenta con las reglas vigentes: la publicación en Pages, o un empeoramiento de latencia dentro del ruido (con las medidas de esa CI). Si es así, lleva él a dev, en `feature/<historia>-fixN`, los ficheros vigentes de la fábrica y la evidencia de la historia. Lo hace por PR con la CI en verde, sin agentes, y repite la release. Si algo falla, el arreglo sigue el camino normal.
+- APRENDIZAJE.md: punto 62.
+
 ## 0.40.1 — Un fichero que no está en UTF-8 no para la fábrica
 FACT-8 se bloqueó con «error interno de la fábrica: UnicodeDecodeError». La entrega del Developer en el arreglo del paso a producción traía un fichero con bytes que no son UTF-8, y al leer `git diff` para comprobar lo declarado, Python se paraba.
 - Toda salida de programas externos (git, gh, el agente, pdftotext, el arnés) se lee con `errors="replace"`: un byte raro se sustituye y no rompe nada.
