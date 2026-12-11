@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.34.0 — Un fallo de forma del PO no lo paga el código (ACCEPT-4)
+Con 0.33.0 FACT-8 pasó la verificación del QE y el PO aceptó TODOS los criterios, pero escribió «AC-PORT-1-1: texto…» en vez del ID. La regla no los encontró («el PO no lo revisó»), el rechazo fue a la escalera del Developer, que ya estaba en su último intento, y se bloqueó.
+- El ID del criterio se reconoce aunque el PO copie el texto detrás.
+- Regla ACCEPT-4: si el PO solo se dejó criterios sin revisar, repite él la revisión (una vez) con la lista; no se gasta un intento del Developer.
+- RESUME-1 también tras un rechazo del PO que agota la escalera.
+- APRENDIZAJE.md: punto 54.
+
 ## 0.33.0 — «Sin evidencia» dice qué crear; el bloqueo por CI también se retoma
 Con 0.32.0 FACT-8 pasó por primera vez la verificación del QE y la aceptación del PO, pero la CI la paró 3 veces por una sola gate: `regression_failures` sin evidencia (F7 no encontró tests de interfaz). El Developer creyó que `e2e/` y `playwright.config.ts` no estaban entre sus ficheros (sí lo estaban), abrió una disputa y no entregó nada.
 - Un fallo de CI «sin evidencia» llega al Developer explicado: falta algo que la fase espera (mira su cabecera), créalo tú, estos son tus ficheros permitidos, una disputa no cierra una gate. El prompt del Developer lo dice también.

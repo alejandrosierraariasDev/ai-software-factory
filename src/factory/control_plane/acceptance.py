@@ -9,6 +9,7 @@ evidencia de la app: resultados de los tests de caja negra del QE, cada uno con 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -52,12 +53,18 @@ class AcceptanceVerdict:
     app_ratio: float = 0.0
 
 
+def _ac_id(ref: str) -> str:
+    m = re.match(r"\s*(AC-[A-Za-z0-9_-]+?)(?=[\s:.,;)]|$)", ref)
+    return m.group(1) if m else ref.strip()
+
+
 def verify_acceptance(
     spec: RequirementsSpecification, evidence: list[dict[str, Any]], output: AcceptanceOutput
 ) -> AcceptanceVerdict:
     criteria = spec.acceptance_criteria()
     by_id = {e["id"]: e for e in evidence}
-    checks = {c.acceptance_criterion: c for c in output.checks}
+    # El PO a veces copia el criterio entero («AC-X-1-1: texto…»): cuenta el ID con el que empieza.
+    checks = {_ac_id(c.acceptance_criterion): c for c in output.checks}
     v = AcceptanceVerdict(accepted=False)
     for ac_id in criteria:
         check = checks.get(ac_id)
