@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.30.1 — La web construida no entra en la entrega
+FACT-8 (con 0.30.0) se bloqueó por «entregas que no pasan la verificación»: al comprobarse con `npm run build` (como pide 0.28.0), el Developer dejaba `dist/` en el repositorio y se subía sin declarar y fuera de su tarea; a la tercera, escalado.
+- Antes de guardar la entrega se borra lo no versionado de la carpeta de publicación de `qa/publish.json` (además de los restos de las fases). Nunca `src`, `qa` ni `.git`.
+- APRENDIZAJE.md: punto 50.
+
 ## 0.30.0 — Si el Developer avanza, no se corta (FIX-8)
 FACT-8 pasó por fin la CI, pero la verificación funcional la bloqueó tras 3 intentos aunque iba mejorando (de 0 a 3 de 6 requisitos en verde; lo que quedaba era cómo filtrar una tabla del INE).
 - Regla FIX-8: agotados los intentos, si la última entrega dejó menos requisitos en rojo que la anterior, el Developer tiene otra vuelta (con el modelo más potente que ya usaba), hasta 2 vueltas extra. Sin progreso, se escala como antes (FIX-7).

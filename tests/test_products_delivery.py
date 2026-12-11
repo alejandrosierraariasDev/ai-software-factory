@@ -602,3 +602,14 @@ def test_restarted_story_replaces_its_own_remote_branch() -> None:
     gh = GitHubGateway("me/p1", exec=lambda cmd: calls.append(cmd) or "")  # type: ignore[func-returns-value]
     gh.push_branch("/w", "feature/FACT-8", item="FACT-8")
     assert "--force" in calls[-1]
+
+
+def test_built_web_is_not_part_of_the_delivery(tmp_path: Path) -> None:
+    from factory.quality.standards import SCRATCH, scratch_paths
+
+    assert scratch_paths(tmp_path) == SCRATCH
+    (tmp_path / "qa").mkdir()
+    (tmp_path / "qa" / "publish.json").write_text('{"build": "npm run build", "dir": "./dist"}')
+    assert scratch_paths(tmp_path) == (*SCRATCH, "dist")
+    (tmp_path / "qa" / "publish.json").write_text('{"build": "x", "dir": "src"}')  # nunca el código
+    assert scratch_paths(tmp_path) == SCRATCH

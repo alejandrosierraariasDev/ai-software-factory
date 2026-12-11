@@ -52,7 +52,7 @@ from factory.control_plane.verifiers.spec import priority_quotes_ok
 from factory.quality.container_harness import read_dependencies
 from factory.quality.metrics import factory_metrics
 from factory.quality.ratchet import updated_baseline
-from factory.quality.standards import SCRATCH, developer_standards
+from factory.quality.standards import developer_standards, scratch_paths
 from factory.workspace import GitWorkspace
 
 if TYPE_CHECKING:
@@ -692,7 +692,7 @@ class Factory:
             return {"attempt": attempt - 1, **self._agent_failure(state, exc, "implement")}
         assert isinstance(res.output, outputs.DeveloperOutput)
         o = res.output
-        self.workspace.discard_untracked(SCRATCH)  # lo que dejan sus mediciones no es parte de la entrega
+        self.workspace.discard_untracked(scratch_paths(self.workspace.repo))  # mediciones y web construida
         cid = f"C09-{self.config.item}"
         head = self.workspace.commit_all(
             role="developer",
