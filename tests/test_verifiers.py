@@ -151,6 +151,23 @@ def test_undeclared_dependency_is_detected(repo: Path) -> None:
     assert "false_claim" in r.codes()
 
 
+def test_project_settings_are_not_dependencies_but_new_packages_are(repo: Path) -> None:
+    _, base = _commit(repo, {"README.md": "x\n"})
+    toml = (
+        '[build-system]\nrequires = ["setuptools>=68"]\n[project]\nname = "app"\nversion = "0.1.0"\n'
+        'dependencies = []\n[project.optional-dependencies]\ntest = ["pytest>=8", "pytest-cov"]\n'
+        '[tool.pytest.ini_options]\ntestpaths = ["tests"]\naddopts = "--strict-markers"\n'
+    )
+    _, head = _commit(repo, {"pyproject.toml": toml})
+    files = [FileChange(path="pyproject.toml", change="add")]
+    r = verify_submission(_sub(base, head, files), repo)
+    (bad,) = [x for x in r.violations if x.code == "false_claim"]
+    assert bad.actual == ["pytest", "pytest-cov", "setuptools"]
+    deps = ["pytest>=8", "pytest-cov", "setuptools"]
+    ok = verify_submission(_sub(base, head, files, dependencies_added=deps), repo)
+    assert "false_claim" not in ok.codes()
+
+
 def test_unknown_commit(repo: Path) -> None:
     r = verify_submission(_sub("deadbeef", "cafebabe", []), repo)
     assert "unknown_commit" in r.codes()

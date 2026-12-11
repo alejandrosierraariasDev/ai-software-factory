@@ -5,7 +5,9 @@ Ver control-plane/contract-verifiers.md. Cualquier omisión es un `false_claim`.
 
 from __future__ import annotations
 
+import json
 import re
+import tomllib
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -34,6 +36,45 @@ DEPENDENCY_FILES: tuple[str, ...] = ("pyproject.toml", "requirements*.txt", "pac
 _SKIP = re.compile(r"(pytest\.mark\.(skip|xfail)|pytest\.skip\(|unittest\.skip|@skip\b|\.skip\()")
 _ASSERT = re.compile(r"^\s*(assert\b|self\.assert|expect\()")
 _TEST_FILE = re.compile(r"(^|/)(tests?/|test_[^/]*\.py$|[^/]*_test\.py$)")
+
+
+_REQ_NAME = re.compile(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
+
+
+def _req_name(spec: str) -> str | None:
+    m = _REQ_NAME.match(spec)
+    return m.group(1).lower().replace("_", "-") if m and not spec.lstrip().startswith("-") else None
+
+
+def dependency_names(path: str, text: str | None) -> set[str]:
+    """Paquetes que declara un fichero de dependencias (no el resto de su configuración)."""
+    if not text:
+        return set()
+    name = path.rsplit("/", 1)[-1]
+    specs: list[str] = []
+    try:
+        if name == "package.json":
+            data = json.loads(text)
+            for key in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+                specs += list((data.get(key) or {}).keys())
+        elif name == "pyproject.toml":
+            data = tomllib.loads(text)
+            project = data.get("project", {})
+            specs += project.get("dependencies", [])
+            for group in project.get("optional-dependencies", {}).values():
+                specs += group
+            for group in data.get("dependency-groups", {}).values():
+                specs += [g for g in group if isinstance(g, str)]
+            specs += data.get("build-system", {}).get("requires", [])
+            poetry = data.get("tool", {}).get("poetry", {})
+            specs += [k for k in poetry.get("dependencies", {}) if k != "python"]
+            for group in poetry.get("group", {}).values():
+                specs += list(group.get("dependencies", {}))
+        else:
+            specs = [x.split("#", 1)[0] for x in text.splitlines()]
+    except (ValueError, AttributeError, TypeError):
+        return set()
+    return {n for s in specs if isinstance(s, str) and (n := _req_name(s))}
 
 
 def is_test_file(path: str) -> bool:
@@ -131,18 +172,18 @@ def verify_submission(
     else:
         verified.add("payload.tests_skipped_or_modified")
 
-    # 4. dependencias
-    dep_lines = [
-        line.strip()
-        for path, fl in lines.items()
-        if matches_any(path.rsplit("/", 1)[-1], DEPENDENCY_FILES)
-        for line in fl.added
-        if line.strip()
-    ]
-    undeclared_deps = [d for d in dep_lines if not any(name in d for name in p.dependencies_added)]
-    looks_like_dep = [
-        d for d in undeclared_deps if re.match(r'^["\']?[A-Za-z0-9_.\-]+\s*([<>=~!^]|["\'],?$)', d)
-    ]
+    # 4. dependencias: nombres que aparecen en los ficheros de dependencias y no estaban
+    new_deps = sorted(
+        {
+            name
+            for path in lines
+            if matches_any(path.rsplit("/", 1)[-1], DEPENDENCY_FILES)
+            for name in dependency_names(path, git.show(repo, p.commit_sha, path))
+            - dependency_names(path, git.show(repo, p.base_sha, path))
+        }
+    )
+    declared_deps = [d.lower() for d in p.dependencies_added]
+    looks_like_dep = [d for d in new_deps if not any(d in x for x in declared_deps)]
     if looks_like_dep:
         v.append(
             Violation(

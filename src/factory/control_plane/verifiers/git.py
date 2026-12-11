@@ -61,3 +61,11 @@ def changed_lines(repo: Path, base: str, head: str) -> dict[str, FileLines]:
         elif current is not None and line.startswith("-") and not line.startswith("---"):
             files[current][1].append(line[1:])
     return {p: FileLines(tuple(a), tuple(r)) for p, (a, r) in files.items()}
+
+
+def show(repo: Path, commit: str, path: str) -> str | None:
+    """Contenido de un fichero en un commit; None si allí no existe."""
+    try:
+        return _git(repo, "show", f"{commit}:{path}")
+    except GitError:
+        return None
