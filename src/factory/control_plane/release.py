@@ -250,6 +250,14 @@ class Releaser:
             return ReleaseResult("blocked", "; ".join(pre.reasons), rule_id=pre.rule_id)
         self.git("fetch", "--prune", "origin")
         head = self.git("rev-parse", "origin/dev")
+        if self.git("merge-base", "origin/dev", "origin/main") == head:
+            # RELEASE-13 (0.42.4): dev ya está entero en main (la PR de release se fusionó fuera de la
+            # fábrica, con su CI en verde): no hay nada que subir, solo dejar constancia.
+            d = rules.Decision("allow", "release", "RELEASE-13", ("dev ya está en main",))
+            self.github.tag(f"release-{item}", self.github.branch_sha("main"))
+            self._event(item, "released", d, sha=head)
+            self.notify("En producción (main): dev ya estaba fusionada en main.")
+            return ReleaseResult("released", rule_id=d.rule_id)
         body = pr_body(f"Release {item}", "Paso de pre (dev) a pro (main).", self.registry.events(item))
         pr = self.github.find_pr("dev", "main") or self.github.open_pr("dev", "main", f"Release {item}", body)
         self._event(item, "release_started", pr=pr, sha=head)
