@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.42.2 — Antes de arreglar, esperar a la CI de la release que aún corre
+El último fallo de release de FACT-8 venía de leer checks antiguos (antes de RELEASE-11). La CI buena, ya con el suelo de ruido, seguía corriendo y el arreglo de la fábrica no tenía medidas, así que el arreglo 2 fue a los agentes.
+- **RELEASE-12:** cuando el fallo no guarda medidas, `factory_fix` espera a la CI de la release del commit actual de dev. Si acaba en verde, no hay nada que arreglar: el arreglo se da por hecho y se repite el paso a producción. Si no, decide con las medidas y fallos de esa CI.
+- APRENDIZAJE.md: punto 66.
+
 ## 0.42.1 — Las líneas del registro de la CI no cuentan como fallos propios
 El bloqueo de FACT-8 con 0.41.1 traía, junto al fallo de la resistencia (ruido), la línea «CI: [F6] no hay referencia de rendimiento». RELEASE-10 la contaba como un fallo del producto, así que el arreglo habría vuelto a ir al Developer.
 - `factory_caused`: si hay gates en rojo, se juzgan solo las gates (y Pages). Las líneas «CI: …» del registro las explican. Solo cuentan cuando no hay ninguna gate, por ejemplo cuando la construcción falla.
