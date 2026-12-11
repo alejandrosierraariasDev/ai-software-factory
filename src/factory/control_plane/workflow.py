@@ -984,6 +984,13 @@ class Factory:
         if "app_ratio" in state:  # criterios comprobados contra la app arrancada (caja negra del QE)
             metrics["acceptance_criteria_verified_on_app_ratio"] = state["app_ratio"]
             metrics["item_acceptance_criteria_verified_on_app_ratio"] = state["app_ratio"]
+            # GATE-1 (0.37.0): el humo de interfaz es de negocio y lo aporta la fábrica: los criterios que la
+            # caja negra del QE no pudo comprobar en la app arrancada.
+            total = len(spec.acceptance_criteria())
+            metrics["ui_smoke_failures"] = float(round((1 - state["app_ratio"]) * total))
+        if self.config.needs_stack and "load_p95_ms" not in self.registry.baseline(self.config.product):
+            # GATE-2 (0.37.0): la primera entrega del producto no tiene con qué compararse: no empeora nada.
+            metrics["perf_regression_ratio"] = 0.0
         return metrics
 
     def merge(self, state: SliceState) -> SliceState:
