@@ -127,7 +127,7 @@ def _developer(code: str) -> Any:
 
 def po_accepts(call: AgentCall) -> AcceptanceOutput:
     """PO simulado: acepta cada criterio citando su evidencia en verde (si no hay, rechaza)."""
-    evidence = json.loads(call.prompt.split("# Evidencia de la app (IDs)\n", 1)[1])
+    evidence = json.loads(call.prompt.split("# Evidencia de la app (IDs)\n", 1)[1].split("\n\n# ", 1)[0])
     criteria = json.loads(call.prompt.split("# Criterios de aceptación\n", 1)[1].split("\n\n# ", 1)[0])
     checks = []
     for ac in criteria:
