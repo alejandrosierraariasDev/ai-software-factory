@@ -272,6 +272,14 @@
       "sessions": 1,
       "memories": 1,
       "prompts": 0
+    },
+    {
+      "id": "52f4ad25",
+      "created_by": "alex",
+      "created_at": "2026-12-11T01:21:11.549586021Z",
+      "sessions": 1,
+      "memories": 1,
+      "prompts": 0
     }
   ]
 }

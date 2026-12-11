@@ -93,6 +93,8 @@ class SliceState(TypedDict, total=False):
     submission_problems: list[str]
     previous_ci: list[str]
     ci_attempt: int  # vueltas de CI en rojo (cupo propio, 0.27.0)
+    previous_failed: int  # requisitos en rojo en la verificación anterior (0.30.0)
+    extra_rounds: int  # vueltas extra por progreso (FIX-8, 0.30.0)
     po_accepted: bool
     app_ratio: float
     previous_rejections: list[str]
@@ -834,6 +836,8 @@ class Factory:
     def remediate(self, state: SliceState) -> SliceState:
         report = self.registry.get_typed(QualityEvidenceReport, f"C10-{self.config.item}")
         causes = frozenset(f.root_cause_phase for f in report.payload.findings)
+        failed = sum(r.status == "VERIFIED_FAILED" for r in report.payload.requirement_results)
+        before = state.get("previous_failed")
         d = rules.remediation_step(
             attempt=state["attempt"],
             max_attempts=self.config.max_attempts,
@@ -841,16 +845,24 @@ class Factory:
             has_design=self.config.has_design,
             root_causes=causes,
             repeated_finding=state.get("repeated_finding", False),
+            improved=before is not None and failed < before,
+            extra_used=state.get("extra_rounds", 0),
         )
         self._event("remediation", "orchestrator", d)
         behaviors = [f.behavior.model_dump() for f in report.payload.findings]
         match d.action:
+            case "remediate" if d.rule_id == "FIX-8":  # progreso: otra vuelta con el modelo actual
+                return {
+                    "next": "implement", "behaviors": behaviors, "previous_failed": failed,
+                    "extra_rounds": state.get("extra_rounds", 0) + 1,
+                }  # fmt: skip
             case "remediate":
-                return {"next": "implement", "behaviors": behaviors}
+                return {"next": "implement", "behaviors": behaviors, "previous_failed": failed}
             case "upgrade_model":  # último intento, con un modelo más potente
                 return {
                     "next": "implement",
                     "behaviors": behaviors,
+                    "previous_failed": failed,
                     "model_tier": state.get("model_tier", 0) + 1,
                     "repeated_finding": False,
                 }
