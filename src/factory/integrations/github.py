@@ -26,7 +26,7 @@ class GitHubError(RuntimeError):
 
 
 def _run(cmd: list[str]) -> str:
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", check=False)
     if proc.returncode != 0:
         raise GitHubError(f"{' '.join(cmd[:3])}…: {proc.stderr.strip()[-1000:]}")
     return proc.stdout.strip()

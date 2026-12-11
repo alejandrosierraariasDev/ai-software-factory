@@ -68,6 +68,7 @@ class GitWorkspace:
             ["git", "-C", str(self.repo), *args],
             capture_output=True,
             text=True,
+            errors="replace",
             env={**os.environ, **(env or {})},
             check=False,
         )

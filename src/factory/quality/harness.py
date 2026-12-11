@@ -55,6 +55,7 @@ def run_hidden_tests(
             env=env,
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=timeout_s,
             check=False,
         )
