@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.41.1 — El arreglo de la fábrica solo copia lo que mide la fábrica
+El primer arreglo con RELEASE-10 (`FACT-8-fix1`) se paró en la CI de dev: «Métrica perf_regression_ratio con valores distintos en varios ficheros». La evidencia copiada de FACT-8 traía el 0 de la primera entrega (GATE-2), y F6 ya lo medía porque dev tiene app.
+- Al copiar la evidencia, solo se llevan las métricas de negocio e integridad (según `qa/gates.json`); lo técnico lo vuelven a medir las fases.
+- APRENDIZAJE.md: punto 63.
+
 ## 0.41.0 — Lo que rompió la fábrica en una release lo arregla la fábrica
 Con 0.40.1 FACT-8 se bloqueó en el arreglo `FACT-8-fix1`. Las causas del fallo de la release (ruido de medida en la resistencia y la publicación en Pages) se habían convertido en requisitos para el Developer, que no puede tocar `.github/` ni medir el ruido, y gastó sus 3 intentos sin poder hacer nada. Los arreglos de verdad (GATE-3, GATE-4, RELEASE-9) ya estaban en la fábrica, pero no llegaban a dev sin una entrega.
 - **RELEASE-10:** antes de dar un arreglo de release al Developer, el orquestador comprueba si TODO lo que la paró es de la fábrica y ya no cuenta con las reglas vigentes: la publicación en Pages, o un empeoramiento de latencia dentro del ruido (con las medidas de esa CI). Si es así, lleva él a dev, en `feature/<historia>-fixN`, los ficheros vigentes de la fábrica y la evidencia de la historia. Lo hace por PR con la CI en verde, sin agentes, y repite la release. Si algo falla, el arreglo sigue el camino normal.
