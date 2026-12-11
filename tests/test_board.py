@@ -184,3 +184,15 @@ def test_progress_report_shows_completion_blocks_and_total() -> None:
     assert lines[0].startswith("FACT-8  100 %")
     assert "55 %" in lines[1] and "BLOQUEADA: falta e2e/" in lines[1]
     assert lines[-1] == "FACT-1   51 %  en total (3 subtareas)"
+
+
+def test_release_fix_shows_on_its_story_without_losing_progress() -> None:
+    from factory.control_plane.board import parse_label
+
+    b, calls = _board([0.0])
+    b.role("FACT-8-fix2", "developer")
+    b.progress("FACT-8-fix2", 40)
+    moves = [c for c in calls if c[0] == "move"]
+    agents = [c for c in calls if c[0] == "agent"]
+    assert moves[-1][1] == "FACT-8" and agents[-1][1] == "FACT-8"
+    assert parse_label(agents[-1][2]) == ("Developer · arreglo 2 del paso a producción", 90)
