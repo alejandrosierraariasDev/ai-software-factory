@@ -19,6 +19,14 @@ def _sign(direction: str) -> str:
     return "≥" if direction == "min" else "≤"
 
 
+def scratch_paths(repo: Path) -> tuple[str, ...]:
+    """Lo que no es parte de una entrega: restos de las fases y la web construida (qa/publish.json)."""
+    publish = repo / "qa" / "publish.json"
+    built = json.loads(publish.read_text(encoding="utf-8")).get("dir", "") if publish.is_file() else ""
+    built = str(built).strip("./")
+    return SCRATCH + ((built,) if built and not built.startswith(("qa", "src", ".git")) else ())
+
+
 def developer_standards(repo: Path) -> str:
     """Sección del encargo del Developer: umbrales técnicos de dev, construcción y cómo comprobarlo.
     Vacía si el producto aún no tiene plan de gates."""
