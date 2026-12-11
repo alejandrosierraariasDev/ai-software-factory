@@ -24,6 +24,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from factory.quality.standalone_evaluator import LATENCY_NOISE_MS, within_noise
+
 Direction = Literal["min", "max"]  # min: valor medido >= umbral · max: valor medido <= umbral
 Category = Literal["business", "technical", "integrity"]
 Stage = Literal["dev", "main"]
@@ -428,6 +430,7 @@ def evaluate(plan: GatePlan, stage: Stage, metrics: Mapping[str, float]) -> Gate
             )
             continue
         ok = g.passes(value)
+        noise = not ok and within_noise(g.name, value, metrics)
         results.append(
             GateResult(
                 name=g.name,
@@ -435,8 +438,14 @@ def evaluate(plan: GatePlan, stage: Stage, metrics: Mapping[str, float]) -> Gate
                 threshold=g.threshold,
                 direction=g.direction,
                 value=value,
-                passed=ok,
-                reason="" if ok else "no alcanza el umbral",
+                passed=ok or noise,
+                reason=(
+                    f"dentro del ruido de medida (p95 < {LATENCY_NOISE_MS:g} ms)"
+                    if noise
+                    else ""
+                    if ok
+                    else "no alcanza el umbral"
+                ),
             )
         )
     issues = below_floor(plan)

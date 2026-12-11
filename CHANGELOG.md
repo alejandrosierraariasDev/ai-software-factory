@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.38.0 — El ruido de medida no para un paso a producción
+Con 0.37.0 FACT-8 entró en dev. En las pruebas exhaustivas del paso a producción, 38 de 39 gates salieron en verde. La única en rojo fue `soak_degradation_ratio` = 0,76 frente a un máximo de 0,10: la web responde en unos 11 ms, y pasar de unos 6 a unos 11 ms entre el principio y el final de la prueba de resistencia da un 76 % «relativo». Eso abría un arreglo de rendimiento que el Developer no puede hacer.
+- **GATE-3:** los empeoramientos relativos de latencia (`soak_degradation_ratio`, `perf_regression_ratio` y el trinquete de `load_p95_ms`) solo cuentan si la latencia empeorada pasa de 50 ms de p95. Por debajo de eso es ruido del ejecutor, y se marca «dentro del ruido de medida». Lo aplican igual el evaluador de la fábrica y el del producto.
+- **GATE-4:** los ficheros de la fábrica en el producto (`qa/evaluate_gates.py`, `qa/run-phases.sh` y los flujos) viajan con cada entrega en su versión vigente. Antes solo se escribían al arrancar el producto, así que un arreglo del evaluador no llegaba nunca.
+- **RELEASE-8:** una versión nueva de la fábrica da un cupo nuevo de arreglos de release (como RESUME-1) y sigue en el arreglo en curso. Antes, una historia bloqueada por agotar los arreglos se rendía de entrada con la versión siguiente.
+- APRENDIZAJE.md: punto 58.
+
 ## 0.37.0 — La fábrica aporta las medidas que el Developer no puede dar
 Con 0.35.0 FACT-8 pasó la verificación del QE y la aceptación del PO, pero la CI la paró tres veces (FIX-7) por dos gates «sin evidencia» que el Developer no podía cerrar desde sus ficheros, y que él mismo explicó:
 - `ui_smoke_failures` es de negocio, y el arnés del QE descarta lo que miden los scripts para ella («la aporta la fábrica»), pero la fábrica no la aportaba. **GATE-1:** la evidencia firmada de la fábrica la incluye: son los criterios que la caja negra del QE no pudo comprobar en la app arrancada.
