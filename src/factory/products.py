@@ -31,7 +31,7 @@ class ProductError(RuntimeError):
 
 
 def _run(cmd: list[str]) -> str:
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", check=False)
     if proc.returncode != 0:
         raise ProductError(f"{' '.join(cmd[:3])}…: {proc.stderr.strip()[-800:]}")
     return proc.stdout.strip()
@@ -194,6 +194,7 @@ def protect_branches(repo: str, checks: tuple[str, ...] = PRODUCT_CHECKS) -> Non
             input=json.dumps(body),
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
         )
         if proc.returncode != 0:
