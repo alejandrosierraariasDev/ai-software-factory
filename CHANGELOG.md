@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.42.3 — El arreglo hecho levanta la parada de línea
+Con 0.42.2, el orquestador vio la CI de la release de FACT-8 en verde y dio el arreglo 2 por hecho. Pero la parada de línea que ese arreglo debía cerrar siguió abierta, y la release se bloqueó con «1 incidentes abiertos».
+- `Releaser._close_freeze(fix)` se usa en los dos caminos del arreglo de la fábrica (RELEASE-10 y RELEASE-12).
+- Antes de la release, si la parada de línea es de un arreglo que ya está en dev, se levanta.
+- APRENDIZAJE.md: punto 67.
+
 ## 0.42.2 — Antes de arreglar, esperar a la CI de la release que aún corre
 El último fallo de release de FACT-8 venía de leer checks antiguos (antes de RELEASE-11). La CI buena, ya con el suelo de ruido, seguía corriendo y el arreglo de la fábrica no tenía medidas, así que el arreglo 2 fue a los agentes.
 - **RELEASE-12:** cuando el fallo no guarda medidas, `factory_fix` espera a la CI de la release del commit actual de dev. Si acaba en verde, no hay nada que arreglar: el arreglo se da por hecho y se repite el paso a producción. Si no, decide con las medidas y fallos de esa CI.
