@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.42.4 — Si dev ya está en main, la release está hecha
+La PR de release de FACT-8 (dev→main, con su CI en verde) se fusionó fuera de la fábrica. La fábrica intentó abrir otra y GitHub respondió «No commits between main and dev»: error interno y bloqueo.
+- **RELEASE-13:** si `origin/dev` ya está contenida en `origin/main`, no hay nada que subir. Se pone la etiqueta `release-<item>`, se registra `released` y sigue la entrega.
+- APRENDIZAJE.md: punto 68.
+
 ## 0.42.3 — El arreglo hecho levanta la parada de línea
 Con 0.42.2, el orquestador vio la CI de la release de FACT-8 en verde y dio el arreglo 2 por hecho. Pero la parada de línea que ese arreglo debía cerrar siguió abierta, y la release se bloqueó con «1 incidentes abiertos».
 - `Releaser._close_freeze(fix)` se usa en los dos caminos del arreglo de la fábrica (RELEASE-10 y RELEASE-12).
