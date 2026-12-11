@@ -31,8 +31,8 @@ def test_board_moves_once_per_state_and_once_per_agent() -> None:
     moves = [c for c in calls if c[0] == "move"]
     assert [m[2] for m in moves] == ["Análisis", "Revisión QE", "Arquitectura"]
     agents = [c[2] for c in calls if c[0] == "agent"]
-    assert agents == ["PO", "QE revisor", "Arquitecto", "QE (scripts de calidad)"]
-    assert calls[1][3] == "10/12 17:00 · Análisis · lo recibe: PO"
+    assert agents == ["PO · 5 %", "QE revisor · 10 %", "Arquitecto · 15 %", "QE (scripts de calidad) · 15 %"]
+    assert calls[1][3] == "10/12 17:00 · Análisis · 5 % · lo recibe: PO"
 
 
 def test_board_watchdog_warns_once_after_two_hours_in_the_same_state() -> None:
@@ -140,3 +140,47 @@ def test_jira_setup_recovers_the_todo_state_and_starts_new_stories_there() -> No
     initial = next(t for t in wf["transitions"] if t["type"] == "INITIAL")
     assert initial["toStatusReference"] == "10035"
     assert any(t["type"] == "GLOBAL" and t["toStatusReference"] == "10035" for t in wf["transitions"])
+
+
+def test_completion_percentage_by_phase_and_green_requirements() -> None:
+    """0.36.0: 100 % = desplegada; en desarrollo sube con los requisitos en verde y nunca baja."""
+    from factory.control_plane.board import BLOCKED, DELIVERY, ORCHESTRATOR, parse_label, tests_pct
+
+    b, calls = _board([0.0])
+    b.role("FACT-8", "po")
+    b.role("FACT-8", "developer")
+    b.progress("FACT-8", tests_pct(3, 6), "3/6 requisitos en verde")
+    b.progress("FACT-8", tests_pct(1, 6))  # peor: no baja
+    b.role("FACT-8", "architect_help")
+    agents = [c[2] for c in calls if c[0] == "agent"]
+    assert [parse_label(a)[1] for a in agents] == [5, 30, 55, 55]
+    assert parse_label(agents[-1]) == ("Arquitecto (ayuda al Developer)", 55)
+    b.move("FACT-8", BLOCKED, ORCHESTRATOR, note="motivo")  # bloqueada: conserva lo hecho
+    assert parse_label([c[2] for c in calls if c[0] == "agent"][-1])[1] == 55
+    b.move("FACT-8", DELIVERY, ORCHESTRATOR)
+    assert parse_label([c[2] for c in calls if c[0] == "agent"][-1])[1] == 100
+    b.role("FACT-9", "po")
+    b.move("FACT-9", BLOCKED, ORCHESTRATOR)
+    b.move("FACT-9", "Por hacer", ORCHESTRATOR)  # vuelve a empezar con otra versión
+    assert parse_label([c[2] for c in calls if c[0] == "agent"][-1])[1] == 0
+
+
+def test_progress_report_shows_completion_blocks_and_total() -> None:
+    from factory.cli import progress_lines
+
+    def issue(key: str, status: str, label: str | None, parent: str | None = "FACT-1") -> dict[str, object]:
+        fields: dict[str, object] = {"status": {"name": status}, "cf": label}
+        if parent:
+            fields["parent"] = {"key": parent}
+        return {"key": key, "fields": fields}
+
+    issues = [
+        issue("FACT-1", "Análisis", None, parent=None),
+        issue("FACT-8", "Finalizada", "Orquestador · 100 %"),
+        issue("FACT-9", "Bloqueada", "Orquestador · 55 %"),
+        issue("FACT-10", "Tareas por hacer", None),
+    ]
+    lines = progress_lines(issues, "cf", {"FACT-9": "falta e2e/"})  # type: ignore[arg-type]
+    assert lines[0].startswith("FACT-8  100 %")
+    assert "55 %" in lines[1] and "BLOQUEADA: falta e2e/" in lines[1]
+    assert lines[-1] == "FACT-1   51 %  en total (3 subtareas)"

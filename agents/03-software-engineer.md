@@ -96,6 +96,8 @@ Cada intento es una sesión nueva, sin recordar los anteriores, y **siempre reci
 
 Si el fallo es solo del test (el QE lo clasifica así), lo arregla el QE y no cuenta como intento del Developer.
 
+**Ayuda del Architect (0.36.0).** El Developer escala al Architect, y el Architect al orquestador. Tras **cada** fallo (verificación del QE, integración continua, aceptación del PO o entrega mal declarada), antes del siguiente intento el Architect lee el código y los motivos en solo lectura y le da al Developer un diagnóstico y pasos concretos (regla HELP-1). Puede concederle ficheros que le falten, siempre que el Developer pueda tenerlos: nunca `qa/`, `.github/`, `tests/acceptance/` ni `.env` reales (HELP-3). Lo que el Developer no puede arreglar en su código, el Architect lo escala al orquestador: el Developer sigue con sus intentos, y si la escalera se agota, el motivo del bloqueo incluye lo que dijo el Architect (HELP-2).
+
 Todo por tabla de reglas del orquestador, sin LLM decidiendo.
 
 ## Escalado e intervención humana

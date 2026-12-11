@@ -42,6 +42,7 @@ from factory.contracts.models import (
     ReviewReportPayload,
 )
 from factory.control_plane import exception_handler, gitflow, rules
+from factory.control_plane.board import CHECKS_PCT, tests_pct
 from factory.control_plane.firewall import evaluator_view
 from factory.control_plane.publisher import DeliveryOutcome, LocalPublisher, Publisher
 from factory.control_plane.registry import Registry
@@ -101,6 +102,7 @@ class SliceState(TypedDict, total=False):
     po_accepted: bool
     app_ratio: float
     previous_rejections: list[str]
+    architect_escalation: str  # lo último que el Architect pasó al orquestador (HELP-2, 0.36.0)
 
 
 @dataclass
@@ -126,6 +128,7 @@ class Factory:
     on_stack: Callable[[list[str], list[str]], None] | None = None  # guarda stack y rutas del producto
     notify: Callable[[str], None] | None = None  # avisos del orquestador: al registro de conversaciones
     on_role: Callable[[str], None] | None = None  # el tablero de Jira: qué agente tiene la historia
+    on_progress: Callable[[int, str], None] | None = None  # (completitud %, nota) para el tablero (0.36.0)
     conversation: Callable[[str, str, str, Any, str | None], None] | None = None  # (rol, modelo, mensaje,
     # respuesta, error): lo que se dicen agente y orquestador, fuera de Jira
 
@@ -259,6 +262,13 @@ class Factory:
         self._event("agent_call", role.name, session=call.session_id, model=call.model)
         self._converse(role.name, result.model or call.model, prompt, result.output, None)
         return result
+
+    def _progress(self, pct: int, note: str) -> None:
+        if self.on_progress:
+            try:
+                self.on_progress(pct, note)
+            except Exception as exc:  # noqa: BLE001 - el tablero no para la fábrica
+                self._event("board_failed", "orchestrator", error=str(exc)[:300])
 
     def _converse(self, role: str, model: str, prompt: str, output: Any, error: str | None) -> None:
         if self.conversation:
@@ -659,10 +669,67 @@ class Factory:
             "model_tier": state.get("model_tier", 0),
         }
 
+    def _architect_help(self, state: SliceState) -> tuple[str, SliceState]:
+        """HELP-1: tras cada fallo, el Architect mira el código y los motivos y guía al Developer.
+        HELP-2: lo que el Developer no puede arreglar lo escala el Architect al orquestador, que decide con
+        sus reglas (el Developer sigue con sus intentos). HELP-3: solo concede ficheros que el Developer
+        puede tener."""
+        from factory.products import developer_paths_ok
+
+        last: dict[str, Any] = {}
+        try:
+            sub = self.registry.get_typed(ImplementationSubmission, f"C09-{self.config.item}").payload
+            last = {"disputes": [d.model_dump() for d in sub.disputes], "notes": sub.notes}
+        except Exception:  # noqa: BLE001 - aún no hay entrega anterior
+            pass
+        prompt = (
+            f"# Especificación (solo hechos)\n{self._dump(evaluator_view(self._spec()))}\n\n"
+            f"# Ficheros que puede escribir el Developer\n{self._dump(list(self._allowed(state)))}\n"
+            + (f"\n{std}" if (std := developer_standards(self.workspace.repo)) else "")
+            + (f"\n# Fallos a corregir\n{self._dump(state['behaviors'])}\n" if state.get("behaviors") else "")
+            + (
+                f"\n# Su entrega anterior no pasó la comprobación de lo declarado\n"
+                f"{self._dump(state['submission_problems'])}\n"
+                if state.get("submission_problems")
+                else ""
+            )
+            + (f"\n# Lo que dijo el Developer en su entrega anterior\n{self._dump(last)}\n" if last else "")
+        )
+        try:
+            res = self._call("architect_help", prompt, cwd=True)
+        except AgentError as exc:  # sin ayuda se sigue: el Developer ya tiene los motivos
+            self._event("architect_help_failed", "orchestrator", error=str(exc)[:300])
+            return "", {}
+        assert isinstance(res.output, outputs.ArchitectHelpOutput)
+        o = res.output
+        update: SliceState = {}
+        granted = [x for x in o.extra_paths if x not in self._allowed(state) and not developer_paths_ok([x])]
+        if granted:
+            update["allowed_paths"] = [*self._allowed(state), *granted]
+        self._event(
+            "architect_help", "orchestrator",
+            rules.Decision("allow", "help", "HELP-1", tuple(o.instructions[:5])),
+            granted=granted, refused=[x for x in o.extra_paths if developer_paths_ok([x])],
+        )  # fmt: skip
+        if o.escalate:
+            noted = rules.Decision("deny", "noted", "HELP-2", (o.escalate,))
+            self._event("architect_escalation", "orchestrator", noted)
+            update["architect_escalation"] = o.escalate
+        text = (
+            "\n# Ayuda del Arquitecto (síguela)\n"
+            f"Diagnóstico: {o.diagnosis}\n"
+            + "".join(f"- {x}\n" for x in o.instructions)
+            + (f"Ahora también puedes escribir: {', '.join(granted)}\n" if granted else "")
+        )
+        return text, update
+
     def implement(self, state: SliceState) -> SliceState:
         spec, strat = self._spec(), self._strategy()
         attempt = state.get("attempt", 0) + 1
         model = rules.MODEL_LADDER[state.get("model_tier", 0)]
+        failed_before = state.get("behaviors") or state.get("submission_problems")
+        help_text, helped = self._architect_help(state) if failed_before else ("", {})
+        state = {**state, **helped}
         prompt = (
             f"# Especificación (solo hechos)\n{self._dump(evaluator_view(spec))}\n\n"
             f"# Qué tests escribes tú\n{self._dump(strat.payload.developer_view.model_dump())}\n\n"
@@ -688,11 +755,12 @@ class Factory:
                 if state.get("submission_problems")
                 else ""
             )
+            + help_text
         )
         try:
             res = self._call("developer", prompt, model=model, cwd=True, write_paths=self._allowed(state))
         except AgentError as exc:
-            return {"attempt": attempt - 1, **self._agent_failure(state, exc, "implement")}
+            return {"attempt": attempt - 1, **helped, **self._agent_failure(state, exc, "implement")}
         assert isinstance(res.output, outputs.DeveloperOutput)
         o = res.output
         self.workspace.discard_untracked(scratch_paths(self.workspace.repo))  # mediciones y web construida
@@ -740,6 +808,7 @@ class Factory:
             nxt = "implement" if d.action == "retry_new_session" else "escalate"
             problems = [f"{v.code}: {v.message}" for v in ver.violations]
             return {
+                **helped,
                 # Repetir por una entrega mal declarada no gasta intentos del Developer: esos son para
                 # arreglar lo que falla la verificación (FACT-2, 0.26.0). Las afirmaciones falsas tienen su
                 # propio límite (tabla de excepciones, EX-03).
@@ -754,7 +823,7 @@ class Factory:
                 + "; ".join(problems[:20]),
             }
         return {
-            "attempt": attempt, "head_sha": head, "next": "verify", "second_opinion": None,
+            **helped, "attempt": attempt, "head_sha": head, "next": "verify", "second_opinion": None,
             "submission_problems": [],
         }  # fmt: skip
 
@@ -811,6 +880,9 @@ class Factory:
             return failure
         found = sorted(f.behavior.requirement_id + "|" + f.behavior.input for f in report.payload.findings)
         repeated = bool(found) and found == state.get("previous_findings")
+        results = report.payload.requirement_results
+        green = sum(r.status == "VERIFIED_PASSED" for r in results)
+        self._progress(tests_pct(green, len(results)), f"{green}/{len(results)} requisitos en verde")
         return {"next": "gate", "previous_findings": found, "repeated_finding": repeated}
 
     def gate(self, state: SliceState) -> SliceState:
@@ -1067,6 +1139,7 @@ class Factory:
                 "exception", "orchestrator", rules.Decision("deny", "log", "ACCEPT-3", tuple(v.issues))
             )
         if v.accepted:
+            self._progress(CHECKS_PCT, "el PO acepta: quedan las comprobaciones automáticas")
             return {"next": "merge", "po_accepted": True, "app_ratio": v.app_ratio, "acceptance_missed": []}
         missed = [i.split(":", 1)[0] for i in v.issues if i.endswith("sin revisión del PO")]
         if missed and {a for a, _ in v.rejected} <= set(missed) and not state.get("acceptance_missed"):
@@ -1088,6 +1161,8 @@ class Factory:
 
     def escalate(self, state: SliceState) -> SliceState:
         reason = state.get("escalation_reason") or "sin motivo registrado"
+        if arch := state.get("architect_escalation"):  # HELP-2: lo que el Architect pasó al orquestador
+            reason = f"{reason} · El Arquitecto escala: {arch}"
         esc = Escalation(
             envelope=self._envelope("C13", f"C13-{self.config.item}", "orchestrator", None, []),
             payload=EscalationPayload(
