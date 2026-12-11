@@ -543,6 +543,9 @@ def test_release_failures_caused_by_the_factory_are_fixed_by_the_factory() -> No
     noise = "soak_degradation_ratio: no alcanza el umbral (valor 0.75673, umbral 0.1)"
     pages = "CI: Get Pages site failed. Please verify that the repository has Pages enabled"
     assert factory_caused([noise, pages], {"load_p95_ms": 11.1})
+    f6 = "CI: [F6] no hay referencia de rendimiento: ni app en la rama base ni load_p95_ms"
+    assert factory_caused([noise, f6], {"load_p95_ms": 11.1})  # la línea de CI explica, no es un fallo
+    assert not factory_caused(["CI: npm error Missing script: build"], {})
     assert not factory_caused([noise], {"load_p95_ms": 80.0})  # lenta de verdad: es del producto
     mutation = "mutation_score_new_code: no alcanza el umbral (valor 0.5, umbral 0.8)"
     assert not factory_caused([noise, mutation], {"load_p95_ms": 11.1})

@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.42.1 — Las líneas del registro de la CI no cuentan como fallos propios
+El bloqueo de FACT-8 con 0.41.1 traía, junto al fallo de la resistencia (ruido), la línea «CI: [F6] no hay referencia de rendimiento». RELEASE-10 la contaba como un fallo del producto, así que el arreglo habría vuelto a ir al Developer.
+- `factory_caused`: si hay gates en rojo, se juzgan solo las gates (y Pages). Las líneas «CI: …» del registro las explican. Solo cuentan cuando no hay ninguna gate, por ejemplo cuando la construcción falla.
+- APRENDIZAJE.md: punto 65.
+
 ## 0.42.0 — La release solo mira los checks del commit que sube
 El arreglo de la fábrica (`FACT-8-fix1`, RELEASE-10) entró en dev con la CI en verde. Pero la release se repitió en el mismo segundo y leyó los checks rojos del commit ANTERIOR, porque GitHub aún no había movido la PR. Así abrió `FACT-8-fix2`, y como en ese momento no había medidas, ese arreglo fue al Developer.
 - **RELEASE-11:** `Releaser._wait(pr, head)` solo acepta checks cuando la PR ya apunta al commit de dev que se sube (`GitHubGateway.pr_head`). Lo mismo al esperar la PR del arreglo de la fábrica.
