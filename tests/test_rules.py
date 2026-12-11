@@ -138,6 +138,17 @@ def test_remediation_ladder() -> None:
     assert step(attempt=1, model_tier=0, root_causes=frozenset({"test"})).action == "fix_test"
 
 
+def test_progress_earns_extra_rounds_up_to_a_cap() -> None:
+    step = rules.remediation_step
+    none: frozenset = frozenset()  # type: ignore[type-arg]
+    # intentos agotados pero la última entrega arregló requisitos: otra vuelta (FIX-8)
+    assert step(attempt=3, model_tier=1, root_causes=none, improved=True).rule_id == "FIX-8"
+    assert step(attempt=4, model_tier=1, root_causes=none, improved=True, extra_used=1).rule_id == "FIX-8"
+    # con el tope gastado o sin progreso, se escala
+    assert step(attempt=5, model_tier=1, root_causes=none, improved=True, extra_used=2).rule_id == "FIX-7"
+    assert step(attempt=3, model_tier=1, root_causes=none, improved=False).rule_id == "FIX-7"
+
+
 # ------------------------------------------------------------------ disputas: la spec manda
 def test_dispute_resolution(spec: RequirementsSpecification) -> None:
     good = TestCase(

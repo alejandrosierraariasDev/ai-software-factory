@@ -138,11 +138,18 @@ def remediation_step(
     has_design: bool = False,
     root_causes: frozenset[RootCause],
     repeated_finding: bool = False,
+    improved: bool = False,
+    extra_used: int = 0,
+    max_extra: int = 2,
 ) -> Decision:
     """Lo que falla vuelve al Developer con los motivos hasta `max_attempts` veces (el último intento con
-    un modelo más potente); si el fallo es del test, lo arregla el QE. Agotados los intentos, se escala."""
+    un modelo más potente); si el fallo es del test, lo arregla el QE. Agotados los intentos, si la última
+    entrega arregló requisitos que antes fallaban se da otra vuelta (FIX-8, hasta `max_extra`); si no, se
+    escala."""
     if "test" in root_causes and root_causes == {"test"}:
         return Decision("deny", "fix_test", "FIX-3")
+    if attempt >= max_attempts and improved and extra_used < max_extra:
+        return Decision("deny", "remediate", "FIX-8", ("hay progreso: menos requisitos en rojo",))
     if attempt >= max_attempts:
         return Decision("escalate", "escalate", "FIX-7", (f"{max_attempts} intentos del Developer agotados",))
     if attempt + 1 == max_attempts and model_tier + 1 < len(MODEL_LADDER):
