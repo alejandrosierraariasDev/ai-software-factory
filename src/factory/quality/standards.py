@@ -12,7 +12,8 @@ from pathlib import Path
 SELF_CHECK_PHASES = ("F1", "F2", "F3")  # obligatorias antes de entregar (no necesitan la app arrancada)
 ALL_PHASES = ("F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8")
 HEADER_LINES = 14
-SCRATCH = ("metrics", "reports", "coverage", ".stryker-tmp", "reports-mutation")  # lo que dejan las fases
+# lo que dejan las fases (.qa-tools: las herramientas que instalan los scripts de fase en local, 0.42.5)
+SCRATCH = ("metrics", "reports", "coverage", ".stryker-tmp", "reports-mutation", ".qa-tools")
 BUILD_LEFTOVERS = (":(glob)**/*.egg-info/**",)  # lo que deja instalar el paquete en local
 
 

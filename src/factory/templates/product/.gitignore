@@ -5,6 +5,7 @@
 *.key
 metrics/
 reports/
+.qa-tools/
 node_modules/
 __pycache__/
 .venv/
