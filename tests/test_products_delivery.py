@@ -605,14 +605,21 @@ def test_restarted_story_replaces_its_own_remote_branch() -> None:
 
 
 def test_built_web_is_not_part_of_the_delivery(tmp_path: Path) -> None:
-    from factory.quality.standards import SCRATCH, scratch_paths
+    from factory.quality.standards import BUILD_LEFTOVERS, SCRATCH, scratch_paths
 
-    assert scratch_paths(tmp_path) == SCRATCH
+    assert scratch_paths(tmp_path) == SCRATCH + BUILD_LEFTOVERS
     (tmp_path / "qa").mkdir()
     (tmp_path / "qa" / "publish.json").write_text('{"build": "npm run build", "dir": "./dist"}')
-    assert scratch_paths(tmp_path) == (*SCRATCH, "dist")
+    assert scratch_paths(tmp_path) == (*SCRATCH, *BUILD_LEFTOVERS, "dist")
     (tmp_path / "qa" / "publish.json").write_text('{"build": "x", "dir": "src"}')  # nunca el código
-    assert scratch_paths(tmp_path) == SCRATCH
+    assert scratch_paths(tmp_path) == SCRATCH + BUILD_LEFTOVERS
+    r = tmp_path / "r"  # FACT-8: el egg-info que deja instalar el paquete en local
+    (r / "src" / "app.egg-info").mkdir(parents=True)
+    (r / "src" / "app.egg-info" / "PKG-INFO").write_text("x")
+    (r / "src" / "app.py").write_text("x = 1\n")
+    subprocess.run(["git", "init", "-q", str(r)], check=True)
+    GitWorkspace(r, tmp_path / "h", {}).discard_untracked(scratch_paths(r))
+    assert not (r / "src" / "app.egg-info").exists() and (r / "src" / "app.py").exists()
 
 
 def test_gate_without_evidence_tells_the_developer_what_to_create(repo: Path, tmp_path: Path) -> None:

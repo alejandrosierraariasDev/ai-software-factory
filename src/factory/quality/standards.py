@@ -13,6 +13,7 @@ SELF_CHECK_PHASES = ("F1", "F2", "F3")  # obligatorias antes de entregar (no nec
 ALL_PHASES = ("F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8")
 HEADER_LINES = 14
 SCRATCH = ("metrics", "reports", "coverage", ".stryker-tmp", "reports-mutation")  # lo que dejan las fases
+BUILD_LEFTOVERS = (":(glob)**/*.egg-info/**",)  # lo que deja instalar el paquete en local
 
 
 def _sign(direction: str) -> str:
@@ -24,7 +25,8 @@ def scratch_paths(repo: Path) -> tuple[str, ...]:
     publish = repo / "qa" / "publish.json"
     built = json.loads(publish.read_text(encoding="utf-8")).get("dir", "") if publish.is_file() else ""
     built = str(built).strip("./")
-    return SCRATCH + ((built,) if built and not built.startswith(("qa", "src", ".git")) else ())
+    own = built and not built.startswith(("qa", "src", ".git"))
+    return SCRATCH + BUILD_LEFTOVERS + ((built,) if own else ())
 
 
 def developer_standards(repo: Path) -> str:
