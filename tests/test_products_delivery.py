@@ -617,9 +617,13 @@ def test_built_web_is_not_part_of_the_delivery(tmp_path: Path) -> None:
     (r / "src" / "app.egg-info").mkdir(parents=True)
     (r / "src" / "app.egg-info" / "PKG-INFO").write_text("x")
     (r / "src" / "app.py").write_text("x = 1\n")
+    tools = r / ".qa-tools" / "qa-tools-typescript" / "eslint"  # FACT-9: lo que instalan las fases en local
+    tools.mkdir(parents=True)
+    (tools / "package.json").write_text("{}")
     subprocess.run(["git", "init", "-q", str(r)], check=True)
     GitWorkspace(r, tmp_path / "h", {}).discard_untracked(scratch_paths(r))
     assert not (r / "src" / "app.egg-info").exists() and (r / "src" / "app.py").exists()
+    assert not [f for f in (r / ".qa-tools").rglob("*") if f.is_file()]  # git no ve carpetas vacías
 
 
 def test_gate_without_evidence_tells_the_developer_what_to_create(repo: Path, tmp_path: Path) -> None:

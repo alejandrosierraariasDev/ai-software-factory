@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.42.5 — Las herramientas que instalan las fases en local no son entrega
+En FACT-9 el Arquitecto mandó al Developer ejecutar las fases (`qa/phases/typescript/F1–F3.sh`) antes de entregar. Esos scripts instalan sus herramientas en `.qa-tools/` (eslint, jscpd, depcruise, cyclonedx). La verificación lo tomó como ficheros y dependencias sin declarar y fuera de su tarea, y las tres entregas se rechazaron.
+- `.qa-tools` pasa a la lista de restos de las fases (`SCRATCH`). Se borra antes de verificar la entrega.
+- La plantilla del producto ignora `.qa-tools/` en `.gitignore`.
+- APRENDIZAJE.md: punto 69.
+
 ## 0.42.4 — Si dev ya está en main, la release está hecha
 La PR de release de FACT-8 (dev→main, con su CI en verde) se fusionó fuera de la fábrica. La fábrica intentó abrir otra y GitHub respondió «No commits between main and dev»: error interno y bloqueo.
 - **RELEASE-13:** si `origin/dev` ya está contenida en `origin/main`, no hay nada que subir. Se pone la etiqueta `release-<item>`, se registra `released` y sigue la entrega.
