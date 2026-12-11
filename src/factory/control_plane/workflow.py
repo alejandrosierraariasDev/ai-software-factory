@@ -96,6 +96,7 @@ class SliceState(TypedDict, total=False):
     previous_failed: int  # requisitos en rojo en la verificación anterior (0.30.0)
     extra_rounds: int  # vueltas extra por progreso (FIX-8, 0.30.0)
     best: dict[str, Any]  # mejor entrega verificada: failed, sha, behaviors (FIX-9, 0.31.0)
+    resume_at: str | None  # bloqueada en desarrollo: la próxima versión sigue desde ahí (RESUME-1, 0.32.0)
     po_accepted: bool
     app_ratio: float
     previous_rejections: list[str]
@@ -890,6 +891,9 @@ class Factory:
                 return {
                     "next": "escalate",
                     "escalation_reason": f"{'; '.join(d.reasons)}. Último fallo: {last}",
+                    # La spec, el stack y las pruebas ya valen: la próxima versión sigue en desarrollo.
+                    "best": best,
+                    "resume_at": "implement" if d.rule_id == "FIX-7" else None,
                 }
 
     def _factory_evidence(self, allowed: tuple[str, ...], state: SliceState) -> dict[str, float]:
@@ -1208,12 +1212,41 @@ class Factory:
                 else:
                     self._event("resumed", "orchestrator")
                     start = None
+            elif self._resume_in_development(graph, config, saved.values):
+                start = None
             else:
                 checkpointer.delete_thread(thread)
         final: SliceState = graph.invoke(start, config)
         if checkpointer is not None:
-            checkpointer.delete_thread(config["configurable"]["thread_id"])
+            if final.get("status") == "escalated" and final.get("resume_at") == "implement":
+                self.workspace.reset_to(final["best"]["sha"])  # se guarda la mejor entrega, no la última
+                self.workspace.save_feature(self.config.item)
+            else:
+                checkpointer.delete_thread(config["configurable"]["thread_id"])
         return final
+
+    def _resume_in_development(self, graph: Any, config: dict[str, Any], saved: dict[str, Any]) -> bool:
+        """RESUME-1: bloqueada por agotar los intentos del Developer, con una versión nueva se sigue en
+        desarrollo desde su mejor entrega, con la misma spec, stack y pruebas, y el cupo de intentos nuevo."""
+        best = saved.get("best") or {}
+        if saved.get("resume_at") != "implement" or saved.get("flow") != FLOW or not best:
+            return False
+        if not self.config.needs_stack and saved.get("stack_attempts"):  # dev ya trae la base común
+            return False
+        if not self.workspace.restore_feature(self.config.item) or not all(
+            self.workspace.has_commit(sha) for sha in (saved.get("base_sha", ""), best["sha"])
+        ):
+            return False
+        self.workspace.reset_to(best["sha"])
+        fresh: SliceState = {
+            "status": "running", "next": "implement", "resume_at": None, "attempt": 0, "model_tier": 0,
+            "extra_rounds": 0, "ci_attempt": 0, "false_claims": 0, "repeated_finding": False,
+            "submission_problems": [], "head_sha": best["sha"], "behaviors": best["behaviors"],
+            "previous_failed": best["failed"],
+        }  # fmt: skip
+        graph.update_state(config, fresh, as_node="remediate")
+        self._event("resumed", "orchestrator", rule="RESUME-1", at="implement", failed=best["failed"])
+        return True
 
 
 FLOW = 2  # 0.26.0: Análisis → Revisión QE → Arquitectura (con la regla de GitHub Pages) → …

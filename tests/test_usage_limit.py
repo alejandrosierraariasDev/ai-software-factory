@@ -167,3 +167,32 @@ def test_resume_without_the_saved_commits_starts_again(repo: Path, tmp_path: Pat
     assert final["status"] == "merged"
     assert [c.role for c in again.calls][0] == "po"  # empieza de nuevo, sin «bad object»
     assert any(e["kind"] == "resume_discarded" for e in registry.events("CALC-1"))
+
+
+def test_blocked_in_development_resumes_there_with_a_new_version(repo: Path, tmp_path: Path) -> None:
+    from tests.conftest import BUGGY_CODE
+    from tests.test_workflow_e2e import FAIL
+
+    saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
+    registry = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    cfg = SliceConfig(item="CALC-1", max_attempts=1)
+    first = FakeRunner(base_script() | {"developer": [developer(BUGGY_CODE)], "qe_verifier": [FAIL]})
+    assert Factory(first, registry, ws, cfg).run(checkpointer=saver)["status"] == "escalated"
+
+    # Versión nueva: ni spec, ni stack, ni pruebas otra vez; el Developer sigue con los fallos de su entrega.
+    def fix(call: AgentCall) -> Any:
+        from factory.agents.outputs import DeveloperOutput, FileChange
+
+        assert call.cwd is not None and (call.cwd / "src" / "calc.py").read_text() == BUGGY_CODE
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE)
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    second = FakeRunner(
+        {"developer": [fix], "qe_verifier": [PASS], "po_acceptance": base_script()["po_acceptance"]}
+    )
+    final = Factory(second, registry, ws, cfg).run(checkpointer=saver)
+    assert final["status"] == "merged"
+    assert [c.role for c in second.calls][0] == "developer"
+    assert "Fallos a corregir" in second.calls[0].prompt
+    assert any(e["data"].get("rule") == "RESUME-1" for e in registry.events("CALC-1"))
