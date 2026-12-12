@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.42.7 — La completitud no vuelve a 0 al reintentar y se ve el paso a producción
+Al reintentar una historia con una versión nueva, el tablero la ponía al 0 % aunque se retoma donde iba. Y durante las pruebas completas del paso a producción (más de 1 h) seguía sin moverse.
+- `Board.recall`: si la vuelta no sabe aún la completitud de una historia, la lee del campo Agente de Jira. Solo un análisis nuevo del PO la pone de nuevo al principio.
+- Mientras corren las pruebas del paso a producción, la historia pasa a «Release» (95 %).
+- APRENDIZAJE.md: punto 71.
+
 ## 0.42.6 — La CI solo ha acabado si su lista de checks es estable
 Nada más subir el arreglo de FACT-9, GitHub mostraba solo los trabajos rápidos de la CI (gitflow, stack, plan), ya en verde. La puerta de calidad dependía de ellos y aún no existía. La fábrica lo tomó por CI verde e intentó fusionar, y la regla GIT-3 lo frenó: error interno y bloqueo.
 - **GIT-4:** `GitHubPublisher._wait` y `Releaser._wait` dan la CI por acabada solo si los checks son del commit subido (`pr_head`) y la lista es la misma en dos lecturas seguidas.

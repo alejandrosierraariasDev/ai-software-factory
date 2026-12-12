@@ -113,10 +113,14 @@ class Board:
     warned: set[str] = field(default_factory=set)
     pct: dict[str, int] = field(default_factory=dict)  # clave → completitud (nunca baja en una vuelta)
     shown: dict[str, int] = field(default_factory=dict)  # clave → completitud ya escrita en Jira
+    # lo que ya llevaba la historia según Jira (0.42.7): al reintentarla no vuelve a 0, porque se retoma
+    recall: Callable[[str], int | None] = lambda _: None
 
     def move(self, key: str, state: str, agent: str, note: str = "", pct: int | None = None) -> None:
-        if state in (TODO, ANALYSIS) and self.where.get(key, ("",))[0] in ("", TODO, BLOCKED):
-            self.pct.pop(key, None)  # empieza (o vuelve a empezar) desde el principio
+        if state == ANALYSIS and self.where.get(key, ("",))[0] in ("", TODO, BLOCKED):
+            self.pct.pop(key, None)  # el PO analiza desde cero: empieza de nuevo
+        elif key not in self.pct and (known := self.recall(key)):
+            self.pct[key] = known
         wanted = max(STATE_PCT.get(state, 0), pct or 0)
         done = self.pct[key] = max(self.pct.get(key, 0), wanted)
         if self.where.get(key) == (state, agent) and not note and self.shown.get(key) == done:

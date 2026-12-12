@@ -161,8 +161,10 @@ def test_completion_percentage_by_phase_and_green_requirements() -> None:
     assert parse_label([c[2] for c in calls if c[0] == "agent"][-1])[1] == 100
     b.role("FACT-9", "po")
     b.move("FACT-9", BLOCKED, ORCHESTRATOR)
-    b.move("FACT-9", "Por hacer", ORCHESTRATOR)  # vuelve a empezar con otra versión
-    assert parse_label([c[2] for c in calls if c[0] == "agent"][-1])[1] == 0
+    b.move("FACT-9", "Por hacer", ORCHESTRATOR)  # reintento con otra versión: se retoma (0.42.7)
+    assert parse_label([c[2] for c in calls if c[0] == "agent"][-1])[1] == 5
+    b.role("FACT-9", "po")  # el PO analiza desde cero: empieza de nuevo
+    assert parse_label([c[2] for c in calls if c[0] == "agent"][-1])[1] == 5
 
 
 def test_progress_report_shows_completion_blocks_and_total() -> None:
@@ -196,3 +198,15 @@ def test_release_fix_shows_on_its_story_without_losing_progress() -> None:
     agents = [c for c in calls if c[0] == "agent"]
     assert moves[-1][1] == "FACT-8" and agents[-1][1] == "FACT-8"
     assert parse_label(agents[-1][2]) == ("Developer · arreglo 2 del paso a producción", 90)
+
+
+def test_retry_keeps_the_completion_it_already_had() -> None:
+    """FACT-9 (0.42.7): al reintentarla con una versión nueva volvía a 0 % aunque se retoma donde iba."""
+    from factory.control_plane.board import BLOCKED, TODO, Board
+
+    lines: list[str] = []
+    b = Board(transition=lambda *_: True, assign=lambda k, a, line: lines.append(a), recall=lambda _: 90)
+    b.move("X-1", TODO, "Orquestador", note="reintento")
+    assert lines[-1].endswith("90 %")
+    b.move("X-1", BLOCKED, "Orquestador")
+    assert b.pct["X-1"] == 90
