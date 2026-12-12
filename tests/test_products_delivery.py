@@ -384,7 +384,12 @@ class FakeGitHub:
         return "PR-1"
 
     def checks(self, pr: str) -> list[dict[str, str]]:
-        return self.ci.pop(0)
+        # cada estado de la CI se ve en dos lecturas seguidas (GIT-4 pide una lista estable)
+        self.reads = getattr(self, "reads", 0) + 1
+        return self.ci.pop(0) if self.reads % 2 == 0 else self.ci[0]
+
+    def pr_head(self, pr: str) -> str:
+        return self.ws._git("rev-parse", "HEAD")
 
     def failed_gates(self, failed: list[dict[str, str]]) -> list[str]:
         return ["lint_errors: no alcanza el umbral (valor 3, umbral 0)"]
@@ -426,7 +431,7 @@ def test_github_publisher_waits_for_ci_and_merges(tmp_path: Path) -> None:
     first = pub.deliver("X-1", head_sha=head, events=[])
     assert first.status == "ci_failed" and not first.product_problem
     assert first.failures == ("lint_errors: no alcanza el umbral (valor 3, umbral 0)",)
-    assert waits == [5]  # esperó mientras la CI estaba pendiente
+    assert waits == [5, 5, 5]  # esperó a que acabara la CI y a que la lista no cambiara
     (clone / "a.txt").write_text("2\n")
     head = ws.commit_all(role="developer", item="X-1", message="b", session_id="s", model=None)
     second = pub.deliver("X-1", head_sha=head, events=[])
@@ -442,10 +447,37 @@ def test_github_publisher_flags_product_checks(tmp_path: Path) -> None:
         def push_branch(self, workdir: str, branch: str, *, item: str) -> None:
             pass
 
+        def pr_head(self, pr: str) -> str:
+            return "x"
+
     ws = GitWorkspace(tmp_path / "r", tmp_path / "h", {})
     gh = Gh(ws, [[{"name": "plan de gates íntegro", "bucket": "fail", "link": ""}]])
     out = GitHubPublisher(ws, gh, sleep=lambda _: None).deliver("X-1", head_sha="x", events=[])  # type: ignore[arg-type]
     assert out.status == "ci_failed" and out.product_problem
+
+
+def test_github_publisher_does_not_take_the_first_quick_checks_as_the_whole_ci(tmp_path: Path) -> None:
+    """FACT-9 (0.42.6): al empezar la CI solo existían los trabajos rápidos, ya en verde; la fábrica lo
+    tomó por CI verde y el merge se paró con GIT-3. GIT-4: la lista de checks debe ser estable."""
+    from factory.control_plane.publisher import GitHubPublisher
+
+    quick = [{"name": "gitflow", "bucket": "pass", "link": ""}]
+    full = quick + [{"name": "gates de entrada en pre (dev)", "bucket": "fail", "link": ""}]
+
+    class Gh(FakeGitHub):
+        def push_branch(self, workdir: str, branch: str, *, item: str) -> None:
+            pass
+
+        def checks(self, pr: str) -> list[dict[str, str]]:
+            return self.ci.pop(0) if len(self.ci) > 1 else self.ci[0]
+
+        def pr_head(self, pr: str) -> str:
+            return "x"
+
+    ws = GitWorkspace(tmp_path / "r", tmp_path / "h", {})
+    gh = Gh(ws, [quick, full])
+    out = GitHubPublisher(ws, gh, sleep=lambda _: None).deliver("X-1", head_sha="x", events=[])  # type: ignore[arg-type]
+    assert out.status == "ci_failed"
 
 
 # ------------------------------------------------------------------ tablero, conversaciones y Pages (0.26.0)
