@@ -182,6 +182,19 @@ class GitHubGateway:
                         out.append(text[:300])
         return out[:limit]
 
+    def close_stale_fixes(self, item: str) -> list[str]:
+        """Al pasar `item` a producción, sus arreglos aún abiertos ya no sirven (0.43.0): se cierran."""
+        raw = self.exec(["gh", "pr", "list", "--repo", self.repo, "--state", "open", "--json",
+                         "number,headRefName", "-q", '.[]|"\\(.number) \\(.headRefName)"'])  # fmt: skip
+        closed = []
+        for line in raw.splitlines():
+            number, _, head = line.partition(" ")
+            if head.startswith(f"feature/{item}-fix"):
+                why = f"Cerrada por la fábrica: {item} ya está en producción; este arreglo quedó obsoleto."
+                self.exec(["gh", "pr", "close", number, "--repo", self.repo, "--comment", why])
+                closed.append(number)
+        return closed
+
     def branch_sha(self, branch: str) -> str:
         return self.exec(["gh", "api", f"repos/{self.repo}/branches/{branch}", "--jq", ".commit.sha"])
 

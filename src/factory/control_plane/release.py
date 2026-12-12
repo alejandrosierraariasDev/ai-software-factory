@@ -173,6 +173,15 @@ class Releaser:
         return ReleaseResult("failed", detail, tuple(failures), pr, fix, rule_id)
 
     # ------------------------------------------------------------------ arreglo de la fábrica
+    def _tidy(self, item: str) -> None:
+        """Lo que queda abierto de una historia ya en producción se cierra (0.43.0)."""
+        try:
+            closed = self.github.close_stale_fixes(item)
+        except Exception:  # noqa: BLE001 - recoger no puede tumbar una release ya hecha
+            return
+        if closed:
+            self._event(item, "stale_fixes_closed", prs=closed)
+
     def _close_freeze(self, fix: str) -> None:
         """El arreglo que abrió la parada de línea la cierra al quedar en dev (0.42.3: también cuando
         RELEASE-12 lo da por hecho)."""
@@ -261,6 +270,7 @@ class Releaser:
             d = rules.Decision("allow", "release", "RELEASE-13", ("dev ya está en main",))
             self.github.tag(f"release-{item}", self.github.branch_sha("main"))
             self._event(item, "released", d, sha=head)
+            self._tidy(item)
             self.notify("En producción (main): dev ya estaba fusionada en main.")
             return ReleaseResult("released", rule_id=d.rule_id)
         body = pr_body(f"Release {item}", "Paso de pre (dev) a pro (main).", self.registry.events(item))
@@ -310,6 +320,7 @@ class Releaser:
         self.github.merge(pr, "dev", "main", head_sha=head, gate_allows=True)
         self.github.tag(f"release-{item}", self.github.branch_sha("main"))
         self._event(item, "released", pr=pr, sha=head)
+        self._tidy(item)
         self.notify(f"En producción (main). PR: {pr}")
         return ReleaseResult("released", pr=pr, rule_id=d.rule_id)
 

@@ -178,9 +178,16 @@ PRODUCT_CHECKS = (
 
 
 def protect_branches(repo: str, checks: tuple[str, ...] = PRODUCT_CHECKS) -> None:
-    """dev y main: PR obligatoria, checks en verde y al día, sin force-push ni borrado (también admins)."""
+    """dev y main: PR obligatoria, checks en verde, sin force-push ni borrado (también admins). «Al día con
+    la base» solo en dev (0.43.0): main solo recibe de dev, y cada merge de release deja en main un commit
+    que dev no tiene; con «al día» en main, desde la segunda release la PR queda bloqueada («BEHIND»)."""
+    for branch in ("dev", "main"):
+        _protect(repo, branch, checks, up_to_date=branch == "dev")
+
+
+def _protect(repo: str, branch: str, checks: tuple[str, ...], *, up_to_date: bool) -> None:
     body = {
-        "required_status_checks": {"strict": True, "checks": [{"context": c} for c in checks]},
+        "required_status_checks": {"strict": up_to_date, "checks": [{"context": c} for c in checks]},
         "enforce_admins": True,
         "required_pull_request_reviews": None,
         "restrictions": None,
@@ -188,16 +195,13 @@ def protect_branches(repo: str, checks: tuple[str, ...] = PRODUCT_CHECKS) -> Non
         "allow_deletions": False,
         "required_conversation_resolution": True,
     }
-    for branch in ("dev", "main"):
-        proc = subprocess.run(
-            ["gh", "api", "-X", "PUT", f"repos/{repo}/branches/{branch}/protection", "--input", "-"],
-            input=json.dumps(body),
-            capture_output=True,
-            text=True,
-            errors="replace",
-            check=False,
-        )
-        if proc.returncode != 0:
-            raise ProductError(
-                f"No se pudo proteger {repo}@{branch}: {proc.stdout[-300:]} {proc.stderr[-300:]}"
-            )
+    proc = subprocess.run(
+        ["gh", "api", "-X", "PUT", f"repos/{repo}/branches/{branch}/protection", "--input", "-"],
+        input=json.dumps(body),
+        capture_output=True,
+        text=True,
+        errors="replace",
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise ProductError(f"No se pudo proteger {repo}@{branch}: {proc.stdout[-300:]} {proc.stderr[-300:]}")

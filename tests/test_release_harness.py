@@ -276,6 +276,10 @@ class FakeGh:
     def tag(self, name: str, sha: str) -> None:
         self.tags.append(name)
 
+    def close_stale_fixes(self, item: str) -> list[str]:
+        self.tidied = [*getattr(self, "tidied", []), item]
+        return []
+
 
 GREEN = [{"name": "gates de paso a pro (main)", "bucket": "pass", "link": ""}]
 RED = [{"name": "gates de paso a pro (main)", "bucket": "fail", "link": ""}]
@@ -302,6 +306,7 @@ def test_release_goes_to_main_when_gates_and_qe_agree() -> None:
     assert (
         res.status == "released" and gh.merged == [("PR-9", "dev", "main")] and gh.tags == ["release-INE-1"]
     )
+    assert gh.tidied == ["INE-1"]  # 0.43.0: sus arreglos abiertos se cierran
     assert "producción" in notes[-1]
     assert [e["rule_id"] for e in reg.events("INE-1") if e["kind"] == "release_gate"] == ["RELEASE-6"]
 
@@ -652,3 +657,36 @@ def test_ci_log_keeps_the_evaluator_clash_line() -> None:
     gh = GitHubGateway("o/r", exec=lambda cmd: log)
     lines = gh.log_errors([{"name": "g", "bucket": "fail", "link": "https://x/actions/runs/1/job/2"}])
     assert lines == ["CI: Métrica perf_regression_ratio con valores distintos en varios ficheros"]
+
+
+def test_stale_fix_prs_are_closed(monkeypatch: Any) -> None:
+    """FACT-8 (0.43.0): «FACT-8-fix2» quedó abierta con conflictos tras desplegarse FACT-8 por otro camino."""
+    from factory.integrations.github import GitHubGateway
+
+    calls: list[list[str]] = []
+
+    def run(cmd: list[str]) -> str:
+        calls.append(cmd)
+        return "4 feature/FACT-8-fix2\n5 feature/FACT-9\n" if cmd[:3] == ["gh", "pr", "list"] else ""
+
+    assert GitHubGateway("o/r", exec=run).close_stale_fixes("FACT-8") == ["4"]
+    assert [c[3] for c in calls if c[:3] == ["gh", "pr", "close"]] == ["4"]
+
+
+def test_main_does_not_require_dev_to_be_up_to_date(monkeypatch: Any) -> None:
+    """FACT-9 (0.43.0): cada release deja en main un merge que dev no tiene; con «al día» en main la
+    siguiente PR de release quedaba «BEHIND» y no se podía fusionar."""
+    import subprocess as sp
+
+    from factory import products
+
+    bodies: dict[str, dict[str, Any]] = {}
+
+    def fake_run(cmd: list[str], input: str, **_: Any) -> sp.CompletedProcess[str]:
+        bodies[cmd[4].split("/")[-2]] = json.loads(input)
+        return sp.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(products.subprocess, "run", fake_run)
+    products.protect_branches("o/r")
+    assert bodies["dev"]["required_status_checks"]["strict"] is True
+    assert bodies["main"]["required_status_checks"]["strict"] is False

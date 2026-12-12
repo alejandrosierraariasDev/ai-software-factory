@@ -13,6 +13,16 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.43.0 — main no exige «al día» y los arreglos obsoletos se cierran
+Había dos PR del producto que no se podían fusionar:
+- **«Release FACT-9» (dev→main) quedaba «BEHIND».** La protección de main exigía que dev estuviera al día con main, pero cada merge de release deja en main un commit que dev no tiene. Desde la segunda release la PR queda bloqueada; la de FACT-8 hubo que fusionarla a mano.
+- **«FACT-8-fix2» seguía abierta con conflictos** aunque FACT-8 ya estaba en producción.
+
+Cambios:
+- `protect_branches`: «al día con la base» solo en dev. main sigue exigiendo PR y todos los checks en verde, y solo recibe de dev, así que «al día» ahí no aporta nada.
+- `Releaser._tidy` → `GitHubGateway.close_stale_fixes`: al pasar una historia a producción, se cierran sus PR de arreglo aún abiertas.
+- APRENDIZAJE.md: punto 74.
+
 ## 0.42.9 — El choque de medidas llega al orquestador
 Con 0.42.8, el arreglo de FACT-9 volvió a los agentes. El evaluador sale con «Métrica X con valores distintos en varios ficheros» sin la marca `##[error]`, y `log_errors` no recogía esa línea. El fallo quedó como «gates de paso a pro (main)», sin su porqué, y RELEASE-10 no podía ver que era de la fábrica.
 - `GitHubGateway.log_errors` recoge también esa línea del evaluador.
