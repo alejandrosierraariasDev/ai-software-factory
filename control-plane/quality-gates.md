@@ -27,7 +27,7 @@ Ni el Architect ni el QE pueden quitar ninguna de estas tipologías; solo añadi
 | Frente | Gates |
 |---|---|
 | Negocio | 100 % de criterios de aceptación verificados en la app · 100 % requisitos verificados · 0 cambios sin requisito · 0 criterios sin test · 0 fallos de comportamiento de la API · (pro) aceptación ciega del PO · 0 fallos en el humo de UI |
-| Técnica | Cobertura de código nuevo ≥ 90 % líneas y ramas, y por fichero · mutación de código nuevo ≥ 80 % · ciclomática ≤ 10 · cognitiva ≤ 15 · duplicado ≤ 3 % · 0 avisos de lint · 0 tests inestables · 0 vulnerabilidades altas o críticas · 0 secretos · 0 licencias no permisivas en lo entregado · 0 violaciones de arquitectura · 0 fallos de integración y contratos · 0 errores de Spectral · 0 hallazgos altos de ZAP · 0 IDOR · 0 errores graves de accesibilidad (WCAG AA) · p95 < 2 s · (pro) estrés ≤ 1 % de error, picos p95 < 2 s, resistencia ≤ 10 % de degradación, regresión ≤ 5 %, ZAP activo e IDOR completo a 0 |
+| Técnica | Cobertura de código nuevo ≥ 90 % líneas y ramas, y por fichero · mutación de código nuevo ≥ 80 % · ciclomática ≤ 10 · cognitiva ≤ 15 · duplicado ≤ 3 % · 0 avisos de lint · 0 tests inestables · 0 vulnerabilidades altas o críticas · 0 secretos · 0 licencias no permisivas en lo entregado · 0 violaciones de arquitectura · 0 fallos de integración y contratos · 0 errores de Spectral · 0 hallazgos altos de ZAP · 0 IDOR · 0 errores graves de accesibilidad (WCAG AA) · p95 < 2 s · (pro) estrés ≤ 1 % de error, picos p95 < 2 s, resistencia ≤ 10 % de degradación y ≤ 10 % de crecimiento de memoria (tendencia de toda la hora, no principio contra final), regresión ≤ 5 %, ZAP activo e IDOR completo a 0 |
 | Integridad | 0 hallazgos bloqueantes · 100 % de fallos trampa detectados · 0 ficheros en rutas prohibidas |
 
 **Una métrica sin medir es un fallo.** Las métricas de negocio e integridad las mide la fábrica; las técnicas, la CI con el preset.
@@ -96,3 +96,5 @@ La referencia de los trinquetes (mejor medida aceptada) la guarda la fábrica tr
 ## Informe de delivery (código, sin IA)
 
 `quality/delivery.py`: tiempo de entrega, intentos del Developer, llamadas a agentes, escalados, ciclos de arreglo, número de tests, vulnerabilidades y **riesgo de no llegar a la fecha** (reglas DELIVERY-1..5 con la fecha de Jira y lo que tardan las rebanadas).
+
+**Harness al día con el preset (0.45.0).** Cada herramienta del preset tiene una versión. El producto guarda en `qa/phases/preset-revisions.json` con qué versión escribió el QE sus scripts. Cuando la definición de una herramienta sube, el siguiente item empieza con el QE rehaciendo **solo esa parte** de sus scripts, y el plan de gates del producto sube al suelo vigente: solo se añade, nunca se quita ni se relaja nada.
