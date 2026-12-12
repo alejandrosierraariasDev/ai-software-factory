@@ -17,6 +17,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
@@ -63,6 +64,8 @@ if TYPE_CHECKING:
 
 Status = Literal["running", "merged", "escalated"]
 
+
+PRODUCTS_DIR = Path(__file__).resolve().parents[3] / "productos"  # datos de cada producto en la fábrica
 
 DISCARDED_NOTE = (
     "# La última entrega se DESHIZO porque empeoraba (más requisitos en rojo que la mejor)\n"
@@ -153,9 +156,32 @@ class Factory:
     def _allowed(self, state: SliceState) -> tuple[str, ...]:
         return tuple(state.get("allowed_paths") or self.config.allowed_paths)
 
+    def _sync_contracts(self) -> bool:
+        """0.46.0: copia a la rama los contratos reales grabados del producto que guarda la fábrica
+        (productos/<producto>/dependencies/*.json → qa/dependencies/). El producto solo acepta cambios por
+        la fábrica, así que entran con la historia, como cualquier otro commit del orquestador."""
+        source = PRODUCTS_DIR / self.config.product / "dependencies"
+        if not self.config.product or not source.is_dir():
+            return False
+        target = self.workspace.repo / "qa" / "dependencies"
+        changed = False
+        for f in sorted(source.glob("*.json")):
+            dest = target / f.name
+            if not dest.is_file() or dest.read_bytes() != f.read_bytes():
+                target.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(f.read_bytes())
+                changed = True
+        if changed:
+            self.workspace.commit_all(role="orchestrator", item=self.config.item, message=(
+                f"{self.config.item}: contrato real grabado de las dependencias"), session_id="orchestrator",
+                model=None)  # fmt: skip
+        return changed
+
     def _start_branch(self) -> str:
         """Crea feature/<item> y le pone la referencia vigente de los trinquetes (mejor medida aceptada)."""
         head = self.pub.prepare(self.config.item)
+        self._sync_contracts()
+        head = self.workspace.head()
         baseline = self.registry.baseline(self.config.product)
         target = self.workspace.repo / "qa" / "baseline.json"
         content = json.dumps(baseline, indent=2, sort_keys=True) + "\n"
@@ -178,8 +204,10 @@ class Factory:
             APP_HEALTH,
             APP_PORT,
             APP_SERVICE,
+            CONTRACT_RULE,
             DOUBLES_CONTRACT,
             native_dir,
+            read_contracts,
             read_dependencies,
             read_stacks,
         )
@@ -197,6 +225,11 @@ class Factory:
             or "solo caja negra",
             "dependencias_externas": read_dependencies(self.workspace.repo) or "ninguna declarada",
             "dobles_de_prueba": DOUBLES_CONTRACT,
+            **(
+                {"contratos_reales_grabados": {"regla": CONTRACT_RULE, **contracts}}
+                if (contracts := read_contracts(self.workspace.repo))
+                else {}
+            ),
         }
 
     def _notify(self, text: str) -> None:
@@ -667,6 +700,8 @@ class Factory:
 
     def strategy(self, state: SliceState) -> SliceState:
         spec = self._spec()
+        base = state.get("base_sha") or self._start_branch()  # antes del QE: la rama trae los contratos
+        self._sync_contracts()
         n = state.get("strategy_attempts", 0) + 1
         prompt = (
             f"# Especificación aprobada (solo hechos)\n{self._dump(evaluator_view(spec))}\n\n"
@@ -711,7 +746,6 @@ class Factory:
         self.workspace.write_hidden_tests(res.output.test_files)
         if state.get("fixing_tests"):  # se corrigió un test: el código no cambia, se vuelve a verificar
             return {"strategy_attempts": 0, "strategy_problems": [], "fixing_tests": False, "next": "verify"}
-        base = state.get("base_sha") or self._start_branch()
         return {
             "strategy_attempts": 0,
             "strategy_problems": [],
@@ -720,6 +754,15 @@ class Factory:
             "attempt": 0,
             "model_tier": state.get("model_tier", 0),
         }
+
+    def _contracts_section(self) -> str:
+        """0.46.0: el contrato real grabado de cada dependencia, para no inventarse el servicio."""
+        from factory.quality.container_harness import CONTRACT_RULE, read_contracts
+
+        contracts = read_contracts(self.workspace.repo)
+        if not contracts:
+            return ""
+        return f"\n# Dependencias: contrato real grabado\n{CONTRACT_RULE}\n{self._dump(contracts)}\n"
 
     def _last_submission(self) -> dict[str, Any]:
         try:
@@ -741,6 +784,7 @@ class Factory:
             f"# Especificación (solo hechos)\n{self._dump(evaluator_view(self._spec()))}\n\n"
             f"# Ficheros que puede escribir el Developer\n{self._dump(list(self._allowed(state)))}\n"
             + (f"\n{std}" if (std := developer_standards(self.workspace.repo)) else "")
+            + self._contracts_section()
             + (f"\n# Fallos a corregir\n{self._dump(state['behaviors'])}\n" if state.get("behaviors") else "")
             + (
                 f"\n# Su entrega anterior no pasó la comprobación de lo declarado\n"
@@ -780,6 +824,9 @@ class Factory:
         return text, update
 
     def implement(self, state: SliceState) -> SliceState:
+        if self._sync_contracts():  # contrato nuevo: el QE rehace sus pruebas y su doble con él
+            self._event("contracts_synced", "orchestrator")
+            return {"next": "strategy", "head_sha": self.workspace.head()}
         spec, strat = self._spec(), self._strategy()
         attempt = state.get("attempt", 0) + 1
         model = rules.MODEL_LADDER[state.get("model_tier", 0)]
@@ -798,6 +845,7 @@ class Factory:
                 if (deps := read_dependencies(self.workspace.repo))
                 else ""
             )
+            + self._contracts_section()
             + (
                 f"\n# Fallos a corregir (comportamiento)\n{self._dump(state['behaviors'])}\n"
                 if state.get("behaviors")
@@ -1327,7 +1375,7 @@ class Factory:
         g.add_conditional_edges(
             "implement",
             lambda s: s["next"],
-            {"verify": "verify", "implement": "implement", "escalate": "escalate"},
+            {"verify": "verify", "implement": "implement", "strategy": "strategy", "escalate": "escalate"},
         )
         g.add_conditional_edges(
             "verify", lambda s: s["next"], {"gate": "gate", "verify": "verify", "escalate": "escalate"}
