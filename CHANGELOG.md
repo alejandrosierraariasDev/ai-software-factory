@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.46.1 — El contrato no reinicia los intentos al volver atrás
+La 0.46.0 rehacía las pruebas del QE cada vez que copiaba el contrato a la rama. Al volver a la mejor entrega (FIX-9), esa entrega era anterior al contrato: se copiaba otra vez, el QE rehacía sus pruebas y los intentos del Developer volvían a cero. FACT-10 podía no acabar nunca.
+- `contracts_hash`: el estado guarda con qué contratos hizo el QE sus pruebas. Solo se rehacen si el contrato es nuevo para el QE.
+- Al volver a una entrega anterior, el contrato se vuelve a poner en la rama sin rehacer nada.
+- El reinicio con una versión nueva conserva la huella.
+- Sin contratos, la huella está vacía y no cambia nada.
+- APRENDIZAJE.md: punto 81.
+
 ## 0.46.0 — Contrato real grabado de las dependencias
 FACT-10 volvió a bloquearse. El Developer probaba contra un simulador del MCP del INE inventado por él y el QE contra otro inventado por el QE. Cada arreglo dejaba la página sin datos en las pruebas del QE. La causa estaba más atrás: el ticket enlazaba el MCP oficial (`https://github.com/es-ine/mcp`) con un enlace-tarjeta de Jira y la fábrica lo perdía al leerlo. El producto se construyó contra una herramienta, `ine_datos`, que el servicio real no tiene.
 - **Lectura de Jira:** `adf_text` conserva la URL de los enlaces (`link`) y de las tarjetas (`inlineCard`, `blockCard`, `embedCard`).
