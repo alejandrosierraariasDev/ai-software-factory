@@ -351,3 +351,40 @@ def test_architect_helps_the_developer_after_each_failure(repo: Path, tmp_path: 
     assert help_event["data"]["granted"] == ["e2e/*"] and help_event["data"]["refused"] == ["qa/*"]
     assert any(e["kind"] == "architect_escalation" for e in events)
     assert progress[-1][0] == 90 and progress[0][0] < progress[1][0] < 90  # sube con los requisitos en verde
+
+
+def test_discarded_delivery_is_explained_so_it_is_not_repeated(repo: Path, tmp_path: Path) -> None:
+    """0.45.2 (FACT-10): tras deshacer una entrega que empeora (FIX-9), el Arquitecto y el Developer saben
+    que se deshizo; antes el Arquitecto veía que «faltaban» sus cambios y mandaba repetirla."""
+    from factory.agents.outputs import ArchitectHelpOutput
+    from factory.control_plane.workflow import DISCARDED_NOTE
+
+    worse = "def add(a, b):\n    raise RuntimeError('roto')\n"
+    prompts: dict[str, list[str]] = {"architect_help": [], "developer": []}
+
+    def helper(call: AgentCall) -> ArchitectHelpOutput:
+        prompts["architect_help"].append(call.prompt)
+        return ArchitectHelpOutput(diagnosis="d", instructions=["i"])
+
+    def writes(code: str) -> Any:
+        def write(call: AgentCall) -> DeveloperOutput:
+            prompts["developer"].append(call.prompt)
+            assert call.cwd is not None
+            (call.cwd / "src" / "calc.py").write_text(code)
+            changed = [FileChange(path="src/calc.py", change="modify")]
+            return DeveloperOutput(files_changed=changed, notes=code)
+
+        return write
+
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE), writes(worse), writes(GOOD_CODE)],
+        "qe_verifier": [FAIL, FAIL, PASS],
+        "architect_help": [helper, helper],
+    }
+    f, _ = build(repo, tmp_path, script)
+    f.config.max_attempts = 5
+    assert f.run()["status"] == "merged"
+    assert [e["rule_id"] for e in f.registry.events("CALC-1") if e["kind"] == "remediation"][-1] == "FIX-9"
+    first, second = prompts["architect_help"]
+    assert DISCARDED_NOTE not in first and DISCARDED_NOTE in second and "RuntimeError" in second
+    assert DISCARDED_NOTE not in prompts["developer"][0] and DISCARDED_NOTE in prompts["developer"][1]
