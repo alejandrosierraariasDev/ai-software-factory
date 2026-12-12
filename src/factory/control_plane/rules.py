@@ -116,6 +116,10 @@ def merge_gate(
         return Decision(
             "deny", "second_verification", "MERGE-5", (f"QE={qe} reglas={'PASS' if ok else 'FAIL'}",)
         )
+    if second_opinion == "ESCALATE":  # MERGE-8 (0.44.0): como MERGE-2, el segundo QE tampoco para la historia
+        return Decision(
+            "deny", "remediate", "MERGE-8", ("el segundo QE pide escalar: vuelve al Developer", *reasons)
+        )
     rules_verdict = "PASS" if ok else "FAIL"
     if second_opinion == rules_verdict:
         return (
