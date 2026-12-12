@@ -120,12 +120,15 @@ class Releaser:
     def _wait(self, pr: str, head: str | None = None) -> list[dict[str, str]]:
         """Checks de la PR cuando acaban. Con `head`, solo cuentan si son de ese commit: justo después de un
         merge, GitHub aún enseña los del commit anterior (RELEASE-11, 0.42.0)."""
-        waited = 0
+        waited, last = 0, None
         while True:
             fresh = head is None or self.github.pr_head(pr) == head
             checks = [c for c in self.github.checks(pr) if not is_publication(c)] if fresh else []
-            if checks and all(c["bucket"] != "pending" for c in checks):
+            done = bool(checks) and all(c["bucket"] != "pending" for c in checks)
+            names = sorted(c["name"] for c in checks) if done else None
+            if done and names == last:  # GIT-4 (0.42.6): la misma lista en dos lecturas seguidas
                 return checks
+            last = names
             if waited >= self.timeout_s:
                 return [{"name": "timeout", "bucket": "fail", "link": ""}]
             self.sleep(self.poll_s)

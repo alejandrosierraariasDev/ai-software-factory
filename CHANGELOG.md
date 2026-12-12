@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.42.6 — La CI solo ha acabado si su lista de checks es estable
+Nada más subir el arreglo de FACT-9, GitHub mostraba solo los trabajos rápidos de la CI (gitflow, stack, plan), ya en verde. La puerta de calidad dependía de ellos y aún no existía. La fábrica lo tomó por CI verde e intentó fusionar, y la regla GIT-3 lo frenó: error interno y bloqueo.
+- **GIT-4:** `GitHubPublisher._wait` y `Releaser._wait` dan la CI por acabada solo si los checks son del commit subido (`pr_head`) y la lista es la misma en dos lecturas seguidas.
+- APRENDIZAJE.md: punto 70.
+
 ## 0.42.5 — Las herramientas que instalan las fases en local no son entrega
 En FACT-9 el Arquitecto mandó al Developer ejecutar las fases (`qa/phases/typescript/F1–F3.sh`) antes de entregar. Esos scripts instalan sus herramientas en `.qa-tools/` (eslint, jscpd, depcruise, cyclonedx). La verificación lo tomó como ficheros y dependencias sin declarar y fuera de su tarea, y las tres entregas se rechazaron.
 - `.qa-tools` pasa a la lista de restos de las fases (`SCRATCH`). Se borra antes de verificar la entrega.

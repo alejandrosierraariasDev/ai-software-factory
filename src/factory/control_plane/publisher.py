@@ -75,12 +75,19 @@ class GitHubPublisher:
         self._git("checkout", "-B", "dev", "origin/dev")
         return self.workspace.start_feature(item, base="origin/dev")
 
-    def _wait(self, pr: str) -> list[dict[str, str]]:
-        waited = 0
+    def _wait(self, pr: str, head_sha: str | None = None) -> list[dict[str, str]]:
+        """Checks de la PR cuando acaban (GIT-4, 0.42.6): del commit subido y con la misma lista en dos
+        lecturas seguidas. Al empezar una CI, GitHub enseña solo los trabajos rápidos ya en verde; los que
+        dependen de ellos aún no existen."""
+        waited, last = 0, None
         while True:
-            checks = self.github.checks(pr)
-            if checks and all(c["bucket"] not in ("pending", "") for c in checks):
+            fresh = head_sha is None or self.github.pr_head(pr) == head_sha
+            checks = self.github.checks(pr) if fresh else []
+            done = bool(checks) and all(c["bucket"] not in ("pending", "") for c in checks)
+            names = sorted(c["name"] for c in checks) if done else None
+            if done and names == last:
                 return checks
+            last = names
             if waited >= self.timeout_s:
                 return [{"name": "timeout", "bucket": "fail", "link": ""}]
             self.sleep(self.poll_s)
@@ -91,7 +98,7 @@ class GitHubPublisher:
         self.github.push_branch(str(self.workspace.repo), head, item=item)
         body = pr_body(item, "Entrega del item por la fábrica.", events)
         pr = self.github.find_pr(head, "dev") or self.github.open_pr(head, "dev", f"{item}: entrega", body)
-        checks = self._wait(pr)
+        checks = self._wait(pr, head_sha)
         failed = [c for c in checks if c["bucket"] not in ("pass", "skipping")]
         if failed:
             names = tuple(c["name"] for c in failed)
