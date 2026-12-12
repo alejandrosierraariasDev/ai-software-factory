@@ -391,6 +391,15 @@ def test_release_pipeline_takes_the_worst_evidence_of_all_items(tmp_path: Path) 
     env["GITHUB_HEAD_REF"] = "feature/A-1"
     subprocess.run(["bash", str(script), "dev"], cwd=repo, env=env, check=True, capture_output=True)
     assert json.loads((repo / "metrics" / "factory-evidence.json").read_text())["po_blind_acceptance"] == 1.0
+    # FACT-9 (0.42.8): lo que mide una fase manda sobre la evidencia de respaldo de la fábrica
+    (repo / "qa" / "phases" / "python" / "F6.sh").write_text(
+        "mkdir -p metrics && echo '{\"perf_regression_ratio\": 0.3}' > metrics/f6.json\n"
+    )
+    backup = '{"po_blind_acceptance": 1.0, "perf_regression_ratio": 0.0}'
+    (repo / "qa" / "evidence" / "A-1.json").write_text(backup)
+    subprocess.run(["bash", str(script), "dev"], cwd=repo, env=env, check=True, capture_output=True)
+    kept = json.loads((repo / "metrics" / "factory-evidence.json").read_text())
+    assert kept == {"po_blind_acceptance": 1.0}
 
 
 def test_copy_survives_broken_links_left_by_agents(tmp_path: Path) -> None:
@@ -550,6 +559,8 @@ def test_release_failures_caused_by_the_factory_are_fixed_by_the_factory() -> No
     f6 = "CI: [F6] no hay referencia de rendimiento: ni app en la rama base ni load_p95_ms"
     assert factory_caused([noise, f6], {"load_p95_ms": 11.1})  # la línea de CI explica, no es un fallo
     assert not factory_caused(["CI: npm error Missing script: build"], {})
+    clash = "CI: Métrica perf_regression_ratio con valores distintos en varios ficheros"
+    assert factory_caused([clash], {})  # FACT-9 (0.42.8): la evidencia de la fábrica chocaba con F6
     assert not factory_caused([noise], {"load_p95_ms": 80.0})  # lenta de verdad: es del producto
     mutation = "mutation_score_new_code: no alcanza el umbral (valor 0.5, umbral 0.8)"
     assert not factory_caused([noise, mutation], {"load_p95_ms": 11.1})

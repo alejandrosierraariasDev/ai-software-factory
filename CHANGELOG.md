@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.42.8 — Lo que mide una fase manda sobre la evidencia de respaldo
+El paso a producción de FACT-9 se paró con «Métrica perf_regression_ratio con valores distintos en varios ficheros». La evidencia de la fábrica llevaba el 0 de respaldo (GATE-2, cuando aún no había referencia de rendimiento), y F6 ya lo medía de verdad. Es el mismo choque de FACT-8-fix1 (0.41.1), ahora en la evidencia de la historia.
+- `qa/run-phases.sh`: de `metrics/factory-evidence.json` se quita todo lo que ya midieron las fases. La medida real manda.
+- `factory_caused`: ese choque es un fallo de la fábrica (RELEASE-10). El orquestador lleva el script al día sin pasar el arreglo a los agentes.
+- APRENDIZAJE.md: punto 72.
+
 ## 0.42.7 — La completitud no vuelve a 0 al reintentar y se ve el paso a producción
 Al reintentar una historia con una versión nueva, el tablero la ponía al 0 % aunque se retoma donde iba. Y durante las pruebas completas del paso a producción (más de 1 h) seguía sin moverse.
 - `Board.recall`: si la vuelta no sabe aún la completitud de una historia, la lee del campo Agente de Jira. Solo un análisis nuevo del PO la pone de nuevo al principio.
