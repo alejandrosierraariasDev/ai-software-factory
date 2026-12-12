@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.48.0 — El Arquitecto enseña al Developer
+Decisión de la persona: que el Arquitecto enseñe al Developer cómo se resuelven estos problemas, para el futuro.
+- **ARCH-2:** el rol `architect_fix` devuelve `ArchitectFixOutput`, el resultado del Developer más `lesson`. La lección explica, en general, cómo reconocer el problema, su causa y cómo se resuelve y comprueba.
+- La lección se apunta en `qa/lecciones-developer.md` del producto solo si la entrega se fusiona, en el mismo commit que la evidencia.
+- `developer_lessons()` la añade al encargo del Developer y al del Arquitecto que le ayuda en todas las historias siguientes; si hay muchas, se envían las últimas (8000 caracteres).
+- Prompts `architect_fix.md` y `developer.md` actualizados; `control-plane/human-gateway.md` también.
+- APRENDIZAJE.md: punto 83.
+
 ## 0.47.0 — El Arquitecto toma el código antes de bloquear
 Decisión de la persona: FACT-10 llevaba muchas horas bloqueada tras agotar al Developer (4 de 5 requisitos). Que entre el Arquitecto a desbloquearla y que el orquestador lo supervise de inmediato.
 - **ARCH-1:** agotados los intentos del Developer (FIX-7), el Arquitecto programa él mismo en la misma vuelta, hasta 2 intentos.

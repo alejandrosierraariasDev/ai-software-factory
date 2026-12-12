@@ -61,7 +61,7 @@ ROLES: dict[str, Role] = {
         Role(
             "architect_fix",
             "architect_fix.md",
-            outputs.DeveloperOutput,
+            outputs.ArchitectFixOutput,
             "claude-fable-5-2",
             "high",
             allowed_tools=DEVELOPER_TOOLS,
