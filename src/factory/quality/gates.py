@@ -19,7 +19,9 @@ Etapas: `dev` se exige en cada entrega feature → dev (sobre la rebanada, app e
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Mapping
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -249,7 +251,15 @@ FLOOR: tuple[Gate, ...] = (
         "max",
         "technical",
         "main",
-        "Degradación del p95 tras carga sostenida (k6 resistencia)",
+        "Degradación del p95 tras carga sostenida (k6 resistencia): tendencia de toda la hora",
+    ),
+    _g(
+        "soak_memory_growth_ratio",
+        0.10,
+        "max",
+        "technical",
+        "main",
+        "Crecimiento de la memoria de la app con carga sostenida (k6 resistencia): una fuga crece sin parar",
     ),
 )
 
@@ -481,3 +491,21 @@ def export_plan(plan: GatePlan) -> dict[str, object]:
         "ratchets": [r.model_dump() for r in RATCHETS],
         "ratchet_exemptions": ["mutation_score_global"] if exemptions_for(plan.stacks) else [],
     }
+
+
+def raise_plan_to_floor(path: Path) -> bool:
+    """0.45.0: añade al plan del producto (qa/gates.json) las gates del suelo vigente que le falten y pone
+    el suelo al día. Solo sube: nunca quita ni relaja nada. ¿Ha cambiado?"""
+    if not path.is_file():
+        return False
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    exempt = set(plan.get("exemptions", []))
+    have = {g["name"] for g in plan.get("gates", [])}
+    added = [g.model_dump() for g in FLOOR if g.name not in have and g.name not in exempt]
+    floor = [g.model_dump() for g in FLOOR]
+    if not added and plan.get("floor") == floor:
+        return False
+    plan["gates"] = [*plan.get("gates", []), *added]
+    plan["floor"] = floor
+    path.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\n")
+    return True
