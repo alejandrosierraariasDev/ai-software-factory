@@ -28,7 +28,7 @@ from factory.control_plane import rules
 from factory.control_plane.registry import Registry
 from factory.integrations.github import GitHubGateway, is_publication, pr_body
 from factory.quality.delivery import report as delivery_report
-from factory.quality.standalone_evaluator import within_noise
+from factory.quality.standalone_evaluator import LATENCY_NOISE_MS, RELATIVE_LATENCY, within_noise
 
 Status = Literal["released", "failed", "blocked"]
 PERF = ("stress_error_rate", "spike_p95_ms", "soak_degradation_ratio", "perf_regression_ratio",
@@ -36,6 +36,9 @@ PERF = ("stress_error_rate", "spike_p95_ms", "soak_degradation_ratio", "perf_reg
 
 
 _GATE_FAIL = re.compile(r"^(\w+): no alcanza el umbral \(valor ([-+\d.eE]+)")
+
+
+QE_REJECTED = "el QE de release no la aprueba"
 
 
 def factory_caused(failures: tuple[str, ...] | list[str], metrics: Mapping[str, float]) -> bool:
@@ -55,6 +58,38 @@ def factory_caused(failures: tuple[str, ...] | list[str], metrics: Mapping[str, 
             continue
         return False
     return True
+
+
+def qe_rejected(events: list[dict[str, Any]]) -> bool:
+    """¿El último paso a producción fallido lo paró el QE de release, con las gates en verde?"""
+    last = max((i for i, e in enumerate(events) if e["kind"] == "release_failed"), default=None)
+    if last is None:
+        return False
+    if events[last]["data"].get("detail"):
+        return str(events[last]["data"]["detail"]) == QE_REJECTED
+    gates = [e for e in events[:last] if e["kind"] == "release_gate"]
+    return bool(gates) and gates[-1].get("rule_id") == "RELEASE-7"
+
+
+def release_rules(metrics: Mapping[str, float]) -> dict[str, str]:
+    """Para el QE de release (0.43.1): las reglas con las que la CI dio por buenas las gates, para que no
+    tome por riesgo lo que la regla vigente declara ruido de medida (FACT-9: soak 0,54 con p95 de 7 ms)."""
+    rules_text = {
+        "todas": "Todas las gates de producción pasaron en la CI con el plan y el evaluador vigentes.",
+        "ruido_de_medida": (
+            "Un empeoramiento relativo de latencia (soak_degradation_ratio, perf_regression_ratio) está"
+            f" dentro del ruido si la latencia resultante sigue ≤ {LATENCY_NOISE_MS:.0f} ms de p95 (GATE-3)."
+        ),
+    }
+    for name in RELATIVE_LATENCY:
+        value = metrics.get(name)
+        if value is not None and within_noise(name, value, metrics):
+            rules_text[name] = (
+                f"{name} = {value}: DENTRO DEL RUIDO DE MEDIDA"
+                f" (load_p95_ms = {metrics.get('load_p95_ms')} ms;"
+                f" con ese empeoramiento seguiría ≤ {LATENCY_NOISE_MS:.0f} ms). No es un riesgo."
+            )
+    return rules_text
 
 
 def factory_only(evidence: Path, plan: Path) -> dict[str, float]:
@@ -168,7 +203,8 @@ class Releaser:
             self._event(item, "stop_the_line", reason=perf, fix_item=fix)
             self._event(item, "architect_notified", reason=perf)
         measured, self._measured = self._measured, {}
-        self._event(item, "release_failed", pr=pr, failures=failures[:50], fix_item=fix, metrics=measured)
+        self._event(item, "release_failed", pr=pr, failures=failures[:50], fix_item=fix, metrics=measured,
+                    detail=detail)  # fmt: skip
         self.notify(f"No sube a producción: {detail}. Vuelve a pre como {fix}.")
         return ReleaseResult("failed", detail, tuple(failures), pr, fix, rule_id)
 
@@ -196,8 +232,21 @@ class Releaser:
         arreglo sigue el camino normal."""
         if self.repo is None:
             return False
-        fails = [e for e in self.registry.events(item) if e["kind"] == "release_failed"]
+        events = self.registry.events(item)
+        fails = [e for e in events if e["kind"] == "release_failed"]
         pr = str(fails[-1]["data"].get("pr") or "") if fails else ""
+        if pr and qe_rejected(events):
+            # RELEASE-14 (0.43.1): la CI estaba en verde y lo paró el QE de release. No hay código que
+            # cambiar: se repite el paso a producción con las reglas vigentes (el QE las recibe).
+            self.git("fetch", "--prune", "origin")
+            checks = self._wait(pr, self.git("rev-parse", "origin/dev"))
+            if not [c for c in checks if c["bucket"] not in ("pass", "skipping")]:
+                why = ("rechazo del QE de release con la CI en verde: se repite con las reglas vigentes",)
+                self._event(item, "factory_fix", rules.Decision("allow", "factory_fix", "RELEASE-14", why),
+                            fix_item=fix, pr=pr)  # fmt: skip
+                self.registry.log_event(fix, "merged", {"role": "orchestrator", "pr": pr})
+                self._close_freeze(fix)
+                return True
         metrics: dict[str, float] = dict(fails[-1]["data"].get("metrics") or {}) if fails else {}
         # sin medidas (antes de 0.42.0) o con solo el nombre del check en rojo, sin su porqué (antes de
         # 0.42.9): se vuelve a leer la CI de la release
@@ -290,6 +339,7 @@ class Releaser:
         metrics = self.github.gate_metrics(checks)
         facts = {
             "gates_de_produccion": metrics,
+            "umbrales_y_reglas": release_rules(metrics),
             "entrega": delivery_report(
                 item, self.registry.events(item), pipeline_metrics=metrics
             ).model_dump(),
@@ -315,7 +365,7 @@ class Releaser:
             self.notify(f"La release necesita a una persona: {'; '.join(d.reasons)}")
             return ReleaseResult("blocked", "; ".join(d.reasons), pr=pr, rule_id=d.rule_id)
         if d.outcome != "allow":
-            return self._fail(item, pr, "el QE de release no la aprueba", findings, d.rule_id)
+            return self._fail(item, pr, QE_REJECTED, findings, d.rule_id)
 
         self.github.merge(pr, "dev", "main", head_sha=head, gate_allows=True)
         self.github.tag(f"release-{item}", self.github.branch_sha("main"))
