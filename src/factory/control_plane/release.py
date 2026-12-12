@@ -190,7 +190,9 @@ class Releaser:
         fails = [e for e in self.registry.events(item) if e["kind"] == "release_failed"]
         pr = str(fails[-1]["data"].get("pr") or "") if fails else ""
         metrics: dict[str, float] = dict(fails[-1]["data"].get("metrics") or {}) if fails else {}
-        if not metrics and pr:  # fallos de antes de 0.42.0: las medidas de la CI de la release
+        # sin medidas (antes de 0.42.0) o con solo el nombre del check en rojo, sin su porqué (antes de
+        # 0.42.9): se vuelve a leer la CI de la release
+        if pr and (not metrics or not any(":" in f for f in failures)):
             # RELEASE-12 (0.42.2): si esa CI aún corre, se espera; si acaba en verde, no hay nada que
             # arreglar (el fallo venía de leer checks antiguos) y se repite el paso a producción.
             self.git("fetch", "--prune", "origin")
