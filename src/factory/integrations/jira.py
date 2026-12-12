@@ -287,7 +287,12 @@ def adf_text(node: Any) -> str:
     if isinstance(node, list):
         return "".join(adf_text(n) for n in node)
     if node.get("type") == "text":
-        return str(node.get("text", ""))
+        text = str(node.get("text", ""))
+        marks = node.get("marks", [])
+        href = next((m.get("attrs", {}).get("href") for m in marks if m.get("type") == "link"), None)
+        return f"{text} ({href})" if href and href != text else text
+    if node.get("type") in ("inlineCard", "blockCard", "embedCard"):  # 0.46.0: antes se perdían
+        return str((node.get("attrs") or {}).get("url", ""))
     inner = adf_text(node.get("content", []))
     block = node.get("type") in ("paragraph", "heading", "listItem", "codeBlock", "blockquote", "rule")
     return f"{inner}\n" if block else inner

@@ -128,6 +128,26 @@ def read_dependencies(repo: Path) -> dict[str, str]:
     return dict(json.loads(f.read_text(encoding="utf-8"))) if f.is_file() else {}
 
 
+CONTRACTS_DIR = "qa/dependencies"
+
+
+def read_contracts(repo: Path) -> dict[str, dict[str, object]]:
+    """Contratos reales grabados de las dependencias (0.46.0): nombre → resumen para los agentes."""
+    from factory.integrations.mcp_record import digest
+
+    folder = repo / CONTRACTS_DIR
+    if not folder.is_dir():
+        return {}
+    return {f.stem: digest(json.loads(f.read_text(encoding="utf-8"))) for f in sorted(folder.glob("*.json"))}
+
+
+CONTRACT_RULE = (
+    "Contrato REAL grabado del servicio (manda sobre cualquier suposición): usa exactamente estas "
+    "herramientas, argumentos y formas de respuesta. Tu simulador o doble responde como estas llamadas "
+    f"grabadas; el fichero completo está en {CONTRACTS_DIR}/<dependencia>.json."
+)
+
+
 def doubles_override(repo: Path, blackbox: Path) -> tuple[dict[str, object], dict[str, str]]:
     """Compose extra que arranca los dobles del QE y apunta la app a ellos; y las variables para los tests."""
     deps = read_dependencies(repo)
