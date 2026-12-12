@@ -64,6 +64,13 @@ if TYPE_CHECKING:
 Status = Literal["running", "merged", "escalated"]
 
 
+DISCARDED_NOTE = (
+    "# La última entrega se DESHIZO porque empeoraba (más requisitos en rojo que la mejor)\n"
+    "El código de la rama es la mejor entrega hasta ahora, no la descartada: que sus cambios no estén "
+    "es lo esperado. No la repitas; parte de la mejor y busca otro enfoque para lo que aún falla."
+)
+
+
 class SliceState(TypedDict, total=False):
     item: str
     slice_id: str
@@ -91,6 +98,7 @@ class SliceState(TypedDict, total=False):
     allowed_paths: list[str]
     stacks: list[str]
     harness_refreshed: bool
+    discarded: dict[str, Any] | None  # 0.45.2: entrega deshecha por empeorar (FIX-9), para no repetirla
     refresh_tools: list[str]  # 0.45.0: herramientas cuyos scripts rehace el QE (definición más nueva)
     stack_attempts: int
     stack_problems: list[str]
@@ -713,6 +721,13 @@ class Factory:
             "model_tier": state.get("model_tier", 0),
         }
 
+    def _last_submission(self) -> dict[str, Any]:
+        try:
+            sub = self.registry.get_typed(ImplementationSubmission, f"C09-{self.config.item}").payload
+        except Exception:  # noqa: BLE001 - aún no hay entrega anterior
+            return {}
+        return {"disputes": [d.model_dump() for d in sub.disputes], "notes": sub.notes}
+
     def _architect_help(self, state: SliceState) -> tuple[str, SliceState]:
         """HELP-1: tras cada fallo, el Architect mira el código y los motivos y guía al Developer.
         HELP-2: lo que el Developer no puede arreglar lo escala el Architect al orquestador, que decide con
@@ -720,12 +735,8 @@ class Factory:
         puede tener."""
         from factory.products import developer_paths_ok
 
-        last: dict[str, Any] = {}
-        try:
-            sub = self.registry.get_typed(ImplementationSubmission, f"C09-{self.config.item}").payload
-            last = {"disputes": [d.model_dump() for d in sub.disputes], "notes": sub.notes}
-        except Exception:  # noqa: BLE001 - aún no hay entrega anterior
-            pass
+        discarded = state.get("discarded")
+        last = {} if discarded else self._last_submission()
         prompt = (
             f"# Especificación (solo hechos)\n{self._dump(evaluator_view(self._spec()))}\n\n"
             f"# Ficheros que puede escribir el Developer\n{self._dump(list(self._allowed(state)))}\n"
@@ -738,6 +749,7 @@ class Factory:
                 else ""
             )
             + (f"\n# Lo que dijo el Developer en su entrega anterior\n{self._dump(last)}\n" if last else "")
+            + (f"\n{DISCARDED_NOTE}\n{self._dump(discarded)}\n" if discarded else "")
         )
         try:
             res = self._call("architect_help", prompt, cwd=True)
@@ -799,6 +811,7 @@ class Factory:
                 if state.get("submission_problems")
                 else ""
             )
+            + (f"\n{DISCARDED_NOTE}\n" if state.get("discarded") else "")
             + help_text
         )
         try:
@@ -868,6 +881,7 @@ class Factory:
             }
         return {
             **helped, "attempt": attempt, "head_sha": head, "next": "verify", "second_opinion": None,
+            "discarded": None,
             "submission_problems": [],
         }  # fmt: skip
 
@@ -975,12 +989,19 @@ class Factory:
         self._event("remediation", "orchestrator", d)
         match d.action:
             case "rollback":  # se sigue desde la mejor entrega, con sus fallos
+                discarded = {
+                    "requisitos_en_rojo": failed,
+                    "requisitos_en_rojo_de_la_mejor": best["failed"],
+                    "fallos_que_provocó": behaviors[:10],
+                    "lo_que_dijo_el_developer": self._last_submission(),
+                }
                 self.workspace.reset_to(best["sha"])
                 final = state["attempt"] + 1 >= self.config.max_attempts
                 extra = int(state["attempt"] >= self.config.max_attempts)
                 tier = state.get("model_tier", 0)
                 return {
                     "next": "implement", "behaviors": best["behaviors"], "head_sha": best["sha"],
+                    "discarded": discarded,
                     "previous_failed": best["failed"], "best": best,
                     "extra_rounds": state.get("extra_rounds", 0) + extra,
                     "model_tier": tier + 1 if final and tier + 1 < len(rules.MODEL_LADDER) else tier,

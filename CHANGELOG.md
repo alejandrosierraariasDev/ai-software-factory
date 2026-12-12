@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.45.2 — Una entrega deshecha se explica, para no repetirla
+FACT-10 gastó cuatro rondas con la misma entrega. La entrega rompía la página entera y FIX-9 la deshizo, como debía. Después, el Arquitecto recibía las notas de esa entrega descartada y veía que el código no las tenía. Diagnosticaba «tus cambios no se integraron» y mandaba aplicarla de nuevo, con lo que la historia acabó bloqueada.
+- Al deshacer (FIX-9), el estado guarda `discarded`: cuántos requisitos dejaba en rojo frente a la mejor, los fallos que provocó y lo que dijo el Developer.
+- El Arquitecto recibe `DISCARDED_NOTE`: «la última entrega se deshizo porque empeoraba. El código es la mejor entrega; no la repitas». El Developer recibe la misma nota. Se olvida tras la siguiente entrega.
+- APRENDIZAJE.md: punto 79.
+
 ## 0.45.1 — El kit del QE confía en webs públicas con la cadena incompleta
 FACT-10 se bloqueó, entre otras cosas, por REQ-SRC-2: «el enlace a la tabla del INE responde 200». El kit de los tests ocultos (Python) fallaba con `CERTIFICATE_VERIFY_FAILED`. Causa: www.ine.es no envía el certificado intermedio de la FNMT. Los navegadores lo completan y Python no. El fallo era del entorno, pero contaba como intento del Developer.
 - `docker/qe-kit.Dockerfile`: añade al almacén del sistema y al de certifi los intermedios públicos de Mozilla (CCADB), como hace Firefox (`docker/ca-intermediates.py`). La construcción falla si la descarga llega incompleta. `SSL_CERT_FILE` y `REQUESTS_CA_BUNDLE` apuntan al almacén del sistema.
