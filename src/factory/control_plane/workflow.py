@@ -101,6 +101,8 @@ class SliceState(TypedDict, total=False):
     allowed_paths: list[str]
     stacks: list[str]
     harness_refreshed: bool
+    architect_takeover: bool  # 0.47.0: el Arquitecto programa en lugar del Developer
+    architect_attempts: int
     contracts_hash: str  # 0.46.1: contratos grabados con que el QE hizo sus pruebas
     discarded: dict[str, Any] | None  # 0.45.2: entrega deshecha por empeorar (FIX-9), para no repetirla
     refresh_tools: list[str]  # 0.45.0: herramientas cuyos scripts rehace el QE (definición más nueva)
@@ -129,6 +131,7 @@ class SliceConfig:
     allowed_paths: tuple[str, ...] = ("src/*", "tests/*")
     max_rounds: int = 2  # el QE revisa una vez y el PO corrige una vez (SPEC-10)
     max_attempts: int = 3  # intentos del Developer antes de escalar
+    architect_attempts: int = 2  # 0.47.0 (ARCH-1): después, intentos del Arquitecto en la misma vuelta
     has_design: bool = False
     needs_stack: bool = False  # primer item del producto: el Architect fija el stack y el QE el harness
 
@@ -156,6 +159,9 @@ class Factory:
 
     def _allowed(self, state: SliceState) -> tuple[str, ...]:
         return tuple(state.get("allowed_paths") or self.config.allowed_paths)
+
+    def _architect_left(self, state: SliceState) -> bool:
+        return state.get("architect_attempts", 0) < self.config.architect_attempts
 
     def _contracts_hash(self) -> str:
         """Huella de los contratos grabados del producto (para saber si el QE ya los usó)."""
@@ -845,9 +851,10 @@ class Factory:
             state = {**state, "head_sha": self.workspace.head()}
         spec, strat = self._spec(), self._strategy()
         attempt = state.get("attempt", 0) + 1
-        model = rules.MODEL_LADDER[state.get("model_tier", 0)]
+        takeover = bool(state.get("architect_takeover"))  # 0.47.0: el Arquitecto programa él mismo
+        model = None if takeover else rules.MODEL_LADDER[state.get("model_tier", 0)]
         failed_before = state.get("behaviors") or state.get("submission_problems")
-        help_text, helped = self._architect_help(state) if failed_before else ("", {})
+        help_text, helped = self._architect_help(state) if failed_before and not takeover else ("", {})
         state = {**state, **helped}
         prompt = (
             f"# Especificación (solo hechos)\n{self._dump(evaluator_view(spec))}\n\n"
@@ -879,7 +886,8 @@ class Factory:
             + help_text
         )
         try:
-            res = self._call("developer", prompt, model=model, cwd=True, write_paths=self._allowed(state))
+            res = self._call("architect_fix" if takeover else "developer", prompt, model=model, cwd=True,
+                             write_paths=self._allowed(state))  # fmt: skip
         except AgentError as exc:
             return {"attempt": attempt - 1, **helped, **self._agent_failure(state, exc, "implement")}
         assert isinstance(res.output, outputs.DeveloperOutput)
@@ -887,9 +895,9 @@ class Factory:
         self.workspace.discard_untracked(scratch_paths(self.workspace.repo))  # mediciones y web construida
         cid = f"C09-{self.config.item}"
         head = self.workspace.commit_all(
-            role="developer",
+            role="architect" if takeover else "developer",
             item=self.config.item,
-            message=f"{self.config.item}: implementación (intento {attempt})",
+            message=f"{self.config.item}: implementación ({'Arquitecto, ' * takeover}intento {attempt})",
             session_id=res.session_id,
             model=res.model,
             contract_ref=f"{cid}@{self.registry.next_version(cid)}",
@@ -1092,6 +1100,17 @@ class Factory:
                 }
             case "fix_test":
                 return {"next": "strategy", "fixing_tests": True}
+            case "escalate" if d.rule_id == "FIX-7" and self._architect_left(state):
+                # 0.47.0 (ARCH-1): agotado el Developer, el Arquitecto toma el código en la misma vuelta,
+                # con el modelo más potente; el orquestador le da los fallos y decide con sus reglas.
+                n = state.get("architect_attempts", 0) + 1
+                why = (f"intento {n} de {self.config.architect_attempts} del Arquitecto",)
+                arch = rules.Decision("allow", "architect_fix", "ARCH-1", why)
+                self._event("architect_takeover", "orchestrator", arch)
+                return {
+                    "next": "implement", "behaviors": behaviors, "previous_failed": failed, "best": best,
+                    "architect_takeover": True, "architect_attempts": n,
+                }  # fmt: skip
             case _:
                 last = "; ".join(f"{f.id}: {f.behavior.model_dump()}" for f in report.payload.findings)[:1500]
                 return {
@@ -1496,6 +1515,16 @@ class Factory:
             "submission_problems": [], "head_sha": best["sha"], "behaviors": best["behaviors"],
             "previous_failed": best["failed"], "contracts_hash": saved.get("contracts_hash", ""),
         }  # fmt: skip
+        # 0.47.0 (ARCH-1): si se bloqueó por agotar al Developer, se reanuda directamente con el Arquitecto
+        if "intentos del Developer agotados" in str(
+            saved.get("escalation_reason", "")
+        ) and self._architect_left(
+            saved  # type: ignore[arg-type]
+        ):
+            fresh = {**fresh, "architect_takeover": True,
+                     "architect_attempts": saved.get("architect_attempts", 0) + 1}  # fmt: skip
+            self._event("architect_takeover", "orchestrator", rules.Decision(
+                "allow", "architect_fix", "ARCH-1", ("se reanuda con el Arquitecto",)))  # fmt: skip
         graph.update_state(config, fresh, as_node="remediate")
         self._event("resumed", "orchestrator", rule="RESUME-1", at="implement", failed=best["failed"])
         return True

@@ -70,3 +70,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 | **Presupuesto de atención** | Si las decisiones pendientes superan un umbral, el Workflow Engine deja de admitir items L3+ nuevos (control de admisión), en lugar de acumular cola |
 | **Medirlo** | Tiempo de decisión y decisiones por item se miden (motor de métricas). Si crecen, es una señal para ajustar las reglas |
 
+
+**El Arquitecto toma el código antes de bloquear (0.47.0, ARCH-1).** Cuando el Developer agota sus intentos (FIX-7), la historia no se bloquea ni espera dos horas: en la misma vuelta, el Arquitecto programa él mismo (rol `architect_fix`, el modelo más potente), con los fallos, el contrato real de las dependencias y el código de la mejor entrega, hasta 2 intentos. El orquestador lo supervisa con las mismas reglas (verificación del QE, volver a la mejor entrega, reglas de merge). Solo si el Arquitecto tampoco lo resuelve se bloquea. Una historia ya bloqueada por agotar al Developer se reanuda directamente con el Arquitecto.
