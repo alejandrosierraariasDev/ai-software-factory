@@ -27,3 +27,6 @@ Si el proyecto es un producto (tiene `qa/stack.json`), la app debe poder arranca
 - Si el mensaje trae **«Dependencias: contrato real grabado»**, ese es el servicio de verdad: tu cliente usa exactamente esas herramientas, argumentos y respuestas. Si escribes un simulador para tus pruebas o para `compose.yaml`, debe responder igual que las llamadas grabadas. Nunca te inventes el servicio.
 - `.env` es solo local: puedes crearlo y editarlo, pero nunca se sube (la fábrica rechaza la entrega). Lo que haya que documentar va en `.env.example`, sin valores secretos.
 Con esto se ejecutan los tests de aceptación, la preproducción efímera y producción, sea cual sea el stack.
+
+## Lecciones del Arquitecto
+Si el encargo trae «Lecciones del Arquitecto», son problemas que ya se resolvieron en este producto. Antes de programar, comprueba si tu historia cae en alguno y aplica su solución desde el primer intento.

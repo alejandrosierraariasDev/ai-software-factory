@@ -56,7 +56,7 @@ from factory.quality.gates import raise_plan_to_floor
 from factory.quality.metrics import factory_metrics
 from factory.quality.presets import write_revisions, written_revisions
 from factory.quality.ratchet import updated_baseline
-from factory.quality.standards import developer_standards, scratch_paths
+from factory.quality.standards import add_lesson, developer_lessons, developer_standards, scratch_paths
 from factory.workspace import GitWorkspace
 
 if TYPE_CHECKING:
@@ -103,6 +103,7 @@ class SliceState(TypedDict, total=False):
     harness_refreshed: bool
     architect_takeover: bool  # 0.47.0: el Arquitecto programa en lugar del Developer
     architect_attempts: int
+    architect_lesson: str  # 0.48.0 (ARCH-2): se apunta en el producto solo si la entrega se fusiona
     contracts_hash: str  # 0.46.1: contratos grabados con que el QE hizo sus pruebas
     discarded: dict[str, Any] | None  # 0.45.2: entrega deshecha por empeorar (FIX-9), para no repetirla
     refresh_tools: list[str]  # 0.45.0: herramientas cuyos scripts rehace el QE (definición más nueva)
@@ -803,6 +804,7 @@ class Factory:
             f"# Especificación (solo hechos)\n{self._dump(evaluator_view(self._spec()))}\n\n"
             f"# Ficheros que puede escribir el Developer\n{self._dump(list(self._allowed(state)))}\n"
             + (f"\n{std}" if (std := developer_standards(self.workspace.repo)) else "")
+            + (f"\n{les}" if (les := developer_lessons(self.workspace.repo)) else "")
             + self._contracts_section()
             + (f"\n# Fallos a corregir\n{self._dump(state['behaviors'])}\n" if state.get("behaviors") else "")
             + (
@@ -861,6 +863,7 @@ class Factory:
             f"# Qué tests escribes tú\n{self._dump(strat.payload.developer_view.model_dump())}\n\n"
             f"# Ficheros que puedes escribir\n{self._dump(list(self._allowed(state)))}\n"
             + (f"\n{std}" if (std := developer_standards(self.workspace.repo)) else "")
+            + (f"\n{les}" if (les := developer_lessons(self.workspace.repo)) else "")
             + (
                 "\n# Dependencias externas (obligatorio): la app lee la URL de cada una de su variable "
                 "de entorno, sin valor fijo en el código; en las pruebas apuntará a otro servidor\n"
@@ -951,9 +954,10 @@ class Factory:
                 "escalation_reason": "Entregas del Developer que no pasan la verificación: "
                 + "; ".join(problems[:20]),
             }
+        lesson = getattr(o, "lesson", "").strip() if takeover else ""
         return {
             **helped, "attempt": attempt, "head_sha": head, "next": "verify", "second_opinion": None,
-            "discarded": None,
+            "discarded": None, **({"architect_lesson": lesson} if lesson else {}),
             "submission_problems": [],
         }  # fmt: skip
 
@@ -1167,6 +1171,9 @@ class Factory:
             from factory.product_template import refresh_managed_files
 
             refresh_managed_files(self.workspace.repo, self.config.product)
+        if lesson := state.get("architect_lesson"):  # ARCH-2: solo lo que funcionó se enseña
+            add_lesson(self.workspace.repo, self.config.item, lesson)
+            self._event("architect_lesson", "orchestrator", file="qa/lecciones-developer.md")
         # La CI del producto evalúa también lo que mide la fábrica (viaja en la rama, firmado).
         evidence = self.workspace.repo / "qa" / "evidence" / f"{self.config.item}.json"
         evidence.parent.mkdir(parents=True, exist_ok=True)

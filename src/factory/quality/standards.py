@@ -93,3 +93,32 @@ def developer_standards(repo: Path) -> str:
             "Lo que dejan estas fases (metrics/, reports/, coverage/…) lo borra la fábrica; no lo declares.",
         ]  # fmt: skip
     return "\n".join(lines) + "\n"
+
+
+LESSONS_FILE = "qa/lecciones-developer.md"  # 0.48.0 (ARCH-2): lo que el Arquitecto enseña al Developer
+LESSONS_LIMIT = 8000
+
+
+def add_lesson(repo: Path, item: str, lesson: str) -> None:
+    """Apunta la lección del Arquitecto en el producto (viaja con la entrega)."""
+    f = repo / LESSONS_FILE
+    f.parent.mkdir(parents=True, exist_ok=True)
+    head = f.read_text(encoding="utf-8") if f.is_file() else (
+        "# Lecciones del Arquitecto para el Developer\n\n"
+        "Cada una salió de un problema que el Developer no resolvió y el Arquitecto sí.\n"
+    )  # fmt: skip
+    f.write_text(f"{head.rstrip()}\n\n## {item}\n{lesson.strip()}\n", encoding="utf-8")
+
+
+def developer_lessons(repo: Path) -> str:
+    """Sección del encargo del Developer con las lecciones del Arquitecto (las últimas)."""
+    f = repo / LESSONS_FILE
+    if not f.is_file():
+        return ""
+    text = f.read_text(encoding="utf-8").strip()
+    if len(text) > LESSONS_LIMIT:
+        text = "…\n" + text[-LESSONS_LIMIT:]
+    return (
+        "# Lecciones del Arquitecto (obligatorio): problemas que ya se resolvieron así; "
+        "si reconoces uno, aplícalo desde el primer intento\n" + text + "\n"
+    )

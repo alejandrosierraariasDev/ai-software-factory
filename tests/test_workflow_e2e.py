@@ -422,3 +422,30 @@ def test_architect_takes_the_code_when_the_developer_runs_out(repo: Path, tmp_pa
     assert [c.role for c in runner.calls if c.role in ("developer", "architect_fix")][-1] == "architect_fix"
     assert any(e["rule_id"] == "ARCH-1" for e in f.registry.events("CALC-1"))
     assert "Factory Architect" in git(repo, "log", "--format=%an", "-n", "10")
+
+
+def test_the_architect_teaches_the_developer_what_it_solved(repo: Path, tmp_path: Path) -> None:
+    """0.48.0 (ARCH-2): la lección del Arquitecto se apunta en el producto y llega al Developer después."""
+    from factory.agents.outputs import ArchitectFixOutput, ArchitectHelpOutput
+    from factory.quality.standards import developer_lessons
+
+    def fix(call: AgentCall) -> ArchitectFixOutput:
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE)
+        return ArchitectFixOutput(
+            files_changed=[FileChange(path="src/calc.py", change="modify")],
+            lesson="Si el QE ve un dato viejo tras refrescar, léelo de la respuesta del paso de datos.",
+        )
+
+    help_ = ArchitectHelpOutput(diagnosis="d", instructions=["i"])
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE)],
+        "architect_help": [help_],
+        "architect_fix": [fix],
+        "qe_verifier": [FAIL, PASS],
+    }
+    f, _ = build(repo, tmp_path, script)
+    f.config.max_attempts = 1
+    assert f.run()["status"] == "merged"
+    taught = developer_lessons(repo)
+    assert "## CALC-1" in taught and "léelo de la respuesta del paso de datos" in taught

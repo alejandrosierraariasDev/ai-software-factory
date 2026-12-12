@@ -68,6 +68,17 @@ class DeveloperOutput(Strict):
     notes: str = argument("")
 
 
+class ArchitectFixOutput(DeveloperOutput):
+    """0.48.0 (ARCH-2): el Arquitecto programa y además enseña al Developer cómo se resuelve."""
+
+    lesson: str = argument(
+        "",
+        description="Lección para el Developer en historias futuras: el tipo de problema, cómo "
+        "reconocerlo y cómo se resuelve, en general (sin nombres de esta historia). "
+        "Vacía solo si no hay nada que enseñar.",
+    )
+
+
 class VerifierOutput(Strict):
     """Juicio del QE verificador sobre resultados ya calculados por la herramienta de tests."""
 
