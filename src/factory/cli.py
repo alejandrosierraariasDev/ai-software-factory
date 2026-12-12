@@ -448,6 +448,7 @@ def cmd_cola(args: argparse.Namespace) -> int:
     import time
 
     from factory.agents.runner import UsageLimitReached
+    from factory.control_plane import board as tablero
     from factory.control_plane.board import AGENT_FIELD, Board
     from factory.control_plane.convlog import ConversationLog
     from factory.control_plane.queue import BUILD_ESCALATED, WorkQueue, resume_at, resume_text
@@ -465,13 +466,28 @@ def cmd_cola(args: argparse.Namespace) -> int:
         log=lambda k, text: convlog.write(k, "tablero", text),
     )
 
+    def recall(key: str) -> int | None:  # la completitud que ya figura en Jira (0.42.7)
+        try:
+            fields = jira.get_issue("po", key).get("fields") or {}  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001 - sin dato, se empieza por lo que valga el estado
+            return None
+        return tablero.parse_label(str(fields.get(agent_field) or ""))[1] if agent_field else None
+
+    board.recall = recall
+
     def run_item(key: str, sources: dict[str, str]) -> tuple[str, str]:
         ns = argparse.Namespace(product=product, item=key, local=False, no_release=False, sources=None,
                                 board=board, convlog=convlog)  # fmt: skip
         session = _Session(ns, need_sources=False)
         releaser = session.releaser()
+
+        def release(item: str) -> ReleaseResult:
+            # en dev: corren las pruebas completas del paso a producción (0.42.7)
+            board.move(item, tablero.RELEASE, "Release (orquestador)", note="pruebas completas en marcha")
+            return releaser.release(item)
+
         status, history = run_with_release(
-            key, sources, run_slice=session.run_slice, release=releaser.release,
+            key, sources, run_slice=session.run_slice, release=release,
             progress=release_progress(registry, key), factory_fix=releaser.factory_fix,
         )  # fmt: skip
         for r in history:
