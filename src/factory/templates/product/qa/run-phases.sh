@@ -38,3 +38,17 @@ PY
 elif [[ -f "qa/evidence/${ITEM}.json" ]]; then
   cp "qa/evidence/${ITEM}.json" "metrics/factory-evidence.json"
 fi
+# Lo que ya han medido las fases manda sobre la evidencia de la fábrica (0.42.8): una medida de
+# respaldo (p. ej. perf_regression_ratio sin referencia) no puede chocar con la medida real.
+if [[ -f metrics/factory-evidence.json ]]; then
+  python3 - <<'PY'
+import glob, json
+path = "metrics/factory-evidence.json"
+measured = set()
+for other in glob.glob("metrics/*.json"):
+    if other != path:
+        measured |= set(json.load(open(other)))
+evidence = {k: v for k, v in json.load(open(path)).items() if k not in measured}
+json.dump(evidence, open(path, "w"), indent=2)
+PY
+fi

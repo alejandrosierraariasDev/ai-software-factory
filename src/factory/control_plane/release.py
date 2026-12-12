@@ -48,8 +48,8 @@ def factory_caused(failures: tuple[str, ...] | list[str], metrics: Mapping[str, 
     # Las líneas «CI: …» del registro explican las gates en rojo; solo cuentan solas si no hay gates
     # (p. ej. un aviso de F6 «no hay referencia» junto al fallo de la resistencia, 0.42.1).
     for f in gates or failures:
-        if "pages" in f.lower():
-            continue
+        if "pages" in f.lower() or "con valores distintos en varios ficheros" in f:
+            continue  # Pages (RELEASE-9) y la evidencia de la fábrica chocando con una medida (0.42.8)
         m = _GATE_FAIL.match(f)
         if m and within_noise(m.group(1), float(m.group(2)), metrics):
             continue
