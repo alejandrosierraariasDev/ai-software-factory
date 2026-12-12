@@ -690,3 +690,27 @@ def test_main_does_not_require_dev_to_be_up_to_date(monkeypatch: Any) -> None:
     products.protect_branches("o/r")
     assert bodies["dev"]["required_status_checks"]["strict"] is True
     assert bodies["main"]["required_status_checks"]["strict"] is False
+
+
+def test_release_qe_is_told_what_the_rules_call_noise() -> None:
+    """FACT-9 (0.43.1): el QE de release rechazó soak_degradation_ratio 0,54 con p95 de 7 ms, que la regla
+    vigente (GATE-3) declara ruido de medida: no se le decía."""
+    from factory.control_plane.release import release_rules
+
+    rules_text = release_rules({"soak_degradation_ratio": 0.535779, "load_p95_ms": 7.13})
+    assert "DENTRO DEL RUIDO" in rules_text["soak_degradation_ratio"]
+    assert "soak_degradation_ratio" not in release_rules({"soak_degradation_ratio": 0.5, "load_p95_ms": 80})
+
+
+def test_qe_rejection_with_green_ci_is_retried_without_agents(tmp_path: Path) -> None:
+    """FACT-9 (0.43.1): el arreglo de un rechazo del QE de release (CI en verde) iba a los agentes, que no
+    tienen nada que cambiar. RELEASE-14: se repite el paso a producción con las reglas vigentes."""
+    gh = FakeGh(GREEN)
+    r, reg, _ = _releaser(gh, [])
+    r.repo = tmp_path
+    reg.log_event("INE-1", "release_gate", {"outcome": "deny"}, "RELEASE-7")
+    reg.log_event(
+        "INE-1", "release_failed", {"pr": "PR-9", "failures": ["soak 0,54"], "fix_item": "INE-1-fix4"}
+    )
+    assert r.factory_fix("INE-1", "INE-1-fix4", ("soak 0,54",))
+    assert any(e["kind"] == "merged" for e in reg.events("INE-1-fix4"))

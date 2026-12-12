@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.43.1 — El QE de release conoce el ruido de medida
+Con la CI de la release de FACT-9 en verde, el QE de release la rechazó por `soak_degradation_ratio = 0,54` con un p95 de 7 ms. La regla vigente (GATE-3) lo declara ruido de medida, pero al QE no se le daban las reglas. El arreglo resultante (FACT-9-fix4) habría ido a los agentes, que no tienen nada que cambiar.
+- Hechos del QE de release: `umbrales_y_reglas` (`release_rules`) con la regla del ruido y, por cada medida relativa de latencia, si está dentro del ruido.
+- `qe_release.md`: lo que las reglas declaran ruido no es motivo de FAIL, ni tampoco el número de intentos del item, que analiza el Delivery Manager.
+- **RELEASE-14:** si el paso a producción lo paró el QE con la CI en verde, el arreglo no va a los agentes. Se espera a la CI del commit actual y se repite el paso a producción con las reglas vigentes. `release_failed` guarda ahora su `detail`.
+- APRENDIZAJE.md: punto 75.
+
 ## 0.43.0 — main no exige «al día» y los arreglos obsoletos se cierran
 Había dos PR del producto que no se podían fusionar:
 - **«Release FACT-9» (dev→main) quedaba «BEHIND».** La protección de main exigía que dev estuviera al día con main, pero cada merge de release deja en main un commit que dev no tiene. Desde la segunda release la PR queda bloqueada; la de FACT-8 hubo que fusionarla a mano.
