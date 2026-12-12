@@ -118,3 +118,49 @@ def test_contract_arriving_mid_story_makes_the_qe_redo_its_tests(
     assert final["status"] == "merged", final.get("escalation_reason")
     assert [c.role for c in runner.calls].count("qe_strategy") == 2
     assert any(e["kind"] == "contracts_synced" for e in f.registry.events("CALC-1"))
+
+
+def test_going_back_to_an_older_delivery_does_not_redo_the_qe_tests_forever(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """0.46.1: volver a la mejor entrega (anterior al contrato) reiniciaba los intentos sin fin."""
+    from factory.control_plane import workflow
+    from tests.conftest import BUGGY_CODE
+    from tests.test_workflow_e2e import FAIL
+
+    store = tmp_path / "productos"
+    monkeypatch.setattr(workflow, "PRODUCTS_DIR", store)
+    post, _ = fake_server()
+    worse = "def add(a, b):\n    raise RuntimeError('roto')\n"
+
+    def buggy_then_contract(call: AgentCall) -> Any:
+        out = developer(BUGGY_CODE)(call)
+        (store / "calc" / "dependencies").mkdir(parents=True)
+        (store / "calc" / "dependencies" / "ine_mcp.json").write_text(
+            json.dumps(record("http://m", [], post=post))
+        )
+        return out
+
+    def writes(code: str) -> Any:
+        def write(call: AgentCall) -> DeveloperOutput:
+            assert call.cwd is not None
+            (call.cwd / "src" / "calc.py").write_text(code)
+            return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+        return write
+
+    script = base_script()
+    script["qe_strategy"] = script["qe_strategy"] * 3
+    script |= {
+        "developer": [buggy_then_contract, writes(worse), writes(GOOD_CODE)],
+        "qe_verifier": [FAIL, FAIL, PASS],
+    }
+    f, runner = build(repo, tmp_path, script)
+    f.config.product = "calc"
+    f.config.max_attempts = 5
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert [c.role for c in runner.calls].count(
+        "qe_strategy"
+    ) == 2  # una vez al empezar y otra con el contrato
+    assert set(read_contracts(repo)) == {"ine_mcp"}  # tras volver atrás, el contrato sigue en la rama

@@ -101,6 +101,7 @@ class SliceState(TypedDict, total=False):
     allowed_paths: list[str]
     stacks: list[str]
     harness_refreshed: bool
+    contracts_hash: str  # 0.46.1: contratos grabados con que el QE hizo sus pruebas
     discarded: dict[str, Any] | None  # 0.45.2: entrega deshecha por empeorar (FIX-9), para no repetirla
     refresh_tools: list[str]  # 0.45.0: herramientas cuyos scripts rehace el QE (definición más nueva)
     stack_attempts: int
@@ -155,6 +156,16 @@ class Factory:
 
     def _allowed(self, state: SliceState) -> tuple[str, ...]:
         return tuple(state.get("allowed_paths") or self.config.allowed_paths)
+
+    def _contracts_hash(self) -> str:
+        """Huella de los contratos grabados del producto (para saber si el QE ya los usó)."""
+        import hashlib
+
+        source = PRODUCTS_DIR / self.config.product / "dependencies"
+        files = sorted(source.glob("*.json")) if self.config.product and source.is_dir() else []
+        if not files:
+            return ""  # sin contratos: nada que rehacer
+        return hashlib.sha256(b"".join(f.name.encode() + f.read_bytes() for f in files)).hexdigest()[:16]
 
     def _sync_contracts(self) -> bool:
         """0.46.0: copia a la rama los contratos reales grabados del producto que guarda la fábrica
@@ -745,8 +756,10 @@ class Factory:
             return {"strategy_attempts": n, "strategy_problems": problems, "next": "strategy"}
         self.workspace.write_hidden_tests(res.output.test_files)
         if state.get("fixing_tests"):  # se corrigió un test: el código no cambia, se vuelve a verificar
-            return {"strategy_attempts": 0, "strategy_problems": [], "fixing_tests": False, "next": "verify"}
+            return {"strategy_attempts": 0, "strategy_problems": [], "fixing_tests": False, "next": "verify",
+                    "contracts_hash": self._contracts_hash()}  # fmt: skip
         return {
+            "contracts_hash": self._contracts_hash(),
             "strategy_attempts": 0,
             "strategy_problems": [],
             "next": "implement",
@@ -824,9 +837,12 @@ class Factory:
         return text, update
 
     def implement(self, state: SliceState) -> SliceState:
-        if self._sync_contracts():  # contrato nuevo: el QE rehace sus pruebas y su doble con él
+        synced = self._sync_contracts()
+        if state.get("contracts_hash", "") != self._contracts_hash():  # el QE aún no lo usó: rehace con él
             self._event("contracts_synced", "orchestrator")
             return {"next": "strategy", "head_sha": self.workspace.head()}
+        if synced:  # volvió a la rama (p. ej. tras volver a una entrega anterior): sin rehacer nada
+            state = {**state, "head_sha": self.workspace.head()}
         spec, strat = self._spec(), self._strategy()
         attempt = state.get("attempt", 0) + 1
         model = rules.MODEL_LADDER[state.get("model_tier", 0)]
@@ -1044,6 +1060,10 @@ class Factory:
                     "lo_que_dijo_el_developer": self._last_submission(),
                 }
                 self.workspace.reset_to(best["sha"])
+                # 0.46.1: la mejor puede ser anterior al contrato grabado; se conserva sin rehacer las
+                # pruebas del QE (ya lo usan): si no, cada vuelta atrás reiniciaba los intentos sin fin.
+                if self._sync_contracts():
+                    best = {**best, "sha": self.workspace.head()}  # el QE ya lo conoce: no rehace nada
                 final = state["attempt"] + 1 >= self.config.max_attempts
                 extra = int(state["attempt"] >= self.config.max_attempts)
                 tier = state.get("model_tier", 0)
@@ -1474,7 +1494,7 @@ class Factory:
             "status": "running", "next": "implement", "resume_at": None, "attempt": 0, "model_tier": 0,
             "extra_rounds": 0, "ci_attempt": 0, "false_claims": 0, "repeated_finding": False,
             "submission_problems": [], "head_sha": best["sha"], "behaviors": best["behaviors"],
-            "previous_failed": best["failed"],
+            "previous_failed": best["failed"], "contracts_hash": saved.get("contracts_hash", ""),
         }  # fmt: skip
         graph.update_state(config, fresh, as_node="remediate")
         self._event("resumed", "orchestrator", rule="RESUME-1", at="implement", failed=best["failed"])
