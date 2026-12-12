@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.45.1 — El kit del QE confía en webs públicas con la cadena incompleta
+FACT-10 se bloqueó, entre otras cosas, por REQ-SRC-2: «el enlace a la tabla del INE responde 200». El kit de los tests ocultos (Python) fallaba con `CERTIFICATE_VERIFY_FAILED`. Causa: www.ine.es no envía el certificado intermedio de la FNMT. Los navegadores lo completan y Python no. El fallo era del entorno, pero contaba como intento del Developer.
+- `docker/qe-kit.Dockerfile`: añade al almacén del sistema y al de certifi los intermedios públicos de Mozilla (CCADB), como hace Firefox (`docker/ca-intermediates.py`). La construcción falla si la descarga llega incompleta. `SSL_CERT_FILE` y `REQUESTS_CA_BUNDLE` apuntan al almacén del sistema.
+- APRENDIZAJE.md: punto 78.
+
 ## 0.45.0 — La prueba de resistencia mide tendencia y memoria
 En la resistencia de FACT-8 y FACT-9 salieron degradaciones del 75 % y el 54 % con un p95 de 7–11 ms. Con solo dos puntos, el principio y el final, no se puede distinguir el ruido de una fuga lenta. Decisión de la persona: medir la tendencia y la memoria a lo largo de la hora.
 - **Preset `k6 v2 (resistencia)`, revisión 2:**
