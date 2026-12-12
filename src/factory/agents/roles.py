@@ -57,6 +57,16 @@ ROLES: dict[str, Role] = {
         Role("architect_gates", "architect_gates.md", outputs.GateProposalOutput, "claude-opus-5-5", "high"),
         Role("architect_stack", "architect_stack.md", outputs.StackDecisionOutput, "claude-opus-5-5", "high"),
         Role("architect_help", "architect_help.md", outputs.ArchitectHelpOutput, "claude-opus-5-5", "high"),
+        # 0.47.0: agotado el Developer, el Arquitecto programa él mismo con el modelo más potente.
+        Role(
+            "architect_fix",
+            "architect_fix.md",
+            outputs.DeveloperOutput,
+            "claude-fable-5-2",
+            "high",
+            allowed_tools=DEVELOPER_TOOLS,
+            timeout_s=3600,
+        ),
         Role(
             "qe_harness",
             "qe_harness.md",

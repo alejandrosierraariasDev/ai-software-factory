@@ -186,7 +186,7 @@ def test_blocked_in_development_resumes_there_with_a_new_version(repo: Path, tmp
     saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
     registry = Registry()
     ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
-    cfg = SliceConfig(item="CALC-1", max_attempts=1)
+    cfg = SliceConfig(item="CALC-1", max_attempts=1, architect_attempts=0)  # sin el Arquitecto (ARCH-1)
     first = FakeRunner(base_script() | {"developer": [developer(BUGGY_CODE)], "qe_verifier": [FAIL]})
     assert Factory(first, registry, ws, cfg).run(checkpointer=saver)["status"] == "escalated"
 
@@ -207,3 +207,30 @@ def test_blocked_in_development_resumes_there_with_a_new_version(repo: Path, tmp
     assert [c.role for c in second.calls][:2] == ["architect_help", "developer"]
     assert "Fallos a corregir" in dev[0].prompt
     assert any(e["data"].get("rule") == "RESUME-1" for e in registry.events("CALC-1"))
+
+
+def test_blocked_for_running_out_of_developer_resumes_with_the_architect(repo: Path, tmp_path: Path) -> None:
+    """0.47.0 (ARCH-1): una versión nueva reanuda con el Arquitecto, sin otros tres intentos del Developer."""
+    from tests.conftest import BUGGY_CODE
+    from tests.test_workflow_e2e import FAIL
+
+    saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
+    registry = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    first = FakeRunner(base_script() | {"developer": [developer(BUGGY_CODE)], "qe_verifier": [FAIL]})
+    cfg0 = SliceConfig(item="CALC-1", max_attempts=1, architect_attempts=0)
+    assert Factory(first, registry, ws, cfg0).run(checkpointer=saver)["status"] == "escalated"
+
+    def fix(call: AgentCall) -> Any:
+        from factory.agents.outputs import DeveloperOutput, FileChange
+
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE)
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    second = FakeRunner(
+        {"architect_fix": [fix], "qe_verifier": [PASS], "po_acceptance": base_script()["po_acceptance"]}
+    )
+    cfg = SliceConfig(item="CALC-1", max_attempts=1)
+    assert Factory(second, registry, ws, cfg).run(checkpointer=saver)["status"] == "merged"
+    assert [c.role for c in second.calls][0] == "architect_fix"
