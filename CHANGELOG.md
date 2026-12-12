@@ -13,6 +13,17 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.47.0 — El Arquitecto toma el código antes de bloquear
+Decisión de la persona: FACT-10 llevaba muchas horas bloqueada tras agotar al Developer (4 de 5 requisitos). Que entre el Arquitecto a desbloquearla y que el orquestador lo supervise de inmediato.
+- **ARCH-1:** agotados los intentos del Developer (FIX-7), el Arquitecto programa él mismo en la misma vuelta, hasta 2 intentos.
+  - Usa el rol nuevo `architect_fix`: `claude-fable-5-2`, esfuerzo alto, mismas herramientas y rutas que el Developer, prompt `architect_fix.md`.
+  - Firma los commits como «Factory Architect».
+  - El orquestador lo supervisa con sus reglas de siempre: verificación, volver a la mejor entrega, merge.
+  - Solo si tampoco lo resuelve se bloquea.
+- **Reanudación:** una historia bloqueada por agotar al Developer se reanuda directamente con el Arquitecto, sin otros tres intentos del Developer.
+- **Configuración y tablero:** `SliceConfig.architect_attempts` (2). En el tablero aparece como «Arquitecto (toma el código)». `control-plane/human-gateway.md` actualizado.
+- APRENDIZAJE.md: punto 82.
+
 ## 0.46.1 — El contrato no reinicia los intentos al volver atrás
 La 0.46.0 rehacía las pruebas del QE cada vez que copiaba el contrato a la rama. Al volver a la mejor entrega (FIX-9), esa entrega era anterior al contrato: se copiaba otra vez, el QE rehacía sus pruebas y los intentos del Developer volvían a cero. FACT-10 podía no acabar nunca.
 - `contracts_hash`: el estado guarda con qué contratos hizo el QE sus pruebas. Solo se rehacen si el contrato es nuevo para el QE.

@@ -388,3 +388,37 @@ def test_discarded_delivery_is_explained_so_it_is_not_repeated(repo: Path, tmp_p
     first, second = prompts["architect_help"]
     assert DISCARDED_NOTE not in first and DISCARDED_NOTE in second and "RuntimeError" in second
     assert DISCARDED_NOTE not in prompts["developer"][0] and DISCARDED_NOTE in prompts["developer"][1]
+
+
+def test_architect_takes_the_code_when_the_developer_runs_out(repo: Path, tmp_path: Path) -> None:
+    """0.47.0 (ARCH-1): agotado el Developer, el Arquitecto programa en la misma vuelta, sin esperar."""
+    from factory.agents.outputs import ArchitectHelpOutput
+
+    def fix(call: AgentCall) -> DeveloperOutput:
+        assert call.cwd is not None and "devuelve 3.5" in call.prompt
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE)
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    def same_bug(call: AgentCall) -> DeveloperOutput:
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(BUGGY_CODE + "\n")
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    def same_bug_again(call: AgentCall) -> DeveloperOutput:
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(BUGGY_CODE + "\n\n")
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    help_ = ArchitectHelpOutput(diagnosis="d", instructions=["i"])
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE), same_bug, same_bug_again],
+        "architect_help": [help_, help_],
+        "architect_fix": [fix],
+        "qe_verifier": [FAIL, FAIL, FAIL, PASS],
+    }
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert [c.role for c in runner.calls if c.role in ("developer", "architect_fix")][-1] == "architect_fix"
+    assert any(e["rule_id"] == "ARCH-1" for e in f.registry.events("CALC-1"))
+    assert "Factory Architect" in git(repo, "log", "--format=%an", "-n", "10")
