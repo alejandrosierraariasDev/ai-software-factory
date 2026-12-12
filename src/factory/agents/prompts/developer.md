@@ -24,5 +24,6 @@ Si el proyecto es un producto (tiene `qa/stack.json`), la app debe poder arranca
 - `GET /health` devuelve 200 cuando la app está lista, y el servicio `app` tiene un `healthcheck` que lo usa.
 - Las dependencias (base de datos, caché…) van como otros servicios del mismo `compose.yaml`, con datos de prueba, **sin secretos reales**.
 - Las **dependencias externas** declaradas (si el mensaje trae «Dependencias externas»): la app lee la URL de cada una de su variable de entorno, sin valor fijo en el código. En `compose.yaml` puedes dar un valor por defecto (`${INE_MCP_URL:-http://…}`), pero en las pruebas la fábrica pondrá otro.
+- Si el mensaje trae **«Dependencias: contrato real grabado»**, ese es el servicio de verdad: tu cliente usa exactamente esas herramientas, argumentos y respuestas. Si escribes un simulador para tus pruebas o para `compose.yaml`, debe responder igual que las llamadas grabadas. Nunca te inventes el servicio.
 - `.env` es solo local: puedes crearlo y editarlo, pero nunca se sube (la fábrica rechaza la entrega). Lo que haya que documentar va en `.env.example`, sin valores secretos.
 Con esto se ejecutan los tests de aceptación, la preproducción efímera y producción, sea cual sea el stack.

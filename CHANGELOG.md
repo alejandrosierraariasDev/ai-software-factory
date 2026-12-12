@@ -13,6 +13,22 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.46.0 — Contrato real grabado de las dependencias
+FACT-10 volvió a bloquearse. El Developer probaba contra un simulador del MCP del INE inventado por él y el QE contra otro inventado por el QE. Cada arreglo dejaba la página sin datos en las pruebas del QE. La causa estaba más atrás: el ticket enlazaba el MCP oficial (`https://github.com/es-ine/mcp`) con un enlace-tarjeta de Jira y la fábrica lo perdía al leerlo. El producto se construyó contra una herramienta, `ine_datos`, que el servicio real no tiene.
+- **Lectura de Jira:** `adf_text` conserva la URL de los enlaces (`link`) y de las tarjetas (`inlineCard`, `blockCard`, `embedCard`).
+- **Grabador:**
+  - `factory.integrations.mcp_record` abre una sesión MCP (Streamable HTTP) y guarda `tools/list` y una serie de llamadas con sus respuestas literales.
+  - Nuevo comando `factory dependencia <url> --llamadas --fuente --arranque --salida`.
+- **Contrato en la fábrica:** el contrato se guarda en `productos/<producto>/dependencies/`, porque el producto solo acepta cambios hechos por la fábrica.
+  - El orquestador lo copia a `qa/dependencies/` de la rama de cada historia, antes de que el QE escriba sus pruebas (`_sync_contracts`).
+  - Si llega con una historia ya a medias, el QE rehace sus pruebas y su doble con él antes del siguiente intento del Developer.
+  - Lo reciben:
+    - el QE, en `contratos_reales_grabados`;
+    - el Developer y el Arquitecto, en «Dependencias: contrato real grabado».
+- **Agentes:** `developer.md`, `qe_strategy.md` y `architect_help.md` cambian. El cliente, el simulador y el doble deben reproducir el contrato y no inventarse el servicio.
+- **ine-explorer:** grabado el MCP oficial (commit 36cba9cd), con el recorrido de los 5 pasos para el IPC (tabla 76125) y los salarios (ETCL, tabla 6030).
+- APRENDIZAJE.md: punto 80.
+
 ## 0.45.2 — Una entrega deshecha se explica, para no repetirla
 FACT-10 gastó cuatro rondas con la misma entrega. La entrega rompía la página entera y FIX-9 la deshizo, como debía. Después, el Arquitecto recibía las notas de esa entrega descartada y veía que el código no las tenía. Diagnosticaba «tus cambios no se integraron» y mandaba aplicarla de nuevo, con lo que la historia acabó bloqueada.
 - Al deshacer (FIX-9), el estado guarda `discarded`: cuántos requisitos dejaba en rojo frente a la mejor, los fallos que provocó y lo que dijo el Developer.

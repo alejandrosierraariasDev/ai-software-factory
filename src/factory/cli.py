@@ -335,6 +335,26 @@ def cmd_conversaciones(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_dependencia(args: argparse.Namespace) -> int:
+    """Graba el contrato real de una dependencia MCP (herramientas y llamadas con sus respuestas) en un
+    fichero JSON para el producto (qa/dependencies/<nombre>.json)."""
+    import json
+
+    from factory.integrations.mcp_record import record
+
+    calls = json.loads(Path(args.llamadas).read_text(encoding="utf-8")) if args.llamadas else []
+    contract = record(args.url, calls, source=args.fuente or "", run=args.arranque or "")
+    out = Path(args.salida)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(contract, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    errors = [c["tool"] for c in contract["calls"] if not c["response"] or "error" in c["response"]
+              or (c["response"].get("result") or {}).get("isError")]  # fmt: skip
+    print(f"{len(contract['tools'])} herramientas y {len(contract['calls'])} llamadas grabadas en {out}")
+    for t in errors:
+        print(f"MAL: la llamada a {t} devolvió un error")
+    return 1 if errors else 0
+
+
 def cmd_desbloquear(args: argparse.Namespace) -> int:
     """Quita el bloqueo de una historia: vuelve a «Por hacer» y la cola la retoma donde se quedó."""
     from factory.control_plane import board as tablero
@@ -739,6 +759,15 @@ def main(argv: list[str] | None = None) -> int:
     de.add_argument("item")
     de.add_argument("--product")
     de.set_defaults(fn=cmd_desbloquear)
+    dp = sub.add_parser("dependencia", help="Graba el contrato real de una dependencia MCP para el producto")
+    dp.add_argument(
+        "url", help="URL MCP (Streamable HTTP) del servicio real, p. ej. http://127.0.0.1:8000/mcp"
+    )
+    dp.add_argument("--llamadas", help="JSON con [{tool, arguments}] a grabar en orden, en una sesión")
+    dp.add_argument("--fuente", help="De dónde sale el servicio (repositorio)")
+    dp.add_argument("--arranque", help="Cómo se arranca el servicio real")
+    dp.add_argument("--salida", required=True, help="Fichero de salida (qa/dependencies/<nombre>.json)")
+    dp.set_defaults(fn=cmd_dependencia)
     pg = sub.add_parser("progreso", help="Completitud de cada subtarea (100 % = desplegada) y bloqueos")
     pg.add_argument("--product")
     pg.set_defaults(fn=cmd_progreso)

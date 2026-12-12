@@ -600,3 +600,17 @@ def test_waiting_for_answers_is_not_retried_with_a_new_version() -> None:
     q, _ = _queue(jira, [])
     q.version = "9.9.9"  # sin escalado de construcción registrado: espera respuestas de una persona
     assert q.retry_on_new_version() == [] and NEEDS_HUMAN in jira.labels_of(key)
+
+
+def test_jira_links_and_cards_keep_their_url() -> None:
+    """0.46.0 (FACT-1): el enlace-tarjeta al MCP oficial del INE se perdía y todos inventaron uno."""
+    from factory.integrations.jira import adf_text
+
+    doc = {"type": "doc", "content": [{"type": "paragraph", "content": [
+        {"type": "text", "text": "el servidor MCP oficial del INE ("},
+        {"type": "inlineCard", "attrs": {"url": "https://github.com/es-ine/mcp"}},
+        {"type": "text", "text": "), ver "},
+        {"type": "text", "text": "la API", "marks": [{"type": "link", "attrs": {"href": "https://www.ine.es/api"}}]},
+    ]}]}  # fmt: skip
+    text = adf_text(doc)
+    assert "(https://github.com/es-ine/mcp)" in text and "la API (https://www.ine.es/api)" in text
