@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.42.9 — El choque de medidas llega al orquestador
+Con 0.42.8, el arreglo de FACT-9 volvió a los agentes. El evaluador sale con «Métrica X con valores distintos en varios ficheros» sin la marca `##[error]`, y `log_errors` no recogía esa línea. El fallo quedó como «gates de paso a pro (main)», sin su porqué, y RELEASE-10 no podía ver que era de la fábrica.
+- `GitHubGateway.log_errors` recoge también esa línea del evaluador.
+- `factory_fix`: si los fallos guardados solo traen el nombre del check en rojo, vuelve a leer la CI de la release, igual que cuando faltan las medidas (RELEASE-12).
+- APRENDIZAJE.md: punto 73.
+
 ## 0.42.8 — Lo que mide una fase manda sobre la evidencia de respaldo
 El paso a producción de FACT-9 se paró con «Métrica perf_regression_ratio con valores distintos en varios ficheros». La evidencia de la fábrica llevaba el 0 de respaldo (GATE-2, cuando aún no había referencia de rendimiento), y F6 ya lo medía de verdad. Es el mismo choque de FACT-8-fix1 (0.41.1), ahora en la evidencia de la historia.
 - `qa/run-phases.sh`: de `metrics/factory-evidence.json` se quita todo lo que ya midieron las fases. La medida real manda.

@@ -637,3 +637,18 @@ def test_release_recognises_dev_already_in_main() -> None:
     r.git = lambda *a: "sha-dev"  # merge-base == head: dev ya está en main
     res = r.release("INE-1")
     assert res.status == "released" and res.rule_id == "RELEASE-13" and gh.tags == ["release-INE-1"]
+
+
+def test_ci_log_keeps_the_evaluator_clash_line() -> None:
+    """FACT-9 (0.42.9): «Métrica X con valores distintos…» no lleva ##[error] y se perdía: sin ese motivo,
+    RELEASE-10 no podía ver que el fallo era de la fábrica."""
+    from factory.integrations.github import GitHubGateway
+
+    log = (
+        "gates\tEvaluate\t2026-12-12T03:00:00.0Z Métrica perf_regression_ratio con valores distintos"
+        " en varios ficheros\n"
+        "gates\tEvaluate\t2026-12-12T03:00:01.0Z ##[error]Process completed with exit code 1."
+    )
+    gh = GitHubGateway("o/r", exec=lambda cmd: log)
+    lines = gh.log_errors([{"name": "g", "bucket": "fail", "link": "https://x/actions/runs/1/job/2"}])
+    assert lines == ["CI: Métrica perf_regression_ratio con valores distintos en varios ficheros"]

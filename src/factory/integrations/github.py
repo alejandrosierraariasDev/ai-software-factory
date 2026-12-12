@@ -173,7 +173,10 @@ class GitHubGateway:
             for line in log.splitlines():
                 text = line.split("\t")[-1]
                 text = re.sub(r"^\S+Z ", "", text).strip()
-                if ("##[error]" in text or "npm error" in text) and "Process completed" not in text:
+                # 0.42.9: el evaluador sale con «Métrica X con valores distintos…» sin marca de error
+                evaluator = text.startswith("Métrica ") and "valores distintos" in text
+                marked = "##[error]" in text or "npm error" in text or evaluator
+                if marked and "Process completed" not in text:
                     text = "CI: " + text.replace("##[error]", "").strip()
                     if text not in out:
                         out.append(text[:300])
