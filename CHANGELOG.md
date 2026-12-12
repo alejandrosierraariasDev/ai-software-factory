@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.44.0 — Si el segundo QE pide escalar, vuelve al Developer
+FACT-10 se bloqueó esperando a una persona con «QE1=PASS QE2=ESCALATE reglas=FAIL» (MERGE-7). El primer QE pedir escalar ya no para la historia (MERGE-2), pero el segundo sí: era incoherente con la premisa de que la persona es el último recurso.
+- **MERGE-8:** si el segundo QE responde ESCALATE, la historia vuelve al Developer con los motivos de las reglas. A la persona solo llega el desacuerdo real entre dos QE y las reglas.
+- `control-plane/human-gateway.md` actualizado.
+- APRENDIZAJE.md: punto 76.
+
 ## 0.43.1 — El QE de release conoce el ruido de medida
 Con la CI de la release de FACT-9 en verde, el QE de release la rechazó por `soak_degradation_ratio = 0,54` con un p95 de 7 ms. La regla vigente (GATE-3) lo declara ruido de medida, pero al QE no se le daban las reglas. El arreglo resultante (FACT-9-fix4) habría ido a los agentes, que no tienen nada que cambiar.
 - Hechos del QE de release: `umbrales_y_reglas` (`release_rules`) con la regla del ruido y, por cada medida relativa de latencia, si está dentro del ruido.

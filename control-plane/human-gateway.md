@@ -25,7 +25,7 @@
 Solo cuando el camino automático se ha agotado:
 - Architect y QE no coinciden tras **3 rondas** sobre el diseño.
 - El Developer agota la escalera completa (2 intentos → modelo más potente → Architect → vuelta a la spec) y sigue fallando.
-- El QE y las reglas discrepan y **un segundo QE** tampoco lo resuelve (merge o release).
+- El QE y las reglas discrepan y **un segundo QE** tampoco lo resuelve (merge o release). Si el segundo QE pide escalar, no llega a la persona: vuelve al Developer con los motivos (MERGE-8, 0.44.0).
 - Una disputa sobre un test que ni la spec ni el PO pueden aclarar.
 - Un fallo trampa no detectado (el QE no es de fiar en ese item).
 - Una excepción que no está en la tabla de reglas del orquestador.

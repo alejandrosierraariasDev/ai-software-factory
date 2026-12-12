@@ -102,6 +102,7 @@ def test_spec_gate_one_correction_then_build_with_warnings() -> None:
         (False, "PASS", "FAIL", "remediate"),
         (True, "FAIL", "FAIL", "escalate"),
         (True, "ESCALATE", None, "remediate"),  # el QE no para la historia: vuelve al Developer
+        (False, "PASS", "ESCALATE", "remediate"),  # FACT-10 (0.44.0): el segundo QE tampoco la para
     ],
 )
 def test_merge_gate_matrix(passed: bool, qe: str, second: str | None, action: str) -> None:
