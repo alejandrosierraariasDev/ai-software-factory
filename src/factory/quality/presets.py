@@ -16,7 +16,9 @@ Cambiar un preset es un cambio MINOR de la metodología.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+import json
+from pathlib import Path
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -62,12 +64,15 @@ class Tool(BaseModel):
     blocking: bool = True  # False: solo informa (no rompe la build)
     settings: dict[str, Any] = Field(default_factory=dict)
     note: str = ""
+    # 0.45.0: sube cuando cambia lo que debe hacer la herramienta; los productos que ya tienen sus scripts
+    # los rehacen (solo esa herramienta) al empezar el siguiente item.
+    revision: int = 1
 
 
 def T(phase: PhaseId, test_type: str, name: str, *metrics: str, stage: StageName = "dev", blocking: bool = True,
-      note: str = "", **settings: Any) -> Tool:  # fmt: skip
+      note: str = "", revision: int = 1, **settings: Any) -> Tool:  # fmt: skip
     return Tool(name=name, test_type=test_type, phase=phase, stage=stage, metrics=metrics, blocking=blocking,
-                settings=settings, note=note)  # fmt: skip
+                settings=settings, note=note, revision=revision)  # fmt: skip
 
 
 # ------------------------------------------------------------------ piezas comunes a todos los stacks
@@ -176,9 +181,19 @@ _K6 = (
         "performance_exhaustive",
         "k6 v2 (resistencia)",
         "soak_degradation_ratio",
+        "soak_memory_growth_ratio",
         stage="main",
+        revision=2,
         duration="≥1h",
         max_degradation=0.10,
+        max_memory_growth=0.10,
+        method=(
+            "Tendencia, no extremos (0.45.0): p95 de cada ventana de 10 min (≥6 ventanas) y memoria residente"
+            " (RSS) del proceso que sirve la app cada minuto durante toda la prueba. Ajusta una recta por"
+            " mínimos cuadrados a cada serie: soak_degradation_ratio = (p95 ajustado al final / p95 ajustado"
+            " al principio) − 1 y soak_memory_growth_ratio = (RSS ajustada al final / RSS ajustada tras el"
+            " calentamiento de 5 min) − 1. Deja las dos series en reports/soak-series.json."
+        ),
     ),
     T(
         "F6",
@@ -463,3 +478,32 @@ def validate_stacks(stacks: list[Stack]) -> list[str]:
     if stacks and set(stacks) <= MOBILE:
         issues.append("una app móvil necesita también el preset de su backend (API, seguridad y rendimiento)")
     return issues
+
+
+def revisions(stacks: list[Stack]) -> dict[str, int]:
+    """Versión vigente de cada herramienta de los stacks (para saber qué scripts rehacer)."""
+    return {t.name: t.revision for t in tools_for(stacks)}
+
+
+def outdated(stacks: list[Stack], written: dict[str, int]) -> list[Tool]:
+    """Herramientas cuya definición es más nueva que la que usó el QE al escribir los scripts del producto
+    (sin registro: todas en su versión 1)."""
+    return [t for t in tools_for(stacks) if t.revision > written.get(t.name, 1)]
+
+
+REVISIONS_FILE = "qa/phases/preset-revisions.json"
+
+
+def written_revisions(repo: Path, stacks: list[str]) -> dict[str, int]:
+    """Versión de cada herramienta con la que el QE escribió los scripts del producto (0.45.0)."""
+    f = repo / REVISIONS_FILE
+    return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+
+
+def write_revisions(repo: Path, stacks: list[str]) -> None:
+    f = repo / REVISIONS_FILE
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(
+        json.dumps(revisions(cast("list[Stack]", stacks)), ensure_ascii=False, indent=2, sort_keys=True)
+        + "\n"
+    )

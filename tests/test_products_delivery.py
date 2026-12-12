@@ -689,3 +689,52 @@ def test_factory_brings_smoke_and_first_delivery_regression(repo: Path, tmp_path
     assert first["perf_regression_ratio"] == 0.0 and first["ui_smoke_failures"] >= 1
     f.registry.save_baseline("product", {"load_p95_ms": 120.0})
     assert "perf_regression_ratio" not in f._factory_evidence(f.config.allowed_paths, state)  # type: ignore[arg-type]
+
+
+# ------------------------------------------------------------------ 0.45.0: harness al día con el preset
+def test_existing_product_gets_only_the_changed_tool_rewritten(repo: Path, tmp_path: Path) -> None:
+    from factory.quality.gates import export_plan, floor_plan
+    from factory.quality.presets import REVISIONS_FILE
+
+    plan = export_plan(floor_plan("calc", ["python"]))
+    plan["gates"] = [g for g in plan["gates"] if g["name"] != "soak_memory_growth_ratio"]  # plan antiguo
+    (repo / "qa").mkdir(exist_ok=True)
+    (repo / "qa" / "gates.json").write_text(json.dumps(plan))
+    (repo / "qa" / "stack.json").write_text(json.dumps({"stacks": ["python"]}))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "producto con scripts antiguos")
+    tasks: list[str] = []
+
+    def harness(call: AgentCall) -> HarnessOutput:
+        tasks.append(call.prompt)
+        return _harness(["python"])(call)
+
+    script = base_script() | {
+        "qe_harness": [harness],
+        "developer": [developer(GOOD_CODE)],
+        "qe_verifier": [PASS],
+    }
+    f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")], product="calc")
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert len(tasks) == 1 and "Actualización del harness" in tasks[0]
+    assert "soak_memory_growth_ratio" in tasks[0]
+    assert "qa/phases/python/F6.sh" in tasks[0] and "qa/phases/python/F1.sh" not in tasks[0]
+    assert json.loads((repo / REVISIONS_FILE).read_text())["k6 v2 (resistencia)"] == 2
+    gates = {g["name"] for g in json.loads((repo / "qa" / "gates.json").read_text())["gates"]}
+    assert "soak_memory_growth_ratio" in gates
+
+
+def test_harness_up_to_date_is_not_rewritten(repo: Path, tmp_path: Path) -> None:
+    from factory.quality.presets import write_revisions
+
+    (repo / "qa").mkdir(exist_ok=True)
+    (repo / "qa" / "stack.json").write_text(json.dumps({"stacks": ["python"]}))
+    write_revisions(repo, ["python"])
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "producto al día")
+    script = base_script() | {"developer": [developer(GOOD_CODE)], "qe_verifier": [PASS]}
+    f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")], product="calc")
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert "qe_harness" not in [c.role for c in f.runner.calls]  # type: ignore[attr-defined]

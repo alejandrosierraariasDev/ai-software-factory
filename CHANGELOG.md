@@ -13,6 +13,22 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.45.0 — La prueba de resistencia mide tendencia y memoria
+En la resistencia de FACT-8 y FACT-9 salieron degradaciones del 75 % y el 54 % con un p95 de 7–11 ms. Con solo dos puntos, el principio y el final, no se puede distinguir el ruido de una fuga lenta. Decisión de la persona: medir la tendencia y la memoria a lo largo de la hora.
+- **Preset `k6 v2 (resistencia)`, revisión 2:**
+  - p95 por ventanas de 10 minutos (al menos 6) y memoria residente del proceso de la app cada minuto.
+  - Una recta por mínimos cuadrados para cada serie.
+  - `soak_degradation_ratio` sale de la recta y no de los extremos.
+  - Métrica nueva: `soak_memory_growth_ratio`.
+  - Las series se guardan en `reports/soak-series.json`.
+- **Suelo:** gate `soak_memory_growth_ratio ≤ 0,10` en el paso a producción.
+- **Harness al día:**
+  - `Tool.revision`. El producto guarda en `qa/phases/preset-revisions.json` con qué versión de cada herramienta se escribieron sus scripts.
+  - Si alguna herramienta es más nueva, el item siguiente empieza con el QE rehaciendo solo esa parte (`_harness_refresh`).
+  - `raise_plan_to_floor` sube el `qa/gates.json` del producto al suelo vigente. Solo añade, nunca relaja.
+- `control-plane/quality-gates.md` actualizado.
+- APRENDIZAJE.md: punto 77.
+
 ## 0.44.0 — Si el segundo QE pide escalar, vuelve al Developer
 FACT-10 se bloqueó esperando a una persona con «QE1=PASS QE2=ESCALATE reglas=FAIL» (MERGE-7). El primer QE pedir escalar ya no para la historia (MERGE-2), pero el segundo sí: era incoherente con la premisa de que la persona es el último recurso.
 - **MERGE-8:** si el segundo QE responde ESCALATE, la historia vuelve al Developer con los motivos de las reglas. A la persona solo llega el desacuerdo real entre dos QE y las reglas.

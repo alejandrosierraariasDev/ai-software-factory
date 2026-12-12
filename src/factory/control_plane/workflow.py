@@ -51,7 +51,9 @@ from factory.control_plane.verifiers.common import VerificationResult, Violation
 from factory.control_plane.verifiers.evidence import derive_requirement_results
 from factory.control_plane.verifiers.spec import priority_quotes_ok
 from factory.quality.container_harness import read_dependencies
+from factory.quality.gates import raise_plan_to_floor
 from factory.quality.metrics import factory_metrics
+from factory.quality.presets import write_revisions, written_revisions
 from factory.quality.ratchet import updated_baseline
 from factory.quality.standards import developer_standards, scratch_paths
 from factory.workspace import GitWorkspace
@@ -88,6 +90,8 @@ class SliceState(TypedDict, total=False):
     escalation_reason: str
     allowed_paths: list[str]
     stacks: list[str]
+    harness_refreshed: bool
+    refresh_tools: list[str]  # 0.45.0: herramientas cuyos scripts rehace el QE (definición más nueva)
     stack_attempts: int
     stack_problems: list[str]
     strategy_problems: list[str]
@@ -315,11 +319,32 @@ class Factory:
         return {"invalid_outputs": n, "next": "escalate", "escalation_reason": f"{d.row_id}: {exc}"}
 
     # ================================================================== arranque del producto
+    def _harness_refresh(self, state: SliceState) -> SliceState:
+        """0.45.0: si la definición de alguna herramienta es más nueva que la que usó el QE al escribir los
+        scripts del producto, el QE rehace solo esa parte antes de seguir (p. ej. la resistencia por
+        tendencia y memoria). Una vez por item."""
+        from factory.quality.presets import outdated
+
+        stack_file = self.workspace.repo / "qa" / "stack.json"
+        if state.get("harness_refreshed") or not stack_file.is_file():
+            return {"next": "strategy"}
+        stacks = json.loads(stack_file.read_text(encoding="utf-8")).get("stacks", [])
+        stale = outdated(stacks, written_revisions(self.workspace.repo, stacks))
+        if not stale:
+            return {"next": "strategy"}
+        return {
+            "next": "harness",
+            "base_sha": state.get("base_sha") or self._start_branch(),
+            "stacks": stacks,
+            "allowed_paths": list(self._allowed(state)),
+            "refresh_tools": [t.name for t in stale],
+        }
+
     def bootstrap(self, state: SliceState) -> SliceState:
         """Primer item: el Architect fija el stack, el QE y el Architect el plan de gates y el QE el harness.
         Todo se comprueba con código antes de aceptarlo; nada de esto lo decide una persona."""
         if not self.config.needs_stack or state.get("stacks"):
-            return {"next": "strategy"}
+            return self._harness_refresh(state)
         from factory.control_plane.gate_planning import plan_gates
         from factory.product_template import refresh_managed_files
         from factory.products import developer_paths_ok
@@ -410,7 +435,7 @@ class Factory:
 
     def harness(self, state: SliceState) -> SliceState:
         """El QE escribe los scripts de cada fase. Paso aparte para reintentarlo sin repetir el stack."""
-        from factory.quality.presets import PHASES, phases_for
+        from factory.quality.presets import PHASES, phases_for, tools_for
 
         repo = self.workspace.repo
         stacks, paths, before = state["stacks"], state["allowed_paths"], state["base_sha"]
@@ -420,21 +445,33 @@ class Factory:
             stage: {ph: [t.model_dump() for t in ts] for ph, ts in phases_for(typed, stage).items() if ts}
             for stage in ("dev", "main")
         }
-        expected = [f"qa/phases/{st}/{ph}.sh" for st in stacks for ph in PHASES]
-        try:
-            hres = self._call(
-                "qe_harness",
-                f"# Stacks\n{self._dump(stacks)}\n\n# Scripts que debes escribir\n{self._dump(expected)}\n\n"
-                f"# Herramientas por paso y fase (preset aprobado)\n{self._dump(tools)}",
-                cwd=True,
-                write_paths=("qa/phases/*",),
+        refresh = list(state.get("refresh_tools") or [])
+        if refresh:  # 0.45.0: solo las herramientas con definición nueva
+            changed_tools = [t for t in tools_for(typed) if t.name in refresh]
+            phases = sorted({t.phase for t in changed_tools})
+            expected = [f"qa/phases/{st}/{ph}.sh" for st in stacks for ph in phases]
+            task = (
+                f"# Stacks\n{self._dump(stacks)}\n\n# Actualización del harness (no lo escribas de cero)\n"
+                "Los scripts de qa/phases/ ya existen y funcionan. Cambia SOLO lo necesario para que estas "
+                "herramientas cumplan su definición nueva (métricas, método y umbrales), sin tocar el resto "
+                f"de pasos:\n{self._dump([t.model_dump() for t in changed_tools])}\n\n"
+                f"# Scripts afectados\n{self._dump(expected)}"
             )
+        else:
+            expected = [f"qa/phases/{st}/{ph}.sh" for st in stacks for ph in PHASES]
+            task = (
+                f"# Stacks\n{self._dump(stacks)}\n\n# Scripts que debes escribir\n{self._dump(expected)}\n\n"
+                f"# Herramientas por paso y fase (preset aprobado)\n{self._dump(tools)}"
+            )
+        try:
+            hres = self._call("qe_harness", task, cwd=True, write_paths=("qa/phases/*",))
         except AgentError as exc:
             return self._agent_failure(state, exc, "harness")
         assert isinstance(hres.output, outputs.HarnessOutput)
         stray = self.workspace.discard_outside("qa/phases/")  # borradores y cachés del agente
         if stray:
             self._event("harness_cleanup", "orchestrator", removed=stray[:50], total=len(stray))
+        write_revisions(repo, stacks)  # qué versión de cada herramienta queda escrita (0.45.0)
         after = self.workspace.commit_all(role="qe_harness", item=self.config.item, message=(
             f"{self.config.item}: harness de calidad (fases del preset)"), session_id=hres.session_id,
             model=hres.model)  # fmt: skip
@@ -453,6 +490,13 @@ class Factory:
                 "base_sha": after,
                 "escalation_reason": "Harness del QE: " + "; ".join(issues),
             }
+        if refresh:
+            # el plan sube al suelo vigente (solo se añaden gates: nunca baja), ahora que hay quien las mida
+            if raise_plan_to_floor(repo / "qa" / "gates.json"):
+                after = self.workspace.commit_all(role="orchestrator", item=self.config.item, message=(
+                    f"{self.config.item}: plan de gates al suelo vigente"), session_id="orchestrator",
+                    model=None)  # fmt: skip
+            return {"next": "strategy", "base_sha": after, "refresh_tools": [], "harness_refreshed": True}
         if self.on_stack:
             self.on_stack(stacks, paths)
         return {"next": "strategy", "base_sha": after, "allowed_paths": paths, "stacks": stacks}
