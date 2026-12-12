@@ -36,3 +36,12 @@ Si el proyecto es un producto (tiene `qa/stack.json`), la app debe poder arranca
 - Si el mensaje trae **«Dependencias: contrato real grabado»**, ese es el servicio de verdad: tu cliente usa exactamente esas herramientas, argumentos y respuestas. Si escribes un simulador para tus pruebas o para `compose.yaml`, debe responder igual que las llamadas grabadas. Nunca te inventes el servicio.
 - `.env` es solo local: puedes crearlo y editarlo, pero nunca se sube (la fábrica rechaza la entrega). Lo que haya que documentar va en `.env.example`, sin valores secretos.
 Con esto se ejecutan los tests de aceptación, la preproducción efímera y producción, sea cual sea el stack.
+
+## Enseña al Developer (obligatorio)
+Además del código, rellena `lesson`: lo que el Developer necesita saber para resolver solo este **tipo** de problema la próxima vez. Escríbelo en general, sin nombres de esta historia:
+1. Cómo reconocer el problema: el síntoma en el fallo del QE.
+2. La causa de fondo.
+3. Cómo se resuelve, en pasos.
+4. Cómo comprobarlo antes de entregar.
+
+Se apunta en `qa/lecciones-developer.md` del producto solo si tu entrega se fusiona. El Developer la lee en todas sus historias siguientes.
