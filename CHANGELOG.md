@@ -13,6 +13,19 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.54.0 — La web publicada se genera con la app viva
+Visto al terminar FACT-10: la web de ine-explorer en GitHub Pages solo mostraba el título. La app monta la página en el servidor consultando el MCP del INE, y Pages publicaba el esqueleto estático. Las pruebas pasaban porque arrancan el servidor en un contenedor; nadie miraba la web publicada. Decisión de la persona: «páginas generadas».
+- **PUB-1, `qa/generate-pages.py`:** nuevo fichero de la fábrica en el producto (MANAGED).
+  - Arranca cada dependencia real con la receta `run` de su contrato (`command`, `env`, `port`, `path`) y la app (`publish.json` `serve`, o `npm start`).
+  - Descarga `pages` (por defecto `/`) y sus recursos con rutas relativas.
+  - **Falla** si la página queda igual al esqueleto o le falta algo de `must_contain`.
+- **`pages.yml`:**
+  - genera las páginas tras construir;
+  - instala uv para arrancar dependencias;
+  - se regenera cada día (cron 06:17 UTC) desde `dev`.
+- **Contrato del MCP del INE:** receta `run` (`uvx --from git+https://github.com/es-ine/mcp@36cba9cd… ine-mcp`, `MCP_TRANSPORT=http`, puerto 8000, `/mcp`). Probado en local: genera la página con datos reales (IPC a octubre de 2026, salarios al 2T 2026).
+- APRENDIZAJE.md: punto 88.
+
 ## 0.53.0 — El despertador
 Aprobado por la persona. Completa WAKE-1 de la 0.50.0: el cron de GitHub apenas se ejecuta, y con todo bloqueado o el cupo en pausa la fábrica se quedaba parada horas.
 - **`fabrica.yml`:** sin trabajo para otra vuelta, el paso «¿Cuándo volver a mirar?» calcula la espera con `factory cola --despertar` y lanza `despertador.yml`.
