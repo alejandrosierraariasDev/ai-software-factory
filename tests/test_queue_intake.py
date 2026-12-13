@@ -592,6 +592,20 @@ def test_watchdog_unblocks_after_two_hours_at_most_twice_per_version() -> None:
     clock[0] += STUCK_S + 60
     assert q.tick().action == "idle" and NEEDS_HUMAN in jira.labels_of(key)  # agotados: espera versión
     assert any("desbloqueo automático tras 2 h" in c for c in jira.comments[key])
+    assert q.next_wake() is None  # WAKE-1: agotados, no hay a qué hora despertar
+
+
+def test_the_queue_says_when_a_blocked_story_will_be_reviewed() -> None:
+    """0.50.0 (WAKE-1): sin trabajo ahora, la cola dice cuándo cumple sus 2 h la primera bloqueada."""
+    from factory.control_plane.queue import STUCK_S
+
+    jira = FakeJira()
+    key = jira.add("Portada", labels=(TRIAGED, NEEDS_HUMAN))
+    q, _ = _queue(jira, [])
+    assert q.next_wake() is None  # sin hora de bloqueo
+    q.blocked_at = lambda k: 1_000.0 if k == key else None
+    q.auto_unblocks = lambda k, v: 0
+    assert q.next_wake() == 1_000.0 + STUCK_S
 
 
 def test_waiting_for_answers_is_not_retried_with_a_new_version() -> None:

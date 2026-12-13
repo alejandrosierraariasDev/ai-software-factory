@@ -375,7 +375,12 @@ class Factory:
         )
         if d.action in ("retry_new_session", "retry_backoff"):
             return {"invalid_outputs": n, "next": retry_to}
-        return {"invalid_outputs": n, "next": "escalate", "escalation_reason": f"{d.row_id}: {exc}"}
+        why = f"{d.row_id}: {exc}"
+        out: SliceState = {"invalid_outputs": n, "next": "escalate", "escalation_reason": why}
+        if state.get("best") and retry_to in ("implement", "verify"):
+            # RESUME-2 (0.50.0): un fallo ajeno en desarrollo no tira lo hecho (se retoma la mejor entrega)
+            out = {**out, "resume_at": "implement"}
+        return out
 
     # ================================================================== arranque del producto
     def _harness_refresh(self, state: SliceState) -> SliceState:
@@ -1526,9 +1531,8 @@ class Factory:
             "previous_failed": best["failed"], "contracts_hash": saved.get("contracts_hash", ""),
         }  # fmt: skip
         # 0.47.0 (ARCH-1): si se bloqueó por agotar al Developer, se reanuda directamente con el Arquitecto
-        if "intentos del Developer agotados" in str(
-            saved.get("escalation_reason", "")
-        ) and self._architect_left(
+        by_developer = "intentos del Developer agotados" in str(saved.get("escalation_reason", ""))
+        if (by_developer or saved.get("architect_takeover")) and self._architect_left(
             saved  # type: ignore[arg-type]
         ):
             fresh = {**fresh, "architect_takeover": True,
