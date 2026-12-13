@@ -115,6 +115,33 @@ class ReleaseResult:
     rule_id: str | None = None
 
 
+DOCS_ATTEMPTS = 2
+DOCS_PATHS = ("README.md", "docs/*")
+DOCS_FILES = ("arquitectura.md", "operacion.md")
+DOCS_SECTIONS = ("Qué hace", "Cómo arrancarla", "Configuración", "Dependencias externas", "Pruebas",
+                 "Estructura del código", "Publicación")  # fmt: skip
+
+
+def docs_problems(repo: Path) -> list[str]:
+    """DOCS-1: lo que el orquestador exige a la documentación (sin opinar de su redacción)."""
+    readme = repo / "README.md"
+    if not readme.is_file():
+        return ["falta README.md"]
+    text = readme.read_text(encoding="utf-8")
+    heads = {ln.lstrip("#").strip().lower() for ln in text.splitlines() if ln.startswith("## ")}
+    out = [f"README.md: falta la sección «## {s}»" for s in DOCS_SECTIONS if s.lower() not in heads]
+    out += [
+        f"falta docs/{f}" for f in ("arquitectura.md", "operacion.md") if not (repo / "docs" / f).is_file()
+    ]
+    pkg = repo / "package.json"
+    if pkg.is_file():
+        scripts = json.loads(pkg.read_text(encoding="utf-8")).get("scripts", {})
+        for name in re.findall(r"npm run ([\w:-]+)", text):
+            if name not in scripts:
+                out.append(f"README.md: «npm run {name}» no existe en package.json")
+    return out
+
+
 @dataclass
 class Releaser:
     registry: Registry
@@ -305,12 +332,85 @@ class Releaser:
         self.notify(f"Arreglo de la fábrica en dev ({fix}); se repite el paso a producción.")
         return True
 
+    # ------------------------------------------------------------------ documentación (DOCS-1, 0.59.0)
+    def document(self, item: str) -> str | None:
+        """Antes de subir la historia completa a pro, el Developer escribe el README y docs/ en
+        `feature/<item>-docs`; el orquestador lo comprueba y lo lleva a dev con la CI en verde.
+        Devuelve None si está hecho (o no aplica) y el motivo si no se pudo."""
+        if self.repo is None or any(e["kind"] == "docs_merged" for e in self.registry.events(item)):
+            return None
+        from factory.agents.outputs import DeveloperOutput
+
+        docs = f"{item}-docs"
+        branch = f"feature/{docs}"
+        self.git("fetch", "--prune", "origin")
+        self.git("checkout", "-B", branch, "origin/dev")
+        role = ROLES["developer_docs"]
+        problems: list[str] = []
+        for _ in range(DOCS_ATTEMPTS):
+            prompt = f"# Historia que pasa a producción\n{item}\n"
+            if problems:
+                prompt += "\n# Tu documentación anterior no pasó la comprobación; corrige esto\n" + "\n".join(
+                    f"- {p}" for p in problems
+                )
+            res = self.runner.run(
+                AgentCall(role=role.name, model=role.model, effort=role.effort, prompt=prompt,
+                          output_model=role.output_model, system_prompt=role.system_prompt(),
+                          allowed_tools=role.allowed_tools, disallowed_tools=role.disallowed_tools,
+                          cwd=self.repo, write_allowed_paths=DOCS_PATHS, timeout_s=role.timeout_s)
+            )  # fmt: skip
+            self._event(item, "agent_call", role=role.name, session=res.session_id, model=res.model)
+            assert isinstance(res.output, DeveloperOutput)
+            problems = docs_problems(self.repo)
+            if not problems:
+                break
+        if problems:
+            d = rules.Decision("deny", "escalate", "DOCS-1", tuple(problems))
+            self._event(item, "docs_failed", d)
+            return "documentación incompleta: " + "; ".join(problems)
+        changed = self.git("status", "--porcelain", "--", "README.md", "docs")
+        outside = [ln[3:] for ln in self.git("status", "--porcelain").splitlines()
+                   if ln and not ln[3:].startswith(("README.md", "docs/"))]  # fmt: skip
+        if outside:
+            self.git("checkout", "--", *outside)  # solo documentación
+        if not changed:
+            self._event(item, "docs_merged", rules.Decision("allow", "docs", "DOCS-1", ("ya estaba al día",)))
+            return None
+        evidence = sorted((self.repo / "qa" / "evidence").glob("*.json"))
+        if evidence:  # el mismo código ya verificado: su evidencia de negocio vale para la documentación
+            (self.repo / "qa" / "evidence" / f"{docs}.json").write_text(
+                json.dumps(
+                    factory_only(evidence[-1], self.repo / "qa" / "gates.json"), indent=2, sort_keys=True
+                )
+                + "\n"
+            )
+        self.git("add", "README.md", "docs", *(["qa/evidence"] if evidence else []))
+        self.git("commit", "-m", f"{docs}: README y documentación del producto (DOCS-1)\n\n"
+                 f"Factory-Role: developer\nFactory-Item: {docs}")  # fmt: skip
+        self.github.push_branch(str(self.repo), branch, item=docs)
+        body = pr_body(docs, "Documentación del producto antes del paso a producción.", [])
+        pr = self.github.find_pr(branch, "dev") or self.github.open_pr(
+            branch, "dev", f"{docs}: documentación", body
+        )
+        checks = self._wait(pr, self.git("rev-parse", branch))
+        red = [c["name"] for c in checks if c["bucket"] not in ("pass", "skipping")]
+        d = rules.Decision("allow" if not red else "deny", "docs", "DOCS-1", tuple(red[:10]))
+        if red:
+            self._event(item, "docs_failed", d, pr=pr)
+            return "la CI de la documentación está en rojo: " + ", ".join(red[:5])
+        self.github.merge(pr, branch, "dev", head_sha=self.git("rev-parse", branch), gate_allows=True)
+        self._event(item, "docs_merged", d, pr=pr)
+        self.notify(f"Documentación del producto en dev (README y docs/). PR: {pr}")
+        return None
+
     # ------------------------------------------------------------------ release
     def release(self, item: str) -> ReleaseResult:
         pre = self._preconditions(item)
         if pre.outcome != "allow":
             self._event(item, "release_blocked", pre)
             return ReleaseResult("blocked", "; ".join(pre.reasons), rule_id=pre.rule_id)
+        if why := self.document(item):
+            return ReleaseResult("blocked", why, rule_id="DOCS-1")
         self.git("fetch", "--prune", "origin")
         head = self.git("rev-parse", "origin/dev")
         if self.git("merge-base", "origin/dev", "origin/main") == head:
