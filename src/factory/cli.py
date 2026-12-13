@@ -550,6 +550,14 @@ def cmd_cola(args: argparse.Namespace) -> int:
     signal.signal(signal.SIGTERM, _interrupt)
     pause_file = s.home / "pausa.json"
     paused_until = json.loads(pause_file.read_text())["hasta"] if pause_file.is_file() else 0.0
+    if args.despertar:  # WAKE-1 (0.50.0): segundos hasta que haya algo que hacer (vacío: nada pendiente)
+        wake = paused_until if time.time() < paused_until else queue.next_wake()
+        wait = "" if wake is None else str(max(60, int(wake - time.time()) + 60))
+        print(f"despertar en {wait} s" if wait else "nada pendiente")
+        if args.github_output and (out := os.environ.get("GITHUB_OUTPUT")):
+            with open(out, "a", encoding="utf-8") as fh:
+                fh.write(f"espera={wait}\n")
+        return 0
     if time.time() < paused_until:
         until = time.strftime("%d/%m %H:%M UTC", time.gmtime(paused_until))
         print(f"En pausa por el cupo de Claude hasta {until}")
@@ -747,6 +755,7 @@ def main(argv: list[str] | None = None) -> int:
     co.add_argument("--product")
     co.add_argument("--una", action="store_true", help="Solo una vuelta")
     co.add_argument("--hay-trabajo", action="store_true", help="Solo dice si hay algo que hacer")
+    co.add_argument("--despertar", action="store_true", help="Solo dice en cuántos segundos volver a mirar")
     co.add_argument("--github-output", action="store_true", help=argparse.SUPPRESS)
     co.add_argument("--minutos", type=int, default=120, help="No empieza tickets nuevos pasado este tiempo")
     co.set_defaults(fn=cmd_cola)

@@ -214,6 +214,22 @@ class WorkQueue:
             retried.append(key)
         return retried
 
+    def next_wake(self) -> float | None:
+        """WAKE-1 (0.50.0): cuándo cumplirá sus 2 h la primera historia bloqueada que el vigilante aún puede
+        desbloquear. El cron de GitHub se salta casi todas las ejecuciones: sin esto, nadie volvía a mirar."""
+        waiting = self.jira.search(
+            "po",
+            f'project = "{self.project}" AND labels = {NEEDS_HUMAN} AND statusCategory != Done',
+            "labels",
+        )
+        times = [
+            since + STUCK_S
+            for issue in waiting
+            if (since := self.blocked_at(issue["key"])) is not None
+            and self.auto_unblocks(issue["key"], self.version) < MAX_AUTO_UNBLOCKS
+        ]
+        return min(times) if times else None
+
     def _stuck(self, key: str) -> bool:
         since = self.blocked_at(key)
         return (
