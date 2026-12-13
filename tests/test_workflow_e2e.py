@@ -449,3 +449,16 @@ def test_the_architect_teaches_the_developer_what_it_solved(repo: Path, tmp_path
     assert f.run()["status"] == "merged"
     taught = developer_lessons(repo)
     assert "## CALC-1" in taught and "léelo de la respuesta del paso de datos" in taught
+
+
+def test_the_verifier_sees_the_test_code_when_something_fails(repo: Path, tmp_path: Path) -> None:
+    """0.49.0 (VER-1): sin el código del test, el verificador no podía decir que el fallo era del test."""
+    from tests.conftest import BUGGY_CODE
+
+    script = base_script() | {"developer": [developer(BUGGY_CODE)], "qe_verifier": [FAIL]}
+    f, runner = build(repo, tmp_path, script)
+    f.config.max_attempts = 1
+    f.config.architect_attempts = 0
+    f.run()
+    prompts = [c.prompt for c in runner.calls if c.role == "qe_verifier"]
+    assert "Código de los tests y de sus dobles" in prompts[0]
