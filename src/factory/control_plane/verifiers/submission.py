@@ -106,13 +106,17 @@ def verify_submission(
     real = git.changed_files(repo, p.base_sha, p.commit_sha)
     declared = {f.path: f.change for f in p.files_changed}
 
-    # 1. files_changed == git diff
-    if declared == real:
+    # 1. files_changed == git diff. El tipo (add/modify) lo sabe git: equivocarlo no es mentir sobre lo
+    # hecho, así que no se rechaza (0.51.0); sí declarar un borrado como otra cosa, o al revés.
+    undeclared = sorted(set(real) - set(declared))
+    phantom = sorted(set(declared) - set(real))
+    wrong = sorted(
+        k for k in set(real) & set(declared)
+        if real[k] != declared[k] and "delete" in (real[k], declared[k])
+    )  # fmt: skip
+    if not (undeclared or phantom or wrong):
         verified.add("payload.files_changed")
     else:
-        undeclared = sorted(set(real) - set(declared))
-        phantom = sorted(set(declared) - set(real))
-        wrong = sorted(k for k in set(real) & set(declared) if real[k] != declared[k])
         v.append(
             Violation(
                 "false_claim",

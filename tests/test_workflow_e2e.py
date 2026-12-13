@@ -138,6 +138,7 @@ def test_failure_then_fix_then_merge(repo: Path, tmp_path: Path) -> None:
 def test_lying_developer_is_escalated(repo: Path, tmp_path: Path) -> None:
     liar = developer(GOOD_CODE, lie=True)
     f, _ = build(repo, tmp_path, base_script() | {"developer": [liar, liar, liar]})
+    f.config.architect_attempts = 0  # sin el Arquitecto (ARCH-1): se bloquea
     final = f.run()
     assert final["status"] == "escalated"
     exceptions = [e["rule_id"] for e in f.registry.events("CALC-1") if e["kind"] == "exception"]
@@ -462,3 +463,25 @@ def test_the_verifier_sees_the_test_code_when_something_fails(repo: Path, tmp_pa
     f.run()
     prompts = [c.prompt for c in runner.calls if c.role == "qe_verifier"]
     assert "Código de los tests y de sus dobles" in prompts[0]
+
+
+def test_the_architect_steps_in_when_the_developer_keeps_misdeclaring(repo: Path, tmp_path: Path) -> None:
+    """0.51.0 (ARCH-1): agotadas las entregas mal declaradas, entra el Arquitecto antes de bloquear.
+    El tipo add/modify mal puesto ya no es una afirmación falsa: lo sabe git."""
+
+    def fix(call: AgentCall) -> DeveloperOutput:
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE)
+        (call.cwd / "tests").mkdir(exist_ok=True)
+        (call.cwd / "tests" / "test_calc.py").write_text(DEV_TEST)
+        return DeveloperOutput(files_changed=[
+            FileChange(path="src/calc.py", change="modify"),  # es nuevo: tipo mal puesto, se acepta
+            FileChange(path="tests/test_calc.py", change="add"),
+        ])  # fmt: skip
+
+    liar = developer(GOOD_CODE, lie=True)
+    script = base_script() | {"developer": [liar, liar, liar], "architect_fix": [fix], "qe_verifier": [PASS]}
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert "architect_fix" in [c.role for c in runner.calls]
