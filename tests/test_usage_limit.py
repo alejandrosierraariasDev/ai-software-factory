@@ -46,6 +46,11 @@ def _utc(ts: float | None) -> str:
         ("You've hit your limit · resets 7:30pm", "2026-12-08 19:30"),
         ("You've hit your weekly limit · resets Dec 12, 5am (Europe/Madrid)", "2026-12-12 04:00"),
         ("You've hit your session limit · resets 3pm (Europe/Madrid)", "2026-12-09 14:00"),  # ya pasó hoy
+        # 0.50.0: el aviso nuevo de Claude Code, que la fábrica trataba como un fallo y bloqueaba la historia
+        (
+            "api_error_status=429; result=You've hit your 5-hour limit · resets 2:30am (UTC)",
+            "2026-12-09 02:30",
+        ),
     ],
 )
 def test_reset_time_is_read_from_the_message(text: str, expected: str) -> None:
@@ -234,3 +239,43 @@ def test_blocked_for_running_out_of_developer_resumes_with_the_architect(repo: P
     cfg = SliceConfig(item="CALC-1", max_attempts=1)
     assert Factory(second, registry, ws, cfg).run(checkpointer=saver)["status"] == "merged"
     assert [c.role for c in second.calls][0] == "architect_fix"
+
+
+def test_a_foreign_failure_in_development_keeps_the_best_delivery(repo: Path, tmp_path: Path) -> None:
+    """0.50.0 (RESUME-2): un fallo ajeno al código (p. ej. el cupo) en desarrollo ya no borra lo hecho."""
+    from factory.agents.runner import AgentError
+    from tests.conftest import BUGGY_CODE
+    from tests.test_workflow_e2e import FAIL
+
+    def down(call: AgentCall) -> Any:
+        raise AgentError("Contenedor terminó con 1", kind="infra")
+
+    saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
+    registry = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    cfg = SliceConfig(item="CALC-1", architect_attempts=0)
+    first = FakeRunner(
+        base_script() | {"developer": [developer(BUGGY_CODE), *[down] * 6], "qe_verifier": [FAIL],
+                         "architect_help": [down] * 6}
+    )  # fmt: skip
+    assert Factory(first, registry, ws, cfg).run(checkpointer=saver)["status"] == "escalated"
+
+    def fix(call: AgentCall) -> Any:
+        from factory.agents.outputs import DeveloperOutput, FileChange
+
+        assert call.cwd is not None and (call.cwd / "src" / "calc.py").read_text() == BUGGY_CODE
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE)
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    second = FakeRunner(
+        {"developer": [fix], "architect_help": base_script().get("architect_help", []) or [_help()],
+         "qe_verifier": [PASS], "po_acceptance": base_script()["po_acceptance"]}
+    )  # fmt: skip
+    assert Factory(second, registry, ws, cfg).run(checkpointer=saver)["status"] == "merged"
+    assert "po" not in [c.role for c in second.calls]  # no vuelve a empezar por el análisis
+
+
+def _help() -> Any:
+    from factory.agents.outputs import ArchitectHelpOutput
+
+    return ArchitectHelpOutput(diagnosis="d", instructions=["i"])

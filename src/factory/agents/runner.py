@@ -68,7 +68,7 @@ class UsageLimitReached(Exception):  # noqa: N818 - no es un fallo del agente: e
 
 
 _LIMIT = re.compile(
-    r"usage limit reached|hit your (?:session |usage |weekly |opus |sonnet )?limit"
+    r"usage limit reached|hit your (?:[\w-]+ )?limit"  # 0.50.0: también «hit your 5-hour limit»
     r"|(?:opus|sonnet|session|weekly) limit|out of usage",
     re.I,
 )

@@ -76,3 +76,8 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **El Arquitecto enseña al Developer (0.48.0, ARCH-2).** Cada vez que el Arquitecto toma el código, entrega también una lección general: cómo reconocer ese tipo de problema, su causa y cómo se resuelve y comprueba. Si su entrega se fusiona, el orquestador la apunta en `qa/lecciones-developer.md` del producto. Desde ahí llega en el encargo del Developer, y en el del Arquitecto que le ayuda, en todas las historias siguientes. Solo se enseña lo que funcionó.
 
 **El verificador ve el código de las pruebas (0.49.0, VER-1).** Cuando algún test falla, el verificador del QE recibe el código de los tests ocultos y de sus dobles. Así puede ver si el fallo está en el propio test y clasificarlo como `test`: entonces FIX-3 lo devuelve al QE para que lo corrija. El Developer y el Arquitecto no ven los tests, así que no pueden arreglarlos.
+
+**Ni el cupo ni un fallo ajeno tiran lo hecho (0.50.0).**
+- El aviso «hit your 5-hour limit» se reconoce como pausa por cupo, no como fallo.
+- RESUME-2: si un fallo ajeno al código bloquea una historia en desarrollo, se guarda su mejor entrega y se retoma desde ahí, con el Arquitecto si ya lo tenía. Antes se borraba el avance y empezaba de cero.
+- WAKE-1: `factory cola --despertar` dice cuándo volver a mirar: al renovarse el cupo o cuando la primera historia bloqueada cumple sus 2 h.

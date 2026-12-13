@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.50.0 — Ni el cupo ni un fallo ajeno tiran lo hecho
+Visto en FACT-10 durante la noche: la cuenta de Claude agotó su cupo de 5 horas en pleno desarrollo. Tres fallos encadenados:
+- **El aviso nuevo, «You've hit your 5-hour limit», no se reconocía.** Se trataba como un fallo del agente (EX-07) y bloqueaba la historia en vez de pausar. `_LIMIT` ahora acepta cualquier «hit your … limit».
+- **RESUME-2: el bloqueo por un fallo ajeno en desarrollo borraba el avance guardado.** No marcaba `resume_at`, y la vuelta siguiente empezaba de cero por el PO. Ahora, con mejor entrega, se marca `resume_at=implement` y se retoma desde ahí; si el Arquitecto ya tenía el código, sigue él.
+- **WAKE-1: nadie volvía a mirar.** El cron de GitHub apenas se ejecuta (3 veces en 2 días) y con todo bloqueado no se lanzaba otra vuelta. `WorkQueue.next_wake()` y `factory cola --despertar` dan cuándo volver a mirar: al renovarse el cupo o cuando la primera historia bloqueada cumple sus 2 h y el vigilante aún puede desbloquearla.
+- **Pendiente:** el despertador en `fabrica.yml` espera la aprobación de la persona.
+- APRENDIZAJE.md: punto 85.
+
 ## 0.49.0 — El verificador ve el código de las pruebas
 FACT-10 se bloqueó dos veces: tres intentos del Developer y cuatro del Arquitecto, todos rechazados en el refresco (REQ-SRC-5).
 - **Causa, reproducida en local con la prueba y el doble del QE:** el test pulsa cualquier botón o enlace cuyo texto contenga «refresc», y el nombre de tabla que el propio test inventa, «Tabla B… (refrescada)», lo contiene. Al refrescar, el test sale de la app hacia ine.es y nunca ve la tabla nueva.
