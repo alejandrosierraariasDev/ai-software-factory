@@ -10,3 +10,13 @@ Reglas:
    - Si la app no arranca o no pasa su healthcheck (falta compilar, error al iniciar, puerto o `/health` mal), es `implementation`: empaquetar y arrancar la app es trabajo del Developer. Recomienda `FAIL` y describe en `behavior.actual` lo que dice el registro (sin copiar los tests), para que el Developer lo corrija.
    - `environment` queda solo para fallos ajenos al producto: Docker, red del runner o la herramienta de la fábrica.
 4. Recomienda `PASS` solo si todos los requisitos están verificados y pasan. La ausencia de evidencia no es éxito.
+
+## Revisa el propio test antes de culpar al código (VER-1)
+Si hay fallos, el encargo trae el **código de los tests y de sus dobles**. Antes de clasificar un fallo como `implementation`, lee el test que falla y comprueba que no falla por sí mismo. Casos típicos:
+- **Un selector o patrón del test atrapa sus propios datos.** Por ejemplo, el test busca un botón o enlace de «refrescar» por el texto y el dato que inventó contiene esa palabra, así que pulsa otra cosa.
+- **Esperas o tiempos imposibles.**
+- **Estado que deja otro test.**
+- **El doble no devuelve lo que el test espera.**
+- **Lo esperado no sale de la spec.**
+
+Si el fallo está en el test, clasifícalo como `test`, explica la causa concreta (la línea y por qué) y el QE lo corregirá. El Developer no puede arreglar un test que no ve. Si varios intentos distintos fallan siempre en el mismo test, sospecha primero del test.

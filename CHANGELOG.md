@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.49.0 — El verificador ve el código de las pruebas
+FACT-10 se bloqueó dos veces: tres intentos del Developer y cuatro del Arquitecto, todos rechazados en el refresco (REQ-SRC-5).
+- **Causa, reproducida en local con la prueba y el doble del QE:** el test pulsa cualquier botón o enlace cuyo texto contenga «refresc», y el nombre de tabla que el propio test inventa, «Tabla B… (refrescada)», lo contiene. Al refrescar, el test sale de la app hacia ine.es y nunca ve la tabla nueva.
+- **El producto lo hacía bien.** El verificador avisó varias veces de que no podía leer los tests, y sin ellos no podía clasificar el fallo como `test`.
+- **VER-1:** si algún test falla, el encargo del verificador incluye el código de los tests ocultos y de sus dobles (`GitWorkspace.hidden_sources`, hasta 60 000 caracteres). `qe_verifier.md` le pide revisar el test antes de culpar al código: selectores que atrapan sus propios datos, tiempos, estado entre tests, el doble y la spec.
+- Un fallo de test lleva a FIX-3: lo corrige el QE.
+- APRENDIZAJE.md: punto 84.
+
 ## 0.48.0 — El Arquitecto enseña al Developer
 Decisión de la persona: que el Arquitecto enseñe al Developer cómo se resuelven estos problemas, para el futuro.
 - **ARCH-2:** el rol `architect_fix` devuelve `ArchitectFixOutput`, el resultado del Developer más `lesson`. La lección explica, en general, cómo reconocer el problema, su causa y cómo se resuelve y comprueba.
