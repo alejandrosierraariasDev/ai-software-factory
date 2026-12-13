@@ -10,6 +10,9 @@ mkdir -p metrics
 stacks=$(python3 -c 'import json;print(" ".join(json.load(open("qa/stack.json"))["stacks"]))')
 for stack in $stacks; do
   for phase in F1 F2 F3 F4 F5 F6 F7 F8; do
+    if [[ "$phase" == F6 && "$stage" == dev && "${QA_PERF_AT_RELEASE:-}" == 1 ]]; then
+      echo "F6 (rendimiento): se mide al pasar la historia completa a pro (REL-2)"; continue
+    fi
     script="qa/phases/${stack}/${phase}.sh"
     if [[ ! -f "$script" ]]; then
       echo "::error::Falta ${script}: el QE debe aplicar el preset de ${stack}"; exit 1

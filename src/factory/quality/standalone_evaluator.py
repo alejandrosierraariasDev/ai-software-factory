@@ -26,6 +26,12 @@ EXIT_OK, EXIT_FAIL, EXIT_STOP_THE_LINE = 0, 1, 3
 # GATE-3 (0.38.0): por debajo de este p95 (ms) los cambios relativos de latencia son ruido de medida.
 LATENCY_NOISE_MS = 50.0
 RELATIVE_LATENCY = {"soak_degradation_ratio": "load_p95_ms", "perf_regression_ratio": "load_p95_ms"}
+# REL-2 (0.56.0): el rendimiento (fase F6) se mide una vez por historia completa, al pasar a pro; en la
+# entrada en pre de cada subtarea (--perf-at-release) no se exige. Costaba 17,5 de los 22 min de la CI.
+PERF_METRICS = frozenset({
+    "load_p95_ms", "load_error_rate", "perf_regression_ratio", "stress_error_rate", "spike_p95_ms",
+    "lighthouse_performance_score", "soak_degradation_ratio", "soak_memory_growth_ratio",
+})  # fmt: skip
 
 
 def within_noise(name: str, value: float, metrics: Mapping[str, float]) -> bool:
@@ -127,6 +133,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--metrics", nargs="*", default=[])
     ap.add_argument("--baseline")
     ap.add_argument("--report", help="Escribe el resultado en JSON")
+    ap.add_argument("--perf-at-release", action="store_true",
+                    help="En dev, el rendimiento se deja para el paso a pro (REL-2)")  # fmt: skip
     a = ap.parse_args(argv)
     with open(a.plan, encoding="utf-8") as fh:
         plan = json.load(fh)
@@ -138,6 +146,11 @@ def main(argv: list[str] | None = None) -> int:
     if a.stage is None:
         ap.error("--stage es obligatorio salvo con --check-plan")
     metrics = load_metrics(a.metrics)
+    if a.perf_at_release and a.stage == "dev":
+        gates = [g for g in plan["gates"] if g["name"] not in PERF_METRICS]
+        ratchets = [r for r in plan.get("ratchets", []) if r["metric"] not in PERF_METRICS]
+        plan = {**plan, "gates": gates, "ratchets": ratchets}
+        print("El rendimiento se mide al pasar la historia completa a pro (REL-2).")
     result = evaluate(plan, a.stage, metrics)
     baseline: dict[str, float] = {}
     if a.baseline:

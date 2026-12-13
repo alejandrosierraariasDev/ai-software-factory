@@ -55,13 +55,15 @@ jobs:
     needs: [stack, plan]
     if: needs.stack.outputs.declared == 'true' && github.base_ref == 'dev'
     runs-on: ubuntu-latest
+    env:
+      QA_PERF_AT_RELEASE: "1"  # REL-2 (0.56.0): el rendimiento, al pasar la historia completa a pro
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - name: Fases del preset (F1–F8)
         run: qa/run-phases.sh dev
       - name: Evaluar gates y trinquetes
-        run: python3 qa/evaluate_gates.py --plan qa/gates.json --stage dev --metrics metrics/*.json --baseline qa/baseline.json --report reports/gates-dev.json
+        run: python3 qa/evaluate_gates.py --plan qa/gates.json --stage dev --perf-at-release --metrics metrics/*.json --baseline qa/baseline.json --report reports/gates-dev.json
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: evidencia-dev, path: "metrics/\nreports/" }

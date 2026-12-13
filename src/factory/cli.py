@@ -172,6 +172,7 @@ class _Session:
             allowed_paths=tuple(product.allowed_paths),
             # Manda el repositorio (dev): el stack solo cuenta si su item llegó a integrarse.
             needs_stack=not (self.repo / "qa" / "stack.json").is_file(),
+            preflight=True,  # PRE-1 (0.56.0)
         )
         import sqlite3
 

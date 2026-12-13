@@ -405,17 +405,12 @@ def test_architect_takes_the_code_when_the_developer_runs_out(repo: Path, tmp_pa
         (call.cwd / "src" / "calc.py").write_text(BUGGY_CODE + "\n")
         return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
 
-    def same_bug_again(call: AgentCall) -> DeveloperOutput:
-        assert call.cwd is not None
-        (call.cwd / "src" / "calc.py").write_text(BUGGY_CODE + "\n\n")
-        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
-
     help_ = ArchitectHelpOutput(diagnosis="d", instructions=["i"])
     script = base_script() | {
-        "developer": [developer(BUGGY_CODE), same_bug, same_bug_again],
-        "architect_help": [help_, help_],
+        "developer": [developer(BUGGY_CODE), same_bug],  # 0.56.0: 2 intentos del Developer
+        "architect_help": [help_],
         "architect_fix": [fix],
-        "qe_verifier": [FAIL, FAIL, FAIL, PASS],
+        "qe_verifier": [FAIL, FAIL, PASS],
     }
     f, runner = build(repo, tmp_path, script)
     final = f.run()
