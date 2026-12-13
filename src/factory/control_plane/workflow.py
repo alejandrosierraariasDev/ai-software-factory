@@ -944,6 +944,17 @@ class Factory:
             )
             nxt = "implement" if d.action == "retry_new_session" else "escalate"
             problems = [f"{v.code}: {v.message}" for v in ver.violations]
+            if nxt == "escalate" and not takeover and self._architect_left(state):
+                # ARCH-1 (0.51.0): también al agotar las entregas mal declaradas, antes de bloquear
+                n = state.get("architect_attempts", 0) + 1
+                why = (f"entregas mal declaradas; Arquitecto {n} de {self.config.architect_attempts}",)
+                self._event("architect_takeover", "orchestrator",
+                            rules.Decision("allow", "architect_fix", "ARCH-1", why))  # fmt: skip
+                return {
+                    **helped, "attempt": attempt - 1, "false_claims": 0,
+                    "head_sha": state.get("head_sha") or state["base_sha"], "next": "implement",
+                    "submission_problems": problems, "architect_takeover": True, "architect_attempts": n,
+                }  # fmt: skip
             return {
                 **helped,
                 # Repetir por una entrega mal declarada no gasta intentos del Developer: esos son para

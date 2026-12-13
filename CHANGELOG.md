@@ -13,6 +13,16 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.51.0 — El Arquitecto entra también ante entregas mal declaradas
+FACT-10 se bloqueó al 30 % tras tres entregas del Developer rechazadas antes de verificarse (EX-03). Se estaba reescribiendo el cliente del MCP inventado. Los rechazos fueron dos:
+- marcó como «nuevos» dos ficheros que ya existían;
+- borró una prueba de integración del cliente antiguo sin declararlo.
+
+Cambios:
+- **El tipo `add`/`modify` lo sabe git:** equivocarlo ya no es una afirmación falsa. Lo siguen siendo un fichero sin declarar, uno inexistente, un borrado mal declarado y los tests borrados sin decirlo.
+- **ARCH-1 se amplía:** al agotar las entregas mal declaradas, el Arquitecto toma el código en la misma vuelta antes de bloquear.
+- APRENDIZAJE.md: punto 86.
+
 ## 0.50.0 — Ni el cupo ni un fallo ajeno tiran lo hecho
 Visto en FACT-10 durante la noche: la cuenta de Claude agotó su cupo de 5 horas en pleno desarrollo. Tres fallos encadenados:
 - **El aviso nuevo, «You've hit your 5-hour limit», no se reconocía.** Se trataba como un fallo del agente (EX-07) y bloqueaba la historia en vez de pausar. `_LIMIT` ahora acepta cualquier «hit your … limit».
