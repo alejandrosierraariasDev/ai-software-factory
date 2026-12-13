@@ -1,10 +1,14 @@
 name: pages
 
-# Fichero de la FÁBRICA: se reescribe en cada arranque de producto. Publica la web estática del producto
-# en GitHub Pages con cada cambio en dev. Cómo se construye lo decide el Arquitecto en qa/publish.json.
+# Fichero de la FÁBRICA: se reescribe en cada arranque de producto. Publica la web del producto en GitHub
+# Pages con cada cambio en dev. Cómo se construye lo decide el Arquitecto en qa/publish.json. Si la app monta
+# sus páginas con dependencias vivas (PUB-1, 0.54.0), qa/generate-pages.py las genera con la app y las
+# dependencias reales, y se regeneran cada día para que los datos sigan al día.
 on:
   push:
     branches: [dev]
+  schedule:
+    - cron: "17 6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -24,6 +28,9 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: dev
+      - uses: astral-sh/setup-uv@v6  # para arrancar dependencias reales (p. ej. con uvx)
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/setup-python@v5
@@ -37,6 +44,8 @@ jobs:
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
           bash -euo pipefail -c "$BUILD"
           test -f "$DIR/index.html" || { echo "::error::La construcción no deja $DIR/index.html"; exit 1; }
+      - name: Generar las páginas con la app viva (PUB-1)
+        run: python3 qa/generate-pages.py "${{ steps.build.outputs.dir }}"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: "${{ steps.build.outputs.dir }}" }
