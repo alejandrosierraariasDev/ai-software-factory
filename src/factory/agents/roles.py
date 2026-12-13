@@ -76,6 +76,16 @@ ROLES: dict[str, Role] = {
             allowed_tools=DEVELOPER_TOOLS,
             timeout_s=3600,
         ),
+        # 0.59.0 (DOCS-1): en el paso de la historia completa a pro, el Developer documenta el producto.
+        Role(
+            "developer_docs",
+            "developer_docs.md",
+            outputs.DeveloperOutput,
+            "claude-sonnet-5-5",
+            "medium",
+            allowed_tools=DEVELOPER_TOOLS,
+            timeout_s=1800,
+        ),
         Role("qe_release", "qe_release.md", outputs.ReleaseVerdictOutput, "claude-opus-5-5", "high"),
         # Otro modelo distinto al del PO que escribió la spec, sin ver el código (aceptación a ciegas).
         Role("po_acceptance", "po_acceptance.md", outputs.AcceptanceOutput, "claude-opus-5-5", "medium"),
