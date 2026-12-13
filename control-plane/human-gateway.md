@@ -106,3 +106,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 - PRE-1: antes de abrir la PR, el orquestador ejecuta F1–F2 en una copia limpia y evalúa sus gates. Si alguna falla, se trata como un rojo de la CI sin esperar a la CI. Si la prueba no se puede hacer, no decide nada.
 - REL-2: el rendimiento (F6) no se exige al entrar en pre cada subtarea; se mide al pasar la historia completa a pro.
 - La publicación en Pages tiene un límite de 20 min.
+
+**Si al PO le falta prueba en la app, la añade el QE (0.57.0, ACCEPT-5).** Visto en FACT-11: el PO rechazaba 3 criterios de la caché (caducidad y fecha de obtención) porque sus pruebas pasaban, pero ninguna contra la app desplegada. El Developer y el Arquitecto no pueden arreglar eso con código. Ahora, si todos los criterios rechazados carecen de prueba en la app, el orquestador devuelve el trabajo al QE con esos criterios, para que añada pruebas de caja negra (y, si dependen del tiempo, una configuración que lo haga observable). Después se vuelve a verificar y el PO revisa otra vez. Máximo 2 veces por historia.
