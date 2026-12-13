@@ -13,6 +13,27 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.56.0 — Vueltas más cortas, a partir de las cifras de la generación
+Medido en FACT-9 a FACT-14 (28 h activas):
+- el Developer se llevó el 46 % (49 intentos de ~16 min);
+- 17 de 29 CI salieron en rojo, con ~27 min por ciclo;
+- F6 (rendimiento) ocupaba 17,5 de los 22 min de cada entrada en pre;
+- el Arquitecto resolvió en 28 min lo que el Developer no había resuelto en 476.
+
+Cambios:
+- **Arquitecto antes:** `max_attempts` del Developer pasa de 3 a 2 antes de que el Arquitecto tome el código (ARCH-1).
+- **PRE-1, prueba previa a la PR** (`control_plane/preflight.py`):
+  - en una copia limpia de la rama, F1 y F2 (estático, licencias, tests, cobertura y mutación, lo que más tumbaba la CI);
+  - sus gates y trinquetes se evalúan con el mismo evaluador que la CI;
+  - en rojo, vuelve al Developer sin abrir PR; si no se puede hacer, decide la CI.
+  - Probado contra ine-explorer real: 2 min 19 s, en verde, y detecta un umbral no alcanzado.
+- **REL-2, rendimiento al pasar la historia completa a pro:**
+  - `run-phases.sh` salta F6 en dev con `QA_PERF_AT_RELEASE=1`;
+  - `evaluate_gates.py --perf-at-release` no exige en dev las gates ni los trinquetes de rendimiento;
+  - en main se exige todo. La entrada en pre pasa de ~22 a ~5 min.
+- **Pages:** límite de 20 min (llegó a tardar 152).
+- APRENDIZAJE.md: punto 90.
+
 ## 0.55.0 — El Arquitecto entra también si el que no acepta es el PO o la CI
 Visto en FACT-11: se bloqueó con «FIX-7: el PO no acepta» sin que el Arquitecto tomara el código. ARCH-1 solo se aplicaba cuando los intentos se agotaban por las pruebas del QE (y tras EX-03).
 - **ARCH-1 en la escalera común (`_ladder`):** cualquier FIX-7 (QE, CI o PO) pasa el código al Arquitecto mientras le queden intentos, y solo después se bloquea.

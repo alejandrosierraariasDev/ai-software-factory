@@ -131,10 +131,11 @@ class SliceConfig:
     product: str = "product"
     allowed_paths: tuple[str, ...] = ("src/*", "tests/*")
     max_rounds: int = 2  # el QE revisa una vez y el PO corrige una vez (SPEC-10)
-    max_attempts: int = 3  # intentos del Developer antes de escalar
+    max_attempts: int = 2  # intentos del Developer antes del Arquitecto (0.56.0: eran 3)
     architect_attempts: int = 2  # 0.47.0 (ARCH-1): después, intentos del Arquitecto en la misma vuelta
     has_design: bool = False
     needs_stack: bool = False  # primer item del producto: el Architect fija el stack y el QE el harness
+    preflight: bool = False  # PRE-1 (0.56.0): F1–F2 y sus gates antes de abrir la PR (en la nube, sí)
 
 
 @dataclass
@@ -1206,6 +1207,16 @@ class Factory:
             session_id="orchestrator",
             model=None,
         )
+        if self.config.preflight:  # PRE-1: lo que más tumba la CI, antes de abrir la PR
+            from factory.control_plane import preflight
+
+            found = preflight.run(self.workspace.repo, self.config.item)
+            self._event("preflight", "orchestrator", ran=found is not None, failures=list(found or ()))
+            if found:
+                pre = DeliveryOutcome(
+                    "ci_failed", detail="Prueba previa a la PR (F1–F2) en rojo", failures=found
+                )
+                return self._after_ci_failure(state, pre, head)
         out = self.pub.deliver(self.config.item, head_sha=head, events=self.registry.events(self.config.item))
         if out.status == "merged":
             self._event("merged", "orchestrator", sha=out.sha, pr=out.pr)
