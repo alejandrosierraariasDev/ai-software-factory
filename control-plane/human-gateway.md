@@ -81,3 +81,7 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 - El aviso «hit your 5-hour limit» se reconoce como pausa por cupo, no como fallo.
 - RESUME-2: si un fallo ajeno al código bloquea una historia en desarrollo, se guarda su mejor entrega y se retoma desde ahí, con el Arquitecto si ya lo tenía. Antes se borraba el avance y empezaba de cero.
 - WAKE-1: `factory cola --despertar` dice cuándo volver a mirar: al renovarse el cupo o cuando la primera historia bloqueada cumple sus 2 h.
+
+**El Arquitecto entra también ante entregas mal declaradas (0.51.0).**
+- Si el Developer agota las entregas que no pasan la comprobación contra git (EX-03), el Arquitecto toma el código antes de bloquear, como con FIX-7.
+- El tipo de cambio (`add`/`modify`) mal puesto ya no es una afirmación falsa: lo sabe git. Sí lo sigue siendo no declarar un fichero, declarar uno inexistente, confundir un borrado o borrar tests sin decirlo.
