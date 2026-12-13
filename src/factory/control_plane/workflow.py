@@ -84,6 +84,7 @@ class SliceState(TypedDict, total=False):
     fixing_tests: bool
     app_tests_needed: list[str]  # ACCEPT-5 (0.57.0): criterios sin prueba contra la app desplegada
     app_tests_requests: int
+    test_fixes: int  # FIX-11 (0.60.0)
     blind: list[dict[str, Any]]
     blind_at: str
     next: str
@@ -126,6 +127,7 @@ class SliceState(TypedDict, total=False):
     architect_escalation: str  # lo último que el Architect pasó al orquestador (HELP-2, 0.36.0)
 
 
+MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas porque el verificador culpa al test
 APP_TESTS_REQUESTS = 2  # ACCEPT-5: veces que el QE puede añadir pruebas en la app por un rechazo del PO
 
 
@@ -1156,8 +1158,25 @@ class Factory:
                     "model_tier": state.get("model_tier", 0) + 1,
                     "repeated_finding": False,
                 }
+            case "fix_test" if state.get("test_fixes", 0) < MAX_TEST_FIXES:
+                fixes = state.get("test_fixes", 0) + 1
+                return {"next": "strategy", "fixing_tests": True, "test_fixes": fixes}
             case "fix_test":
-                return {"next": "strategy", "fixing_tests": True}
+                # FIX-11 (0.60.0): el QE ya rehízo sus pruebas MAX_TEST_FIXES veces y el verificador sigue
+                # culpando al test (FACT-11: 35 min cada vuelta, sin límite). Decide el Arquitecto con el
+                # código: a menudo lo que el test pide es razonable (p. ej. que `npm start` funcione solo).
+                why = (f"{MAX_TEST_FIXES} correcciones del QE sin acabar con el fallo",)
+                if self._architect_left(state):
+                    n = state.get("architect_attempts", 0) + 1
+                    self._event("architect_takeover", "orchestrator",
+                                rules.Decision("allow", "architect_fix", "FIX-11", why))  # fmt: skip
+                    return {
+                        "next": "implement", "behaviors": behaviors, "previous_failed": failed, "best": best,
+                        "architect_takeover": True, "architect_attempts": n,
+                    }  # fmt: skip
+                last = "; ".join(f"{f.id}: {f.behavior.model_dump()}" for f in report.payload.findings)[:1500]
+                return {"next": "escalate", "best": best, "resume_at": "implement",
+                        "escalation_reason": f"FIX-11: {why[0]}. Último fallo: {last}"}  # fmt: skip
             case "escalate" if d.rule_id == "FIX-7" and self._architect_left(state):
                 # 0.47.0 (ARCH-1): agotado el Developer, el Arquitecto toma el código en la misma vuelta,
                 # con el modelo más potente; el orquestador le da los fallos y decide con sus reglas.
@@ -1615,7 +1634,7 @@ class Factory:
         }  # fmt: skip
         # 0.47.0 (ARCH-1): si se bloqueó por agotar al Developer, se reanuda directamente con el Arquitecto
         why = str(saved.get("escalation_reason", ""))
-        by_developer = "intentos del Developer agotados" in why or why.startswith("FIX-7")
+        by_developer = "intentos del Developer agotados" in why or why.startswith(("FIX-7", "FIX-11"))
         if (by_developer or saved.get("architect_takeover")) and self._architect_left(
             saved  # type: ignore[arg-type]
         ):
