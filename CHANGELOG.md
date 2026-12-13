@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.52.0 — La historia completa pasa a producción una sola vez
+Decisión de la persona: las pruebas de rendimiento tardan mucho si se repiten con cada subtarea. Con FACT-1 en 8 partes eran 8 horas solo de resistencia; se pasan una vez, al subir la historia completa a producción.
+- **REL-1:** una parte de una historia troceada (etiqueta `parte-de-…`) termina al fusionarse en pre (dev). No pasa las pruebas largas y queda al 100 % y Finalizada.
+- **`WorkQueue.release_parent`:** cuando todas las partes están en pre, el orquestador ejecuta `run_with_release` para la historia madre una sola vez. Eso incluye las gates de producción, la resistencia y el QE de release. Si falla, abre los arreglos, bloquea la madre y no la repite en cada vuelta.
+- **Sin cambios** para las historias que no se trocean.
+- APRENDIZAJE.md: punto 87.
+
 ## 0.51.0 — El Arquitecto entra también ante entregas mal declaradas
 FACT-10 se bloqueó al 30 % tras tres entregas del Developer rechazadas antes de verificarse (EX-03). Se estaba reescribiendo el cliente del MCP inventado. Los rechazos fueron dos:
 - marcó como «nuevos» dos ficheros que ya existían;
