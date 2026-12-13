@@ -197,6 +197,36 @@ def test_po_rejection_goes_back_to_developer(repo: Path, tmp_path: Path) -> None
     assert evidence["item_acceptance_criteria_verified_on_app_ratio"] == 1.0
 
 
+def test_when_the_po_keeps_rejecting_the_architect_steps_in(repo: Path, tmp_path: Path) -> None:
+    """0.55.0 (ARCH-1): FACT-11 se bloqueó con «FIX-7: el PO no acepta» sin pasar por el Arquitecto."""
+
+    def reject(call: AgentCall) -> AcceptanceOutput:
+        tcs = {tc.spec_trace.acceptance_criterion: tc.id for tc in strategy().payload.test_cases}
+        checks = [_check(ac, tc) for ac, tc in tcs.items()]
+        checks[0] = _check(checks[0].acceptance_criterion, checks[0].evidence_ids[0], "reject")
+        return AcceptanceOutput(checks=checks, verdict="reject")
+
+    def fix(call: AgentCall) -> Any:
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE + "\n")
+        from factory.agents.outputs import DeveloperOutput
+
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    from factory.demo import po_accepts
+
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE)],
+        "architect_fix": [fix],
+        "qe_verifier": [PASS, PASS],
+        "po_acceptance": [reject, po_accepts],
+    }
+    f, _, _ = _factory(repo, tmp_path, script, [DeliveryOutcome("merged")], max_attempts=1)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert "architect_takeover" in [e["kind"] for e in f.registry.events("CALC-1")]
+
+
 # ------------------------------------------------------------------ trinquetes y parada de línea
 
 

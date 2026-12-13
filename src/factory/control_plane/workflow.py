@@ -1246,6 +1246,14 @@ class Factory:
             return {**common, "next": "implement"}
         if d.action == "upgrade_model":
             return {**common, "next": "implement", "model_tier": state.get("model_tier", 0) + 1}
+        if d.rule_id == "FIX-7" and self._architect_left(state):
+            # ARCH-1 (0.55.0): también si lo que no se arregla lo dice la CI o el PO, antes de bloquear
+            n = state.get("architect_attempts", 0) + 1
+            why = (f"{reason}; Arquitecto {n} de {self.config.architect_attempts}",)
+            self._event(
+                "architect_takeover", "orchestrator", rules.Decision("allow", "architect_fix", "ARCH-1", why)
+            )
+            return {**common, "next": "implement", "architect_takeover": True, "architect_attempts": n}
         return {**common, "next": "escalate", "escalation_reason": f"{d.rule_id}: {reason}"}
 
     def _after_ci_failure(self, state: SliceState, out: DeliveryOutcome, head: str) -> SliceState:
@@ -1542,7 +1550,8 @@ class Factory:
             "previous_failed": best["failed"], "contracts_hash": saved.get("contracts_hash", ""),
         }  # fmt: skip
         # 0.47.0 (ARCH-1): si se bloqueó por agotar al Developer, se reanuda directamente con el Arquitecto
-        by_developer = "intentos del Developer agotados" in str(saved.get("escalation_reason", ""))
+        why = str(saved.get("escalation_reason", ""))
+        by_developer = "intentos del Developer agotados" in why or why.startswith("FIX-7")
         if (by_developer or saved.get("architect_takeover")) and self._architect_left(
             saved  # type: ignore[arg-type]
         ):
