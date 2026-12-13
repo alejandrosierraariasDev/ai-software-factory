@@ -90,3 +90,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 - Las partes de una historia troceada terminan al fusionarse en pre (dev), con su verificación y la aceptación del PO; en el tablero quedan al 100 % y Finalizadas.
 - Las pruebas completas del paso a producción (rendimiento, carga, resistencia de una hora y QE de release) se pasan una sola vez, cuando todas las partes están en pre, y la historia madre sube entera a pro (main). Si fallan, se abre el arreglo como siempre y la historia madre queda bloqueada hasta la versión nueva o el vigilante.
 - Las historias que no se trocean siguen igual.
+
+**El despertador (0.53.0, WAKE-1; aprobado por la persona).** Si una vuelta termina sin trabajo inmediato, pero el cupo de Claude está en pausa o hay una historia bloqueada que cumplirá sus 2 h, lanza el flujo `despertador`. Ese flujo espera hasta esa hora, como mucho 5 h 40 min, y relanza la fábrica. Va aparte para no ocupar la fábrica mientras espera, y un despertador nuevo sustituye al anterior. Así no dependemos del cron de GitHub, que se salta casi todas las ejecuciones.
