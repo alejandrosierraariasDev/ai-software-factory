@@ -82,6 +82,8 @@ class SliceState(TypedDict, total=False):
     spec_ok: bool
     spec_violations: list[list[str]]
     fixing_tests: bool
+    app_tests_needed: list[str]  # ACCEPT-5 (0.57.0): criterios sin prueba contra la app desplegada
+    app_tests_requests: int
     blind: list[dict[str, Any]]
     blind_at: str
     next: str
@@ -122,6 +124,9 @@ class SliceState(TypedDict, total=False):
     app_ratio: float
     previous_rejections: list[str]
     architect_escalation: str  # lo último que el Architect pasó al orquestador (HELP-2, 0.36.0)
+
+
+APP_TESTS_REQUESTS = 2  # ACCEPT-5: veces que el QE puede añadir pruebas en la app por un rechazo del PO
 
 
 @dataclass
@@ -738,6 +743,16 @@ class Factory:
                 "\n\n# Tu estrategia anterior no pasó la verificación; corrige esto\n"
                 f"{self._dump(state['strategy_problems'])}"
             )
+        if needed := state.get("app_tests_needed"):  # ACCEPT-5
+            prompt += (
+                "\n\n# El PO no acepta estos criterios porque ninguna prueba los comprueba CONTRA LA APP "
+                "DESPLEGADA (suite blackbox). Añade para cada uno al menos una prueba de caja negra que lo "
+                "compruebe en la app real. Si el comportamiento depende del tiempo (caducidades, horas), "
+                "prepara la app con la configuración que la haga observable (p. ej. una duración corta por "
+                "variable de entorno en el entorno de pruebas); si la app aún no la admite, la prueba debe "
+                "fallar y el Developer la añadirá.\n"
+                f"{self._dump(needed)}"
+            )
         try:
             res = self._call("qe_strategy", prompt)
         except AgentError as exc:
@@ -770,6 +785,7 @@ class Factory:
         self.workspace.write_hidden_tests(res.output.test_files)
         if state.get("fixing_tests"):  # se corrigió un test: el código no cambia, se vuelve a verificar
             return {"strategy_attempts": 0, "strategy_problems": [], "fixing_tests": False, "next": "verify",
+                    "app_tests_needed": [],
                     "contracts_hash": self._contracts_hash()}  # fmt: skip
         return {
             "contracts_hash": self._contracts_hash(),
@@ -1357,6 +1373,19 @@ class Factory:
             d4 = rules.Decision("deny", "retry", "ACCEPT-4", tuple(missed))
             self._event("exception", "orchestrator", d4)
             return {"next": "acceptance", "acceptance_missed": missed}
+        rejected = [a for a, _ in v.rejected if a != "global"]
+        untested = [a for a in rejected if not any(e["criterio"] == a and e["en_la_app"] for e in evidence)]
+        asked = state.get("app_tests_requests", 0)
+        if rejected and untested == rejected and asked < APP_TESTS_REQUESTS:
+            # ACCEPT-5 (0.57.0): el PO rechaza porque nada prueba esos criterios EN LA APP desplegada. No es
+            # fallo del código (el Developer no puede arreglarlo): el QE añade pruebas de caja negra.
+            d5 = rules.Decision("deny", "fix_test", "ACCEPT-5", tuple(untested))
+            self._event("exception", "orchestrator", d5)
+            self._notify(f"El PO no ve probados en la app {', '.join(untested)}: el QE añade esas pruebas.")
+            return {
+                "next": "strategy", "fixing_tests": True, "app_tests_needed": untested,
+                "app_tests_requests": asked + 1, "po_accepted": False, "app_ratio": v.app_ratio,
+            }  # fmt: skip
         behaviors = [
             Behavior(
                 requirement_id=ac, input=obs, expected="aceptado por el PO en la app", actual=obs
@@ -1487,7 +1516,13 @@ class Factory:
         g.add_conditional_edges(
             "acceptance",
             lambda s: s["next"],
-            {"merge": "merge", "implement": "implement", "acceptance": "acceptance", "escalate": "escalate"},
+            {
+                "merge": "merge",
+                "implement": "implement",
+                "acceptance": "acceptance",
+                "strategy": "strategy",
+                "escalate": "escalate",
+            },  # fmt: skip
         )
         g.add_conditional_edges(
             "merge", lambda s: s["next"], {"end": END, "implement": "implement", "escalate": "escalate"}

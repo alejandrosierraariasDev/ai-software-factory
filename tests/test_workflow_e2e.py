@@ -480,3 +480,31 @@ def test_the_architect_steps_in_when_the_developer_keeps_misdeclaring(repo: Path
     final = f.run()
     assert final["status"] == "merged", final.get("escalation_reason")
     assert "architect_fix" in [c.role for c in runner.calls]
+
+
+def test_po_rejection_for_lack_of_tests_on_the_app_goes_to_the_qe(repo: Path, tmp_path: Path) -> None:
+    """0.57.0 (ACCEPT-5): FACT-11 se bloqueó porque nada probaba 3 criterios en la app desplegada; el
+    Developer y el Arquitecto no pueden arreglarlo con código: el QE añade pruebas de caja negra."""
+    from factory.agents.outputs import AcceptanceOutput
+
+    def reject(call: AgentCall) -> AcceptanceOutput:
+        out = po_accepts(call)
+        first = out.checks[0].model_copy(update={"verdict": "reject", "observed": "no se ejecutó en la app"})
+        return AcceptanceOutput(checks=[first, *out.checks[1:]], verdict="reject")
+
+    native = STRATEGY.model_copy(
+        update={"test_files": [f.model_copy(update={"suite": "native"}) for f in STRATEGY.test_files]}
+    )
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE)],
+        "qe_verifier": [PASS, PASS],
+        "qe_strategy": [native, STRATEGY],  # la primera, sin pruebas en la app; la segunda, de caja negra
+        "po_acceptance": [reject, po_accepts],
+    }
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert any(e["rule_id"] == "ACCEPT-5" for e in f.registry.events("CALC-1"))
+    second = [c for c in runner.calls if c.role == "qe_strategy"][1]
+    assert "CONTRA LA APP" in second.prompt
+    assert [c.role for c in runner.calls].count("developer") == 1

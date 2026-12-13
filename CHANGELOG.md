@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.57.0 — Si al PO le falta prueba en la app, la añade el QE
+Visto en FACT-11: el PO rechazó AC-CACHE-2-1, 2-2 y 3-1 porque sus pruebas pasaban, pero ninguna se ejecutaba contra la app desplegada (`en_la_app: false`). El rechazo iba al Developer y luego al Arquitecto, que no pueden arreglarlo con código, y la historia se bloqueaba.
+- **ACCEPT-5:** si todos los criterios rechazados por el PO carecen de prueba en la app, el orquestador vuelve a la estrategia del QE (`fixing_tests`) con la lista (`app_tests_needed`). El QE añade pruebas de caja negra; si el comportamiento depende del tiempo, prepara una configuración que lo haga observable, y si la app no la admite, la prueba falla y la añade el Developer. Después se vuelve a verificar y a pasar por el PO. Máximo 2 veces (`APP_TESTS_REQUESTS`).
+- Prueba e2e: la primera estrategia sin pruebas en la app → el PO rechaza → el QE añade caja negra → se entrega, con un solo intento del Developer.
+- APRENDIZAJE.md: punto 91.
+
 ## 0.56.0 — Vueltas más cortas, a partir de las cifras de la generación
 Medido en FACT-9 a FACT-14 (28 h activas):
 - el Developer se llevó el 46 % (49 intentos de ~16 min);
