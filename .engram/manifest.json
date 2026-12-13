@@ -600,6 +600,14 @@
       "sessions": 1,
       "memories": 1,
       "prompts": 0
+    },
+    {
+      "id": "b24cace1",
+      "created_by": "alex",
+      "created_at": "2026-12-13T21:34:51.61379739Z",
+      "sessions": 1,
+      "memories": 1,
+      "prompts": 0
     }
   ]
 }

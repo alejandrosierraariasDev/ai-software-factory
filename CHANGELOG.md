@@ -13,6 +13,18 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.58.0 — Volver a la mejor entrega solo con las mismas pruebas
+Visto en FACT-11, tras ACCEPT-5:
+- la «mejor» entrega guardada (0 fallos) se había medido con las pruebas anteriores;
+- con las pruebas nuevas del QE, el código tenía 5 fallos (la app no arranca con `npm start` en una copia limpia: no compila antes);
+- FIX-9 vio «empeora» (5 > 0), devolvió el código a la mejor y dio al Arquitecto los fallos viejos del PO;
+- el Arquitecto no cambió nada en 3 intentos y la historia se bloqueó.
+
+Cambios:
+- **FIX-10:** cada «mejor» guarda la huella de las pruebas ocultas con las que se midió (`_tests_hash`). Si al remediar la huella no coincide, se descarta (evento `best_discarded`) y la referencia pasa a ser la entrega actual con sus fallos actuales.
+- Prueba e2e: el QE rehace las pruebas → más fallos que la mejor anterior → no hay FIX-9 y el Developer recibe el fallo nuevo. Sin el arreglo, la prueba falla.
+- APRENDIZAJE.md: punto 92.
+
 ## 0.57.0 — Si al PO le falta prueba en la app, la añade el QE
 Visto en FACT-11: el PO rechazó AC-CACHE-2-1, 2-2 y 3-1 porque sus pruebas pasaban, pero ninguna se ejecutaba contra la app desplegada (`en_la_app: false`). El rechazo iba al Developer y luego al Arquitecto, que no pueden arreglarlo con código, y la historia se bloqueaba.
 - **ACCEPT-5:** si todos los criterios rechazados por el PO carecen de prueba en la app, el orquestador vuelve a la estrategia del QE (`fixing_tests`) con la lista (`app_tests_needed`). El QE añade pruebas de caja negra; si el comportamiento depende del tiempo, prepara una configuración que lo haga observable, y si la app no la admite, la prueba falla y la añade el Developer. Después se vuelve a verificar y a pasar por el PO. Máximo 2 veces (`APP_TESTS_REQUESTS`).
