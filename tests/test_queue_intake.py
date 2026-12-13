@@ -628,3 +628,30 @@ def test_jira_links_and_cards_keep_their_url() -> None:
     ]}]}  # fmt: skip
     text = adf_text(doc)
     assert "(https://github.com/es-ine/mcp)" in text and "la API (https://www.ine.es/api)" in text
+
+
+def test_the_whole_story_goes_to_production_once_all_parts_are_in_pre() -> None:
+    """0.52.0 (REL-1): las partes acaban en pre; las pruebas completas se pasan una vez, con la historia."""
+    jira = FakeJira()
+    parent = jira.add("Web de datos del INE", "Quiero dos cruces…")
+    out = TriageOutput(single=False, slices=[_slice("Cruce IPC"), _slice("Cruce paro", deps=[0])])
+    q, _ = _queue(jira, [out])
+    released: list[str] = []
+    answers = iter([("escalated", "soak en rojo"), ("released", "")])
+
+    def release_parent(key: str) -> tuple[str, str]:
+        released.append(key)
+        return next(answers)
+
+    q.release_parent = release_parent
+    q.tick()
+    q.tick()  # las dos partes, en pre
+    assert released == [] and jira.status("FACT-2") == "Finalizada"
+    q.tick()  # todas en pre: paso a producción de la historia completa, que falla
+    assert released == [parent] and NEEDS_HUMAN in jira.labels_of(parent)
+    assert jira.status(parent) != "Finalizada"
+    q.tick()
+    assert released == [parent]  # bloqueada: no se repite en cada vuelta
+    jira.labels("po", parent, remove=(NEEDS_HUMAN,))  # versión nueva o vigilante
+    assert q.tick().action == "closed_parents" and jira.status(parent) == "Finalizada"
+    assert released == [parent, parent]
