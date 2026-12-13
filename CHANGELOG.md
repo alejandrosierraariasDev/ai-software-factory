@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.55.0 — El Arquitecto entra también si el que no acepta es el PO o la CI
+Visto en FACT-11: se bloqueó con «FIX-7: el PO no acepta» sin que el Arquitecto tomara el código. ARCH-1 solo se aplicaba cuando los intentos se agotaban por las pruebas del QE (y tras EX-03).
+- **ARCH-1 en la escalera común (`_ladder`):** cualquier FIX-7 (QE, CI o PO) pasa el código al Arquitecto mientras le queden intentos, y solo después se bloquea.
+- **Reanudar:** una tarea bloqueada por FIX-7 la retoma el Arquitecto.
+- Prueba: el PO rechaza con un único intento del Developer → entra el Arquitecto y se entrega.
+- APRENDIZAJE.md: punto 89.
+
 ## 0.54.0 — La web publicada se genera con la app viva
 Visto al terminar FACT-10: la web de ine-explorer en GitHub Pages solo mostraba el título. La app monta la página en el servidor consultando el MCP del INE, y Pages publicaba el esqueleto estático. Las pruebas pasaban porque arrancan el servidor en un contenedor; nadie miraba la web publicada. Decisión de la persona: «páginas generadas».
 - **PUB-1, `qa/generate-pages.py`:** nuevo fichero de la fábrica en el producto (MANAGED).

@@ -98,3 +98,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 - El script arranca cada dependencia real con la receta `run` de su contrato grabado y arranca la app (`serve` de `publish.json`; por defecto `npm start`).
 - Después descarga las páginas y sus recursos con rutas relativas y comprueba que no son el esqueleto ni les falta lo de `must_contain`.
 - Se regenera cada día.
+
+**El Arquitecto entra también cuando lo que no se arregla lo dice la CI o el PO (0.55.0, ARCH-1).** Antes solo entraba si los intentos se agotaban por las pruebas del QE. FACT-11 se bloqueó con «FIX-7: el PO no acepta» sin pasar por él. Ahora la escalera común de remediación (QE, CI y PO) da el código al Arquitecto antes de bloquear. Al relanzar una tarea bloqueada por FIX-7, también la retoma él.
