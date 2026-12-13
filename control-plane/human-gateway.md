@@ -92,3 +92,9 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 - Las historias que no se trocean siguen igual.
 
 **El despertador (0.53.0, WAKE-1; aprobado por la persona).** Si una vuelta termina sin trabajo inmediato, pero el cupo de Claude está en pausa o hay una historia bloqueada que cumplirá sus 2 h, lanza el flujo `despertador`. Ese flujo espera hasta esa hora, como mucho 5 h 40 min, y relanza la fábrica. Va aparte para no ocupar la fábrica mientras espera, y un despertador nuevo sustituye al anterior. Así no dependemos del cron de GitHub, que se salta casi todas las ejecuciones.
+
+**La web publicada se genera con la app viva (0.54.0, PUB-1; decisión de la persona: «páginas generadas»).**
+- GitHub Pages solo sirve ficheros fijos. Si la app monta sus páginas con dependencias vivas, el flujo `pages.yml` ejecuta `qa/generate-pages.py`, que es un fichero de la fábrica.
+- El script arranca cada dependencia real con la receta `run` de su contrato grabado y arranca la app (`serve` de `publish.json`; por defecto `npm start`).
+- Después descarga las páginas y sus recursos con rutas relativas y comprueba que no son el esqueleto ni les falta lo de `must_contain`.
+- Se regenera cada día.
