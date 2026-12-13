@@ -85,3 +85,8 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **El Arquitecto entra también ante entregas mal declaradas (0.51.0).**
 - Si el Developer agota las entregas que no pasan la comprobación contra git (EX-03), el Arquitecto toma el código antes de bloquear, como con FIX-7.
 - El tipo de cambio (`add`/`modify`) mal puesto ya no es una afirmación falsa: lo sabe git. Sí lo sigue siendo no declarar un fichero, declarar uno inexistente, confundir un borrado o borrar tests sin decirlo.
+
+**La historia completa pasa a producción una sola vez (0.52.0, REL-1; decisión de la persona).**
+- Las partes de una historia troceada terminan al fusionarse en pre (dev), con su verificación y la aceptación del PO; en el tablero quedan al 100 % y Finalizadas.
+- Las pruebas completas del paso a producción (rendimiento, carga, resistencia de una hora y QE de release) se pasan una sola vez, cuando todas las partes están en pre, y la historia madre sube entera a pro (main). Si fallan, se abre el arreglo como siempre y la historia madre queda bloqueada hasta la versión nueva o el vigilante.
+- Las historias que no se trocean siguen igual.

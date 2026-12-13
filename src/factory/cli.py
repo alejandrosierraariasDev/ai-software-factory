@@ -495,10 +495,27 @@ def cmd_cola(args: argparse.Namespace) -> int:
 
     board.recall = recall
 
+    def is_part(key: str) -> bool:
+        from factory.control_plane.queue import PART_OF
+
+        labels = (jira.get_issue("po", key).get("fields") or {}).get("labels") or []  # type: ignore[attr-defined]
+        return any(str(label).startswith(PART_OF) for label in labels)
+
     def run_item(key: str, sources: dict[str, str]) -> tuple[str, str]:
         ns = argparse.Namespace(product=product, item=key, local=False, no_release=False, sources=None,
                                 board=board, convlog=convlog)  # fmt: skip
         session = _Session(ns, need_sources=False)
+        if is_part(key):  # REL-1 (0.52.0): una parte termina en pre; la historia completa sube a pro
+            return session.run_slice(key, sources), session.last_reason
+        return run_item_released(key, sources, session)
+
+    def run_item_released(
+        key: str, sources: dict[str, str], session: _Session | None = None
+    ) -> tuple[str, str]:
+        if session is None:
+            ns = argparse.Namespace(product=product, item=key, local=False, no_release=False, sources=None,
+                                    board=board, convlog=convlog)  # fmt: skip
+            session = _Session(ns, need_sources=False)
         releaser = session.releaser()
 
         def release(item: str) -> ReleaseResult:
@@ -517,6 +534,15 @@ def cmd_cola(args: argparse.Namespace) -> int:
             last = history[-1]
             reason = "; ".join(x for x in (f"paso a producción: {last.detail}", *last.failures) if x)
         return status, reason
+
+    def release_parent(key: str) -> tuple[str, str]:
+        """REL-1 (0.52.0): todas las partes en pre → pruebas completas una vez y subida a pro."""
+        from factory.integrations.jira import issue_sources
+
+        if not any(e["kind"] == "merged" for e in registry.events(key)):  # sus partes ya están en dev
+            registry.log_event(key, "merged", {"role": "orchestrator", "parts_in_dev": True}, "REL-1")
+        sources = issue_sources(jira.full_issue("po", key), jira)  # type: ignore[attr-defined,arg-type]
+        return run_item_released(key, sources)
 
     def event(item: str, kind: str, payload: dict[str, object]) -> None:
         registry.log_event(item, kind, payload, payload.get("rule_id"))  # type: ignore[arg-type]
@@ -545,6 +571,7 @@ def cmd_cola(args: argparse.Namespace) -> int:
         blocked_at=lambda k: blocked_since(registry, k), diagnose=lambda k: last_block_reason(registry, k),
         auto_unblocks=lambda k, v: sum(1 for e in registry.events(k)
                                        if e["kind"] == "auto_unblock" and e["data"].get("version") == v),
+        release_parent=release_parent,
     )  # fmt: skip
     # GitHub corta la vuelta con SIGTERM: se convierte en interrupción para apuntar el rato trabajado.
     signal.signal(signal.SIGTERM, _interrupt)

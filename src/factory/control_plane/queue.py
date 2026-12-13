@@ -111,6 +111,9 @@ class WorkQueue:
     auto_unblocks: Callable[[str, str], int] = lambda *_: 0  # (clave, versión) → desbloqueos automáticos
     diagnose: Callable[[str], str] = lambda _: ""  # motivo del último bloqueo, del registro
     now: Callable[[], float] = time.time
+    # REL-1 (0.52.0): las partes de una historia troceada terminan en pre (dev); la historia completa pasa una
+    # sola vez las pruebas completas (rendimiento, resistencia, QE de release) y sube a pro (main).
+    release_parent: Callable[[str], tuple[str, str]] | None = None
 
     def __post_init__(self) -> None:
         if self.board is None:  # por defecto, el tablero de la misma pasarela de Jira (sin campo Agente)
@@ -245,6 +248,8 @@ class WorkQueue:
         )
         ready: dict[str, list[str]] = {}
         for p in parents:
+            if NEEDS_HUMAN in _labels(p):  # su paso a producción se bloqueó: espera versión o vigilante
+                continue
             parts = self.jira.search(
                 "po", f'project = "{self.project}" AND labels = "{PART_OF}{p["key"]}"', "status"
             )
@@ -253,13 +258,29 @@ class WorkQueue:
         return ready
 
     def close_parents(self) -> list[str]:
-        closed = self._finished_parents()
-        for key, parts in closed.items():
+        closed: list[str] = []
+        for key, parts in self._finished_parents().items():
             total = self.worked(key) + sum(self.worked(p) for p in parts)
-            self._move(
-                key, tablero.DONE, note=f"{len(parts)} partes terminadas · {duration(total)} de trabajo"
-            )
-        return list(closed)
+            note = f"{len(parts)} partes terminadas · {duration(total)} de trabajo"
+            if self.release_parent is not None:
+                self._say(key, f"Todas las partes están en pre: paso a producción de la historia completa "
+                               f"(pruebas completas). {note}.")  # fmt: skip
+                started = self.clock()
+                try:
+                    status, reason = self.release_parent(key)
+                finally:
+                    self._count(key, started, "build")
+                if status != "released":
+                    self.jira.labels("po", key, add=(NEEDS_HUMAN,))
+                    data = {"role": "orchestrator", "version": self.version, "status": status}
+                    self.event(key, BUILD_ESCALATED, data)
+                    why = reason or f"paso a producción no completado ({status})"
+                    self._say(key, f"BLOQUEADA: {why}\nSe reintentará sola con una versión nueva.")
+                    self._move(key, tablero.BLOCKED, note=tablero.blocked_line(why))
+                    continue
+            self._move(key, tablero.DONE, note=note)
+            closed.append(key)
+        return closed
 
     # ------------------------------------------------------------------ triaje
     def _triage_call(self, key: str, sources: dict[str, str], feedback: list[str]) -> outputs.TriageOutput:
