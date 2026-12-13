@@ -213,5 +213,20 @@ class GitWorkspace:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(f.content, encoding="utf-8")
 
+    def hidden_sources(self, limit: int = 60000) -> str:
+        """0.49.0 (VER-1): el código de los tests ocultos y sus dobles, para que el verificador del QE pueda
+        ver si el fallo está en el propio test. Nunca llega al Developer."""
+        if not self.hidden_dir.is_dir():
+            return ""
+        parts: list[str] = []
+        for f in sorted(self.hidden_dir.rglob("*")):
+            if not f.is_file() or f.suffix not in {".py", ".ts", ".js", ".mjs", ".json", ".sh"}:
+                continue
+            try:
+                parts.append(f"## {f.relative_to(self.hidden_dir)}\n{f.read_text(encoding='utf-8')}")
+            except UnicodeDecodeError:
+                continue
+        return "\n\n".join(parts)[:limit]
+
     def run_hidden(self, strategy: QualityStrategy) -> list[TestResult]:
         return self.harness.run(self.repo, self.hidden_dir, strategy)

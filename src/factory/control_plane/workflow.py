@@ -978,6 +978,9 @@ class Factory:
             f"# Especificación (solo hechos)\n{self._dump(evaluator_view(spec))}\n\n"
             f"# Cambios en el código (git diff)\n{diff[:60000]}"
         )
+        failing = any(r.outcome in ("failed", "error") for r in results)
+        if failing and (src := self.workspace.hidden_sources()):
+            prompt += f"\n\n# Código de los tests y de sus dobles (VER-1; el Developer no lo verá)\n{src}"
         try:
             res = self._call("qe_verifier", prompt, model=judge_model)
         except AgentError as exc:
