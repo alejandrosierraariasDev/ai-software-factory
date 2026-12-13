@@ -100,3 +100,9 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 - Se regenera cada día.
 
 **El Arquitecto entra también cuando lo que no se arregla lo dice la CI o el PO (0.55.0, ARCH-1).** Antes solo entraba si los intentos se agotaban por las pruebas del QE. FACT-11 se bloqueó con «FIX-7: el PO no acepta» sin pasar por él. Ahora la escalera común de remediación (QE, CI y PO) da el código al Arquitecto antes de bloquear. Al relanzar una tarea bloqueada por FIX-7, también la retoma él.
+
+**Vueltas más cortas (0.56.0; decisión de la persona: «aplícalas todas»).** Las cifras salen de FACT-9 a FACT-14: 28 h activas, de las que el Developer se llevó el 46 %; el 59 % de las CI salía en rojo y F6 ocupaba 17,5 de los 22 min de cada entrada en pre.
+- El Developer tiene 2 intentos (antes 3) antes de que el Arquitecto tome el código.
+- PRE-1: antes de abrir la PR, el orquestador ejecuta F1–F2 en una copia limpia y evalúa sus gates. Si alguna falla, se trata como un rojo de la CI sin esperar a la CI. Si la prueba no se puede hacer, no decide nada.
+- REL-2: el rendimiento (F6) no se exige al entrar en pre cada subtarea; se mide al pasar la historia completa a pro.
+- La publicación en Pages tiene un límite de 20 min.

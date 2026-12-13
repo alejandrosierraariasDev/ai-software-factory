@@ -23,6 +23,7 @@ concurrency:
 jobs:
   publicar:
     runs-on: ubuntu-latest
+    timeout-minutes: 20  # 0.56.0: llegó a tardar 152 min atascada
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
