@@ -13,6 +13,20 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.59.0 — El Developer documenta el producto al pasar a producción
+Decisión de la persona: el Developer crea el README y la documentación necesaria (qué hace la aplicación, cómo arrancarla, etc.) en el paso de pre a pro.
+- **DOCS-1:**
+  - **Rol nuevo `developer_docs`** (prompt `developer_docs.md`). Solo escribe `README.md` y `docs/`, y solo con lo que sale del repositorio.
+  - **Cuándo:** en `Releaser.release`, antes de abrir la PR dev → main, `document()` crea `feature/<historia>-docs`.
+  - **README:** secciones Qué hace, Cómo arrancarla, Configuración, Dependencias externas, Pruebas, Estructura del código y Publicación.
+  - **Además:** `docs/arquitectura.md` y `docs/operacion.md`.
+  - **Comprobación del orquestador (`docs_problems`):** que estén las secciones y los ficheros, y que existan los `npm run …` citados. 2 intentos.
+  - **Integración:** la rama pasa la CI de entrada en pre, con la evidencia de negocio del código ya verificado, y se fusiona en dev.
+  - **Una vez por historia:** el evento `docs_merged` evita repetirla en los reintentos. Si no queda completa, el paso a producción se para (DOCS-1).
+- **Pruebas:** comprobación de secciones y comandos, flujo completo con un repositorio git real y parada por documentación incompleta.
+- **Tablero:** etiqueta «Developer (documentación)».
+- APRENDIZAJE.md: punto 93.
+
 ## 0.58.0 — Volver a la mejor entrega solo con las mismas pruebas
 Visto en FACT-11, tras ACCEPT-5:
 - la «mejor» entrega guardada (0 fallos) se había medido con las pruebas anteriores;

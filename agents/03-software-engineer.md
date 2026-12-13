@@ -126,3 +126,10 @@ Todo por tabla de reglas del orquestador, sin LLM decidiendo.
 | Declara "tests passed" sin haberlos ejecutado | El núcleo solo acepta evidencias con `produced_by: ci` y SHA | Las evidencias las firma la CI, no el agente |
 | Cambios fuera de scope (*scope creep*) | Ficheros del diff frente a los componentes de C07 | Un diff fuera de scope dispara C12 |
 | Bucle infinito de remediación | Contador del Workflow Engine | Límite por nivel → reclasificación o escalado |
+
+## Documentación del producto al pasar a producción (DOCS-1, 0.59.0)
+Cuando todas las partes de una historia están en pre y la historia completa va a pasar a pro, el Developer, en el rol `developer_docs`, escribe o actualiza la documentación en la rama `feature/<historia>-docs`:
+- **`README.md`**, con estas secciones: Qué hace, Cómo arrancarla, Configuración, Dependencias externas, Pruebas, Estructura del código y Publicación.
+- **`docs/arquitectura.md`** y **`docs/operacion.md`**.
+
+Solo puede escribir `README.md` y `docs/`, y todo debe salir del repositorio. El orquestador comprueba que estén las secciones y los ficheros, y que los `npm run …` citados existan. Tiene 2 intentos. Después, la rama pasa la CI de entrada en pre y se fusiona en dev. Solo entonces se abre la PR dev → main. Si la documentación no queda completa, el paso a producción se para con el motivo (DOCS-1).
