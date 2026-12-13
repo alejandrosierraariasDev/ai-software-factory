@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.60.0 — Límite a las correcciones de pruebas del QE
+Visto en FACT-11: el verificador culpaba al test (FIX-3) y el QE rehacía sus pruebas una y otra vez, unos 35 min cada vuelta. FIX-3 no tenía límite, aunque estaba apuntado como riesgo desde FACT-15.
+- **FIX-11:** el QE puede corregir sus pruebas `MAX_TEST_FIXES = 2` veces (`test_fixes` en el estado). A la tercera, decide el Arquitecto, que toma el código con los fallos (ARCH-1). Si no le quedan intentos, se bloquea con FIX-11 y la siguiente versión lo retoma con el Arquitecto.
+- Prueba e2e: tres fallos atribuidos al test → 2 correcciones del QE → el Arquitecto → se entrega. Sin el arreglo, el QE sigue corrigiendo.
+- APRENDIZAJE.md: punto 94.
+
 ## 0.59.0 — El Developer documenta el producto al pasar a producción
 Decisión de la persona: el Developer crea el README y la documentación necesaria (qué hace la aplicación, cómo arrancarla, etc.) en el paso de pre a pro.
 - **DOCS-1:**

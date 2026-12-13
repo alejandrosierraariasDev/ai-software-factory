@@ -563,3 +563,35 @@ def test_new_qe_tests_do_not_send_the_code_back_to_an_older_best(repo: Path, tmp
     assert final["status"] == "merged", final.get("escalation_reason")
     kinds = [(e["kind"], e.get("rule_id")) for e in f.registry.events("CALC-1")]
     assert ("remediation", "FIX-9") not in kinds and ("best_discarded", None) in kinds
+
+
+def test_qe_test_fixes_are_capped_then_the_architect_decides(repo: Path, tmp_path: Path) -> None:
+    """0.60.0 (FIX-11): en FACT-11 el QE rehacía sus pruebas sin límite (35 min cada vuelta)."""
+
+    test_fault = VerifierOutput(
+        recommendation="FAIL",
+        findings=[
+            EvidenceFinding(
+                id="FIND-1", test_id="TC-CALC-1", severity="high", root_cause_phase="test",
+                behavior=Behavior(requirement_id="REQ-CALC-1", input="npm start", expected="arranca",
+                                  actual="no arranca sin compilar"),
+            )
+        ],
+    )  # fmt: skip
+
+    def arch(call: AgentCall) -> DeveloperOutput:
+        assert call.cwd is not None and "no arranca sin compilar" in call.prompt
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE + "\n")
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE)],
+        "qe_strategy": [STRATEGY] * 3,  # la primera y 2 correcciones; ni una más
+        "qe_verifier": [test_fault, test_fault, test_fault, PASS],
+        "architect_fix": [arch],
+    }
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert [c.role for c in runner.calls].count("qe_strategy") == 3
+    assert any(e["rule_id"] == "FIX-11" for e in f.registry.events("CALC-1"))
