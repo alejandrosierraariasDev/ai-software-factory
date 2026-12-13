@@ -508,3 +508,58 @@ def test_po_rejection_for_lack_of_tests_on_the_app_goes_to_the_qe(repo: Path, tm
     second = [c for c in runner.calls if c.role == "qe_strategy"][1]
     assert "CONTRA LA APP" in second.prompt
     assert [c.role for c in runner.calls].count("developer") == 1
+
+
+def test_new_qe_tests_do_not_send_the_code_back_to_an_older_best(repo: Path, tmp_path: Path) -> None:
+    """0.58.0 (FIX-10): en FACT-11 la «mejor» entrega (0 fallos) se midió con las pruebas viejas; con las
+    nuevas del QE había 5, FIX-9 volvía a ella con los fallos viejos y el Arquitecto no veía los nuevos."""
+
+    from factory.agents.outputs import AcceptanceOutput, ArchitectHelpOutput
+
+    def fixes_both(call: AgentCall) -> DeveloperOutput:
+        assert call.cwd is not None and "no está en caché" in call.prompt  # ve el fallo NUEVO
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE + "\nadd.cached = True\n")
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    def good(call: AgentCall) -> DeveloperOutput:
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE)
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    def reject(call: AgentCall) -> AcceptanceOutput:
+        out = po_accepts(call)
+        first = out.checks[0].model_copy(update={"verdict": "reject", "observed": "no se ejecutó en la app"})
+        return AcceptanceOutput(checks=[first, *out.checks[1:]], verdict="reject")
+
+    stricter = HIDDEN_TESTS.replace("assert add(2, 3) == 5", "assert add(2, 3) == 5 and add.cached").replace(
+        "        add(2.5, 1)", "        add(2.5, 1)\n    assert add.cached"
+    )
+    native = STRATEGY.model_copy(
+        update={"test_files": [f.model_copy(update={"suite": "native"}) for f in STRATEGY.test_files]}
+    )
+    new_tests = STRATEGY.model_copy(
+        update={"test_files": [HiddenTestFile(path="test_calc_hidden.py", content=stricter)]}
+    )
+    not_cached = VerifierOutput(
+        recommendation="FAIL",
+        findings=[
+            EvidenceFinding(
+                id="FIND-9", test_id="TC-CALC-1", severity="high", root_cause_phase="implementation",
+                behavior=Behavior(requirement_id="REQ-CALC-1", input="add(2, 3)", expected="en caché",
+                                  actual="no está en caché"),
+            )
+        ],
+    )  # fmt: skip
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE), good, fixes_both],
+        "architect_help": [ArchitectHelpOutput(diagnosis="d", instructions=["i"])] * 2,
+        "qe_verifier": [FAIL, PASS, not_cached, PASS],
+        "qe_strategy": [native, new_tests],
+        "po_acceptance": [reject, po_accepts],
+    }
+    f, runner = build(repo, tmp_path, script)
+    f.config.max_attempts = 3
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    kinds = [(e["kind"], e.get("rule_id")) for e in f.registry.events("CALC-1")]
+    assert ("remediation", "FIX-9") not in kinds and ("best_discarded", None) in kinds

@@ -180,6 +180,18 @@ class Factory:
             return ""  # sin contratos: nada que rehacer
         return hashlib.sha256(b"".join(f.name.encode() + f.read_bytes() for f in files)).hexdigest()[:16]
 
+    def _tests_hash(self) -> str:
+        """0.58.0 (FIX-10): huella de las pruebas ocultas del QE. Dos recuentos de fallos solo se comparan si
+        se midieron con las mismas pruebas."""
+        import hashlib
+
+        root = self.workspace.hidden_dir
+        files = sorted(p for p in root.rglob("*") if p.is_file()) if root.is_dir() else []
+        digest = hashlib.sha256()
+        for f in files:
+            digest.update(str(f.relative_to(root)).encode() + f.read_bytes())
+        return digest.hexdigest()[:16]
+
     def _sync_contracts(self) -> bool:
         """0.46.0: copia a la rama los contratos reales grabados del producto que guarda la fábrica
         (productos/<producto>/dependencies/*.json → qa/dependencies/). El producto solo acepta cambios por
@@ -1085,8 +1097,14 @@ class Factory:
         before = state.get("previous_failed")
         behaviors = [f.behavior.model_dump() for f in report.payload.findings]
         best = state.get("best") or {}
+        tests = self._tests_hash()
+        if best and best.get("tests") != tests:
+            # FIX-10: la «mejor» se midió con otras pruebas (el QE las rehízo): no sirve de referencia. Si no,
+            # FIX-9 devolvía el código a ella con sus fallos viejos y el Developer no veía los nuevos.
+            self._event("best_discarded", "orchestrator", best_failed=best.get("failed"), sha=best.get("sha"))
+            best, before = {}, None
         if not best or failed <= best["failed"]:
-            best = {"failed": failed, "sha": state["head_sha"], "behaviors": behaviors}
+            best = {"failed": failed, "sha": state["head_sha"], "behaviors": behaviors, "tests": tests}
         d = rules.remediation_step(
             attempt=state["attempt"],
             max_attempts=self.config.max_attempts,
