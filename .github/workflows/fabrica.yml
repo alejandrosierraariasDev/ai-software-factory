@@ -111,3 +111,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run fabrica.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+      - name: ¿Cuándo volver a mirar?
+        id: despertar
+        # WAKE-1 (0.53.0): sin trabajo ahora, pero con el cupo de Claude en pausa o una historia bloqueada que
+        # cumplirá sus 2 h: el despertador (otro flujo, para no ocupar la fábrica mientras espera) la relanza
+        if: always() && steps.listo.outputs.ok == 'si' && steps.queda.outputs.trabajo != 'si'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          uv run factory cola --despertar --github-output || true
+          espera=$(grep '^espera=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2)
+          if [ -n "$espera" ]; then
+            gh workflow run despertador.yml --repo "$GITHUB_REPOSITORY" --ref main -f espera="$espera"
+          fi

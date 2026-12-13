@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.53.0 — El despertador
+Aprobado por la persona. Completa WAKE-1 de la 0.50.0: el cron de GitHub apenas se ejecuta, y con todo bloqueado o el cupo en pausa la fábrica se quedaba parada horas.
+- **`fabrica.yml`:** sin trabajo para otra vuelta, el paso «¿Cuándo volver a mirar?» calcula la espera con `factory cola --despertar` y lanza `despertador.yml`.
+- **`despertador.yml` (nuevo):** espera esos segundos, como mucho 5 h 40 min, y lanza `fabrica.yml`.
+  - Tiene su propio grupo de concurrencia, con `cancel-in-progress`: un despertador nuevo sustituye al anterior.
+  - No ocupa el grupo `fabrica`, así que una versión nueva arranca enseguida.
+- APRENDIZAJE.md: el punto 85 queda completo.
+
 ## 0.52.0 — La historia completa pasa a producción una sola vez
 Decisión de la persona: las pruebas de rendimiento tardan mucho si se repiten con cada subtarea. Con FACT-1 en 8 partes eran 8 horas solo de resistencia; se pasan una vez, al subir la historia completa a producción.
 - **REL-1:** una parte de una historia troceada (etiqueta `parte-de-…`) termina al fusionarse en pre (dev). No pasa las pruebas largas y queda al 100 % y Finalizada.
