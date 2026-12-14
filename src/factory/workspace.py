@@ -184,6 +184,42 @@ class GitWorkspace:
     def diff(self, base: str, head: str) -> str:
         return self._git("diff", base, head)
 
+    def integrate(self, base: str, *, item: str) -> list[str]:
+        """SYNC-1 (0.63.0): trae `base` (dev) a la rama del item antes de entregar. Devuelve los ficheros en
+        conflicto, con la fusión a medias para resolverla; [] si ya estaba al día o se fusionó sola."""
+        if self._has_remote():
+            self._git("fetch", "--prune", "origin")
+        try:
+            self._git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
+        except WorkspaceError:
+            return []  # sin esa rama (p. ej. el primer item) no hay nada que traer
+        try:
+            self._git("merge-base", "--is-ancestor", base, "HEAD")
+            return []
+        except WorkspaceError:
+            pass
+        orch = identity.IDENTITIES["orchestrator"]
+        msg = f"Merge {base} → feature/{item}\n\nFactory-Role: orchestrator\nFactory-Item: {item}"
+        try:
+            self._git("merge", "--no-ff", base, "-m", msg, env=identity.git_env(orch))
+            return []
+        except WorkspaceError:
+            files = [f for f in self._git("diff", "--name-only", "--diff-filter=U").splitlines() if f]
+            if not files:
+                self._git("merge", "--abort")
+                raise
+            return files
+
+    def unresolved(self, files: list[str]) -> list[str]:
+        """Ficheros que aún tienen marcadores de conflicto."""
+        out = []
+        for f in files:
+            path = self.repo / f
+            text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+            if any(line.startswith(("<<<<<<< ", ">>>>>>> ")) for line in text.splitlines()):
+                out.append(f)
+        return out
+
     def merge(self, source: str, target: str, *, item: str) -> str:
         """Merge sin fast-forward, firmado por el orquestador (la política de gitflow se comprueba antes)."""
         orch = identity.IDENTITIES["orchestrator"]

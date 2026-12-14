@@ -12,6 +12,7 @@ Flujo (primera versión, nivel 1):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from collections.abc import Callable
@@ -85,6 +86,7 @@ class SliceState(TypedDict, total=False):
     app_tests_needed: list[str]  # ACCEPT-5 (0.57.0): criterios sin prueba contra la app desplegada
     app_tests_requests: int
     test_fixes: int  # FIX-11 (0.60.0)
+    sync_attempts: int  # SYNC-1 (0.63.0)
     blind: list[dict[str, Any]]
     blind_at: str
     next: str
@@ -127,6 +129,7 @@ class SliceState(TypedDict, total=False):
     architect_escalation: str  # lo último que el Architect pasó al orquestador (HELP-2, 0.36.0)
 
 
+MAX_SYNC_ATTEMPTS = 2  # SYNC-1: veces que el Arquitecto resuelve conflictos con dev en un item
 MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas porque el verificador culpa al test
 APP_TESTS_REQUESTS = 2  # ACCEPT-5: veces que el QE puede añadir pruebas en la app por un rechazo del PO
 
@@ -1238,6 +1241,8 @@ class Factory:
         self._event("merge", "orchestrator", d, source=f"feature/{self.config.item}", target="dev")
         if d.outcome != "allow":
             return {"next": "escalate", "escalation_reason": "; ".join(d.reasons)}
+        if conflicts := self.workspace.integrate("origin/dev", item=self.config.item):
+            return self._resolve_conflicts(state, conflicts)
         if (self.workspace.repo / "qa" / "evaluate_gates.py").is_file():
             # GATE-4 (0.38.0): los ficheros de la fábrica en el producto (evaluador, fases, flujos) viajan
             # con cada entrega en su versión vigente; antes solo se escribían al arrancar el producto.
@@ -1319,6 +1324,44 @@ class Factory:
             )
             return {**common, "next": "implement", "architect_takeover": True, "architect_attempts": n}
         return {**common, "next": "escalate", "escalation_reason": f"{d.rule_id}: {reason}"}
+
+    def _resolve_conflicts(self, state: SliceState, files: list[str]) -> SliceState:
+        """SYNC-1 (0.63.0): dev avanzó mientras se hacía el item (FACT-11 tras FACT-14 y 15) y la PR chocaba:
+        GitHub no lanza la CI y la entrega esperaba una hora. El Arquitecto resuelve la fusión conservando
+        lo de los dos lados; el QE vuelve a verificar el resultado antes de entregar."""
+        n = state.get("sync_attempts", 0) + 1
+        why = (f"conflictos con dev en {', '.join(files)}",)
+        self._event("dev_conflicts", "orchestrator", rules.Decision("allow", "architect_fix", "SYNC-1", why),
+                    files=files, attempt=n)  # fmt: skip
+        left = files
+        if n <= MAX_SYNC_ATTEMPTS:
+            prompt = (
+                "Mientras se hacía este item, la rama dev avanzó con otros items y ahora choca con él. "
+                "Hay una fusión de origin/dev en curso. Resuelve los marcadores de conflicto "
+                "(<<<<<<< ======= >>>>>>>) de estos ficheros conservando el comportamiento de LOS DOS lados: "
+                "lo que ya está en dev (otros items aceptados) y lo de este item. No hagas commit, ni "
+                "`git merge --abort`, ni cambies otros ficheros salvo lo imprescindible.\n\n"
+                f"Ficheros: {files}"
+            )
+            try:
+                self._call("architect_fix", prompt, cwd=True, write_paths=self._allowed(state))
+            except AgentError as exc:
+                self._event("dev_conflicts_failed", "orchestrator", error=str(exc)[:300])
+            left = self.workspace.unresolved(files)
+        if left:
+            self._git_abort_merge()
+            reason = f"SYNC-1: no se pudo resolver el conflicto con dev en {', '.join(left)}"
+            return {"next": "escalate", "resume_at": None, "escalation_reason": reason}
+        head = self.workspace.commit_all(
+            role="architect", item=self.config.item,
+            message=f"{self.config.item}: integra dev (conflictos resueltos)",
+            session_id="orchestrator", model=None,
+        )  # fmt: skip
+        return {"next": "verify", "head_sha": head, "sync_attempts": n}
+
+    def _git_abort_merge(self) -> None:
+        with contextlib.suppress(Exception):
+            self.workspace._git("merge", "--abort")  # noqa: SLF001
 
     def _after_ci_failure(self, state: SliceState, out: DeliveryOutcome, head: str) -> SliceState:
         failures = sorted(out.failures)
@@ -1562,7 +1605,9 @@ class Factory:
             },  # fmt: skip
         )
         g.add_conditional_edges(
-            "merge", lambda s: s["next"], {"end": END, "implement": "implement", "escalate": "escalate"}
+            "merge",
+            lambda s: s["next"],
+            {"end": END, "implement": "implement", "verify": "verify", "escalate": "escalate"},
         )
         g.add_edge("escalate", END)
         return g.compile(checkpointer=checkpointer)
