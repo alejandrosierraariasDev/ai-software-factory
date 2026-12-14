@@ -279,3 +279,42 @@ def _help() -> Any:
     from factory.agents.outputs import ArchitectHelpOutput
 
     return ArchitectHelpOutput(diagnosis="d", instructions=["i"])
+
+
+def test_a_new_version_gives_the_qe_a_new_quota_too(repo: Path, tmp_path: Path) -> None:
+    """0.62.0 (RESUME-3): FACT-11 se reanudaba con ACCEPT-5 agotado: el PO volvía a rechazar por falta de
+    pruebas en la app y el rechazo iba al código, que estaba bien, en vez de al QE."""
+    from factory.agents.outputs import AcceptanceOutput, DeveloperOutput, FileChange
+    from factory.demo import po_accepts
+    from tests.test_workflow_e2e import STRATEGY
+
+    def reject(call: AgentCall) -> AcceptanceOutput:
+        out = po_accepts(call)
+        first = out.checks[0].model_copy(update={"verdict": "reject", "observed": "no se ejecutó en la app"})
+        return AcceptanceOutput(checks=[first, *out.checks[1:]], verdict="reject")
+
+    native = STRATEGY.model_copy(
+        update={"test_files": [f.model_copy(update={"suite": "native"}) for f in STRATEGY.test_files]}
+    )
+    saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
+    registry = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    cfg = SliceConfig(item="CALC-1", max_attempts=1, architect_attempts=0)
+    first = FakeRunner(base_script() | {
+        "developer": [developer(GOOD_CODE)], "qe_strategy": [native] * 3, "qe_verifier": [PASS] * 3,
+        "po_acceptance": [reject] * 3,
+    })  # fmt: skip
+    assert Factory(first, registry, ws, cfg).run(checkpointer=saver)["status"] == "escalated"
+
+    def same(call: AgentCall) -> DeveloperOutput:
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE + "\n")
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    second = FakeRunner({
+        "developer": [same], "qe_verifier": [PASS, PASS], "qe_strategy": [STRATEGY],
+        "po_acceptance": [reject, po_accepts],
+    })  # fmt: skip
+    final = Factory(second, registry, ws, cfg).run(checkpointer=saver)
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert "qe_strategy" in [c.role for c in second.calls]

@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.62.0 — Una versión nueva da cupo nuevo también al QE
+Visto en FACT-11: se reanudó con la 0.61.0 (que da al QE `app.env.json`), pero el estado guardado traía `app_tests_requests` agotado. El rechazo del PO por falta de pruebas en la app no volvió al QE (ACCEPT-5), sino al código.
+- **RESUME-3:** `_resume_in_development` pone a cero `app_tests_requests` (ACCEPT-5) y `test_fixes` (FIX-11), igual que los intentos del Developer (RESUME-1).
+- Prueba: bloqueada con ACCEPT-5 agotado → la versión nueva reanuda → el PO rechaza por falta de pruebas en la app → va al QE → se entrega. Sin el arreglo, se bloquea con «FIX-7: el PO no acepta».
+- APRENDIZAJE.md: punto 96.
+
 ## 0.61.0 — El QE configura la app bajo prueba
 Visto en FACT-11: tras ACCEPT-5 y FIX-10, el PO seguía rechazando AC-CACHE-2-1, 2-2 y 3-1, porque sus pruebas seguían siendo `native` (`en_la_app: false`). Para ver «pasada 1 hora» en la app desplegada hace falta arrancarla con una caducidad corta, y el arnés de caja negra no dejaba al QE configurar la app.
 - **APP-ENV-1:** `app.env.json` en la suite blackbox, con las variables de entorno de la app bajo prueba (p. ej. `{"CACHE_TTL_SECONDS": "3"}`). `doubles_override` las añade al servicio `app`; las direcciones de los dobles las pone la fábrica y el QE no las puede cambiar.
