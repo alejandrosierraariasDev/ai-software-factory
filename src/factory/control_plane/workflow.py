@@ -1631,6 +1631,8 @@ class Factory:
             "extra_rounds": 0, "ci_attempt": 0, "false_claims": 0, "repeated_finding": False,
             "submission_problems": [], "head_sha": best["sha"], "behaviors": best["behaviors"],
             "previous_failed": best["failed"], "contracts_hash": saved.get("contracts_hash", ""),
+            # 0.62.0 (RESUME-3): una versión nueva da cupo nuevo también al QE (ACCEPT-5 y FIX-11)
+            "app_tests_requests": 0, "test_fixes": 0,
         }  # fmt: skip
         # 0.47.0 (ARCH-1): si se bloqueó por agotar al Developer, se reanuda directamente con el Arquitecto
         why = str(saved.get("escalation_reason", ""))
