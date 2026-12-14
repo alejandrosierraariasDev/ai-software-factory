@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.66.0 — La documentación ya no tumba el paso a producción
+Visto en FACT-1: al terminar sus 8 subtareas empezó el paso a producción, y DOCS-1 (0.59.0) se cayó con `git checkout -- EADME.md`. `Releaser.document` sacaba los ficheros tocados fuera de README y docs/ leyendo `git status --porcelain` con `[3:]`, pero el ayudante `git` hace `strip()` de la salida. Con ello se perdía el espacio inicial de « M README.md» y, con él, la primera letra. Los ficheros nuevos («??») tampoco se pueden deshacer con checkout.
+- `document()` usa `git diff --name-only HEAD` (se restauran con `checkout HEAD --`) y `git ls-files --others --exclude-standard` (se borran).
+- Prueba: el README ya existía y el Developer toca `package.json` y deja un borrador. Solo entra la documentación. Sin el arreglo, la prueba reproduce «EADME.md».
+- APRENDIZAJE.md: punto 100.
+
 ## 0.65.0 — El suelo tampoco exige rendimiento en preproducción
 Visto en FACT-11: la CI de su PR salía en rojo con `suelo:load_p95_ms`, `perf_regression_ratio`, `stress_error_rate`, `spike_p95_ms`, `soak_degradation_ratio` y `soak_memory_growth_ratio` («falta»). `--perf-at-release` (0.56.0) quitaba esas gates y trinquetes en dev, pero no sus entradas del suelo (`plan["floor"]`), y `below_floor` las daba por ausentes. Ni el Developer ni el Arquitecto podían arreglarlo desde el código.
 - `standalone_evaluator`: con `--perf-at-release` en dev también se filtran las entradas de `floor` de `PERF_METRICS`. En main siguen exigiéndose.

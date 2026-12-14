@@ -369,10 +369,17 @@ class Releaser:
             self._event(item, "docs_failed", d)
             return "documentación incompleta: " + "; ".join(problems)
         changed = self.git("status", "--porcelain", "--", "README.md", "docs")
-        outside = [ln[3:] for ln in self.git("status", "--porcelain").splitlines()
-                   if ln and not ln[3:].startswith(("README.md", "docs/"))]  # fmt: skip
-        if outside:
-            self.git("checkout", "--", *outside)  # solo documentación
+        # 0.66.0: nombres sin interpretar `status --porcelain` (el `strip()` de la salida se comía la primera
+        # letra: «EADME.md» y el paso a producción de FACT-1 se cayó).
+        docs_only = ("README.md", "docs/")
+        tracked = [f for f in self.git("diff", "--name-only", "HEAD").splitlines()
+                   if f and not f.startswith(docs_only)]  # fmt: skip
+        loose = [f for f in self.git("ls-files", "--others", "--exclude-standard").splitlines()
+                 if f and not f.startswith(docs_only)]  # fmt: skip
+        if tracked:
+            self.git("checkout", "HEAD", "--", *tracked)  # solo documentación
+        for f in loose:
+            (self.repo / f).unlink(missing_ok=True)
         if not changed:
             self._event(item, "docs_merged", rules.Decision("allow", "docs", "DOCS-1", ("ya estaba al día",)))
             return None
