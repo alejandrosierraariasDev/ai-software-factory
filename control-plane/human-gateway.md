@@ -125,3 +125,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 - Tras 2 intentos sin resolverlo, se bloquea con SYNC-1.
 
 **Un bloqueo de la CI no tira lo aceptado (0.64.0, RESUME-4).** Visto en FACT-11: QE y PO ya la habían aceptado, pero la CI agotó su tiempo («timeout») y eso cuenta como problema del producto. El bloqueo borraba el punto de reanudación y la subtarea volvía a empezar por el análisis. Ahora ese bloqueo guarda la entrega como la mejor, y la siguiente versión sigue en desarrollo desde ahí.
+
+**El suelo tampoco exige rendimiento en preproducción (0.65.0).** Visto en FACT-11: con el rendimiento medido solo al pasar a producción (0.56.0), el evaluador quitaba esas gates y trinquetes en dev, pero no las entradas del suelo. Así, «suelo:load_p95_ms: falta» y otras cinco dejaban la CI en rojo sin que el código pudiera arreglarlo. Ahora también se quitan del suelo en dev; en producción se siguen exigiendo.
