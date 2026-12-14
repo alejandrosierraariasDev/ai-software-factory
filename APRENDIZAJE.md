@@ -149,5 +149,28 @@ Se van metiendo en las versiones que salgan al arreglar errores, en este orden s
 | M5 | 12-10 | **Cero interacción humana:** la persona solo habla con el orquestador cuando este la necesita (bloqueos o errores), y nunca a través de Jira. El orquestador comprueba cada regla | v0.26.0 |
 | M6 | 12-10 | **Vigilante:** si una historia lleva más de 2 h en un estado, el orquestador comprueba si hay un problema y la desbloquea | v0.26.0 (2 h bloqueada → diagnóstico y desbloqueo, máx. 2 por versión; 2 h en un estado de trabajo → aviso) |
 
-### Análisis al cerrar la generación
-*(pendiente: se escribe cuando FACT-1 esté en producción)*
+### Análisis al cerrar la generación (2026-12-14)
+**Resultado:** FACT-1 (ine-explorer) en producción el 14-12 a las 17:05, en 8 partes (FACT-8 a FACT-15), con 71 h 49 min de trabajo de los agentes. Web publicada en GitHub Pages con las páginas generadas con la app viva.
+
+**Cifras**
+- 6 días de calendario (08-12 → 14-12) y 102 fallos o mejoras apuntados (puntos 1 a 102).
+- 90 versiones de la metodología, de v0.9.0 a v0.68.0: cada fallo se arregló en la herramienta, no a mano en el producto.
+- Por tipo: fábrica (≈35 con mixtos), reglas (≈17), plataforma, es decir GitHub, Jira o la nube (≈11), flujo y reanudación (≈10), agentes (≈9).
+- La persona solo intervino para decidir mejoras (páginas generadas, aceleraciones, documentación, tamaños) y para autorizar cancelaciones. Ningún bloqueo necesitó que tocara código.
+
+**Patrones**
+1. **Bucles sin tope ni destino** (FIX-3 de pruebas del QE, rechazos del PO, «no verificado» en arreglos de rendimiento): cada vez que un bucle entre agentes no tenía límite ni a quién pasar después, se perdieron horas. Ahora todos tienen tope y pasan al Arquitecto (puntos 94, 101).
+2. **Exigir una evidencia sin dar el medio para producirla** (probar «pasada 1 hora» en la app sin poder configurarla; comprobar la memoria de producción en dev): bucles seguros. Ahora el QE puede configurar la app (APP-ENV-1) y lo que solo mide producción lo juzga su CI (REL-3) (puntos 95, 101).
+3. **Reanudar sin perder lo hecho**: contadores que no se ponían a cero, bloqueos que borraban el punto de reanudación y ramas que no integraban dev (puntos 96–98). Cada contador o estado nuevo debe revisarse también en la reanudación.
+4. **Exenciones a medias**: quitar el rendimiento de las gates, pero no del suelo (punto 99). Una métrica se exime en todos los sitios que la exigen a la vez.
+5. **Leer salidas por posición** (`status --porcelain` tras `strip()`, punto 100): pedir a git listas de nombres.
+6. **El coste está en la CI y las pruebas largas**, no en los agentes. Las aceleraciones de la 0.56.0 y el tamaño del producto (0.68.0) atacan justo eso.
+
+**Arreglos pendientes**
+- Una vuelta de la fábrica cortada por su límite (330 min) vuelve a empezar el item en curso por el análisis (13:08 del 14-12). Debe guardar un punto de reanudación.
+- Un intento del Arquitecto agotó su hora sin responder (EX-06). Conviene un límite más corto, o trocear su trabajo.
+- Aviso de permisos al publicar en GitHub Pages desde la fábrica (HTTP 403). La publicación por el flujo del producto sí funciona.
+
+**Mejoras para las versiones siguientes**
+- Trabajar dos subtareas en paralelo: decidido para después de FACT-1. Hace falta una copia por item, bloqueo del registro y vigilar el cupo de Claude.
+- Medir en la próxima generación cuánto ahorra el tamaño S en el paso a producción (se espera ~1 h por release).
