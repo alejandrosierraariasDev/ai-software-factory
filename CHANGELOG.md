@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.65.0 — El suelo tampoco exige rendimiento en preproducción
+Visto en FACT-11: la CI de su PR salía en rojo con `suelo:load_p95_ms`, `perf_regression_ratio`, `stress_error_rate`, `spike_p95_ms`, `soak_degradation_ratio` y `soak_memory_growth_ratio` («falta»). `--perf-at-release` (0.56.0) quitaba esas gates y trinquetes en dev, pero no sus entradas del suelo (`plan["floor"]`), y `below_floor` las daba por ausentes. Ni el Developer ni el Arquitecto podían arreglarlo desde el código.
+- `standalone_evaluator`: con `--perf-at-release` en dev también se filtran las entradas de `floor` de `PERF_METRICS`. En main siguen exigiéndose.
+- El evaluador del producto se renueva en cada entrega (GATE-4).
+- Prueba: el plan de `test_speedups` lleva suelo de rendimiento; sin el arreglo, falla.
+- APRENDIZAJE.md: punto 99.
+
 ## 0.64.0 — Un bloqueo de la CI no tira lo aceptado
 Visto en FACT-11: QE y PO ya la habían aceptado, pero la CI de su PR no arrancó por conflictos con dev (resuelto en la 0.63.0). El «timeout» contaba como problema del producto y el bloqueo salía sin `resume_at`, así que se borraba el punto de reanudación y la subtarea volvía a empezar por el análisis.
 - **RESUME-4:** en `_after_ci_failure`, un bloqueo por problema del producto o por `blocked` guarda `resume_at="implement"` y `best` (la entrega, con 0 fallos y una nota de la CI). La siguiente versión sigue en desarrollo desde ahí (RESUME-1).
