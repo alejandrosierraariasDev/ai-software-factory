@@ -595,3 +595,41 @@ def test_qe_test_fixes_are_capped_then_the_architect_decides(repo: Path, tmp_pat
     assert final["status"] == "merged", final.get("escalation_reason")
     assert [c.role for c in runner.calls].count("qe_strategy") == 3
     assert any(e["rule_id"] == "FIX-11" for e in f.registry.events("CALC-1"))
+
+
+def test_dev_moved_and_conflicts_the_architect_merges_and_the_qe_verifies_again(
+    repo: Path, tmp_path: Path
+) -> None:
+    """0.63.0 (SYNC-1): FACT-11 se entregó tras FACT-14 y 15; la PR chocaba con dev y la CI no arrancaba."""
+    import subprocess
+
+    def git(*a: str) -> str:
+        return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                              check=True, capture_output=True, text=True).stdout.strip()  # fmt: skip
+
+    here = git("rev-parse", "--abbrev-ref", "HEAD")
+    git("checkout", "-q", "-b", "otro-item")
+    (repo / "src").mkdir(exist_ok=True)
+    (repo / "src" / "calc.py").write_text("def otra() -> int:\n    return 1\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "otro item ya en dev")
+    git("update-ref", "refs/remotes/origin/dev", "HEAD")
+    git("checkout", "-q", here)
+
+    def resolve(call: AgentCall) -> DeveloperOutput:
+        assert call.cwd is not None and "src/calc.py" in call.prompt
+        assert "<<<<<<< " in (call.cwd / "src" / "calc.py").read_text()
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE + "\n\ndef otra() -> int:\n    return 1\n")
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE)],
+        "qe_verifier": [PASS, PASS],  # la segunda, sobre el resultado de la fusión
+        "architect_fix": [resolve],
+    }
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert [c.role for c in runner.calls].count("qe_verifier") == 2
+    assert "def otra" in (repo / "src" / "calc.py").read_text()
+    assert any(e["rule_id"] == "SYNC-1" for e in f.registry.events("CALC-1"))

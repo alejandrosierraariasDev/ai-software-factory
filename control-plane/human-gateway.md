@@ -118,3 +118,8 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **El QE configura la app bajo prueba (0.61.0, APP-ENV-1).** Visto en FACT-11: para probar en la app desplegada «pasada 1 hora, la caché caduca», el QE necesita arrancarla con una caducidad corta, pero el arnés no le dejaba configurar la app. Acababa escribiendo pruebas `native`, y el PO no las cuenta como probadas en la app. Ahora el QE fija variables de entorno de la app en `app.env.json`, dentro de la suite blackbox. La fábrica las aplica al arrancarla; las direcciones de los dobles las sigue poniendo la fábrica. Si la app aún no lee la variable, la prueba falla y el Developer la añade.
 
 **Una versión nueva da cupo nuevo también al QE (0.62.0, RESUME-3).** Visto en FACT-11: al reanudarse con una versión nueva, conservaba agotadas las veces que el QE puede añadir pruebas en la app (ACCEPT-5) y corregir sus pruebas (FIX-11). Por eso el rechazo del PO por falta de pruebas en la app volvía a ir al código. Ahora, como ya pasaba con los intentos del Developer, la reanudación las pone a cero.
+
+**Integrar preproducción antes de entregar (0.63.0, SYNC-1).** Visto en FACT-11: la subtarea empezó antes de que entraran FACT-14 y FACT-15, y al entregarla su PR chocaba con dev en 4 ficheros. GitHub no lanza la CI en una PR con conflictos y la fábrica esperaba una hora; al agotarse, bloqueaba la subtarea como fallo del producto y la reanudación la empezaba de cero. Ahora, antes de entregar, la fábrica trae dev a la rama del item:
+- Si se fusiona sola, entrega.
+- Si choca, el Arquitecto resuelve los conflictos conservando lo de los dos lados, y el QE y el PO vuelven a verificar el resultado.
+- Tras 2 intentos sin resolverlo, se bloquea con SYNC-1.

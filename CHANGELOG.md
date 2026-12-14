@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.63.0 — Integrar preproducción antes de entregar
+Visto en FACT-11: tras ser aceptada, su PR chocaba con dev en `src/render.ts`, `src/server.ts` y sus tests, porque FACT-14 y FACT-15 entraron mientras tanto. GitHub no lanza la CI en una PR con conflictos, así que `_wait` esperaba una hora para acabar en «timeout». Eso se trataba como fallo del producto: bloqueo sin reanudación, y la subtarea empezaba de cero.
+- **SYNC-1:** `GitWorkspace.integrate("origin/dev")` en el nodo `merge`, antes de entregar.
+  - Si dev ya está en la rama, o se fusiona sola, se entrega.
+  - Si hay conflictos, el Arquitecto (`architect_fix`) resuelve los marcadores conservando los dos lados, se confirma la fusión y vuelve a `verify` (QE, reglas y PO sobre el resultado).
+  - `MAX_SYNC_ATTEMPTS = 2`; quedan marcadores → se aborta la fusión y se bloquea con SYNC-1.
+- Prueba e2e: dev avanzó con otro item que tocó el mismo fichero → conflicto → el Arquitecto lo resuelve → segunda verificación → se entrega con lo de los dos.
+- APRENDIZAJE.md: punto 97.
+
 ## 0.62.0 — Una versión nueva da cupo nuevo también al QE
 Visto en FACT-11: se reanudó con la 0.61.0 (que da al QE `app.env.json`), pero el estado guardado traía `app_tests_requests` agotado. El rechazo del PO por falta de pruebas en la app no volvió al QE (ACCEPT-5), sino al código.
 - **RESUME-3:** `_resume_in_development` pone a cero `app_tests_requests` (ACCEPT-5) y `test_fixes` (FIX-11), igual que los intentos del Developer (RESUME-1).
