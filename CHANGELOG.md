@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.61.0 — El QE configura la app bajo prueba
+Visto en FACT-11: tras ACCEPT-5 y FIX-10, el PO seguía rechazando AC-CACHE-2-1, 2-2 y 3-1, porque sus pruebas seguían siendo `native` (`en_la_app: false`). Para ver «pasada 1 hora» en la app desplegada hace falta arrancarla con una caducidad corta, y el arnés de caja negra no dejaba al QE configurar la app.
+- **APP-ENV-1:** `app.env.json` en la suite blackbox, con las variables de entorno de la app bajo prueba (p. ej. `{"CACHE_TTL_SECONDS": "3"}`). `doubles_override` las añade al servicio `app`; las direcciones de los dobles las pone la fábrica y el QE no las puede cambiar.
+- **Prompts:** `qe_strategy.md` (los criterios de tiempo o estado interno se prueban en blackbox, a escala, con `app.env.json`; solo `native` no cuenta para el PO) y el aviso de ACCEPT-5.
+- Prueba: el QE fija la caducidad, y no puede pisar la dirección del doble.
+- APRENDIZAJE.md: punto 95.
+
 ## 0.60.0 — Límite a las correcciones de pruebas del QE
 Visto en FACT-11: el verificador culpaba al test (FIX-3) y el QE rehacía sus pruebas una y otra vez, unos 35 min cada vuelta. FIX-3 no tenía límite, aunque estaba apuntado como riesgo desde FACT-15.
 - **FIX-11:** el QE puede corregir sus pruebas `MAX_TEST_FIXES = 2` veces (`test_fixes` en el estado). A la tercera, decide el Arquitecto, que toma el código con los fallos (ARCH-1). Si no le quedan intentos, se bloquea con FIX-11 y la siguiente versión lo retoma con el Arquitecto.

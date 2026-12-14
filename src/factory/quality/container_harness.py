@@ -37,6 +37,7 @@ APP_PORT = 8080
 APP_HEALTH = "/health"
 COMPOSE_FILES = ("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml")
 DOUBLES_DIR = "doubles"  # dentro de la suite de caja negra: doubles/<dependencia>.py
+APP_ENV_FILE = "app.env.json"  # APP-ENV-1 (0.61.0): configuración de la app bajo prueba que fija el QE
 DOUBLES_CONTRACT = {
     "para_que": "simular una dependencia externa (apagada, con error, lenta o con otros datos) "
     "en los tests de caja negra",
@@ -176,11 +177,14 @@ def doubles_override(repo: Path, blackbox: Path) -> tuple[dict[str, object], dic
         app_env[env] = f"http://{host}:{port}{path}"
         test_env[f"QE_DOUBLE_{name.upper()}"] = f"http://{host}:{port}"
     app: dict[str, object] = {"networks": {"default": {"aliases": [APP_ALIAS]}}}
+    env_file = blackbox / APP_ENV_FILE
+    if env_file.is_file():  # APP-ENV-1: p. ej. una caducidad corta para ver el paso del tiempo en la app
+        fixed = json.loads(env_file.read_text(encoding="utf-8"))
+        app_env |= {str(k): str(v) for k, v in fixed.items() if str(k) not in app_env}
+    if app_env:
+        app["environment"] = app_env
     if services:
-        app |= {
-            "environment": app_env,
-            "depends_on": {h: {"condition": "service_healthy"} for h in services},
-        }
+        app["depends_on"] = {h: {"condition": "service_healthy"} for h in services}
     return {"services": {APP_SERVICE: app, **services}}, test_env
 
 
