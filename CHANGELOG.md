@@ -13,6 +13,9 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.68.1 — Análisis de la generación 1
+FACT-1 (ine-explorer) en producción el 14-12. APRENDIZAJE.md: análisis de la generación (cifras, patrones, arreglos pendientes y mejoras).
+
 ## 0.68.0 — Rendimiento a la medida del producto (decisión de la persona)
 Las pruebas de rendimiento del paso a producción (F6 en main) duraban lo mismo para cualquier producto: en ine-explorer, una web pequeña sin API propia, más de 1 h 30 min de las ~1 h 45 min de la CI de la release, con 1 h solo de resistencia.
 - **SIZE-1** (`Releaser.size`, antes de la documentación y la PR dev → main):
