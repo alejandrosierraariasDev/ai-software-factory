@@ -74,21 +74,27 @@ def test_release_documents_the_product_before_going_to_production(tmp_path: Path
     _git(clone, "config", "user.email", "t@t")
     _git(clone, "config", "user.name", "t")
     (clone / "package.json").write_text(json.dumps({"scripts": {"start": "node x"}}))
+    (clone / "README.md").write_text("# viejo\n")  # 0.66.0: el README ya existía (FACT-1: «EADME.md»)
     _git(clone, "add", "-A")
     _git(clone, "commit", "-qm", "base")
     _git(clone, "push", "-q", "origin", "HEAD:dev")
+    pkg = (clone / "package.json").read_text()
 
     def writes(call: AgentCall) -> DeveloperOutput:
         assert call.cwd == clone and call.write_allowed_paths == ("README.md", "docs/*")
         _write_docs(clone)
-        return DeveloperOutput(files_changed=[FileChange(path="README.md", change="add")])
+        (clone / "package.json").write_text("{}")  # fuera de la documentación: se deshace
+        (clone / "borrador.txt").write_text("x")
+        return DeveloperOutput(files_changed=[FileChange(path="README.md", change="modify")])
 
     reg, gh = Registry(), Gh(clone)
     runner = FakeRunner({"developer_docs": [writes]})
     r = Releaser(reg, gh, runner, "ine", lambda *a: _git(clone, *a), repo=clone, sleep=lambda _: None)  # type: ignore[arg-type]
     assert r.document("INE-1") is None
     assert gh.merged == [("PR-D", "feature/INE-1-docs", "dev")]
-    assert "README.md" in _git(clone, "show", "--name-only", "--format=", "feature/INE-1-docs")
+    shown = _git(clone, "show", "--name-only", "--format=", "feature/INE-1-docs")
+    assert "README.md" in shown and "package.json" not in shown and "borrador.txt" not in shown
+    assert _git(clone, "show", "feature/INE-1-docs:package.json") == pkg
     assert any(e["kind"] == "docs_merged" for e in reg.events("INE-1"))
     assert r.document("INE-1") is None and len(gh.merged) == 1  # una sola vez por historia
 
