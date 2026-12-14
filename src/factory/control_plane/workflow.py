@@ -1367,7 +1367,17 @@ class Factory:
         failures = sorted(out.failures)
         self._event("ci_failed", "orchestrator", pr=out.pr, failures=failures[:50], detail=out.detail)
         if out.status == "blocked" or out.product_problem:
-            return {"next": "escalate", "head_sha": head, "escalation_reason": out.detail}
+            # RESUME-4 (0.64.0): el código ya pasó al QE y al PO. Se guarda como mejor entrega para que la
+            # próxima versión siga desde aquí; antes se borraba y la subtarea empezaba de cero (FACT-11).
+            note = Behavior(
+                requirement_id="ci", input=out.detail,
+                expected="la CI del producto arranca y termina a tiempo",
+                actual=f"{out.detail}: si nada cuelga en las pruebas (servidores sin cerrar, esperas "
+                       "sin fin), no cambies el código",
+            ).model_dump()  # fmt: skip
+            best = {"failed": 0, "sha": head, "behaviors": [note]}
+            return {"next": "escalate", "head_sha": head, "escalation_reason": out.detail,
+                    "resume_at": "implement", "best": best}  # fmt: skip
         perf = [f for f in failures if f.startswith(("trinquete load_", "load_p95_ms", "load_error_rate"))]
         if perf:  # rendimiento peor: se rompe la build, se congela dev y se avisa al Architect
             self.registry.open_freeze(
