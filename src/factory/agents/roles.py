@@ -27,11 +27,17 @@ class Role:
     allowed_tools: tuple[str, ...] = READ_ONLY_TOOLS
     disallowed_tools: tuple[str, ...] = NEVER
     timeout_s: int = 1800  # tiempo máximo de una llamada; los que escriben mucho código tienen más
+    extra_prompts: tuple[str, ...] = ()  # conocimientos añadidos (p. ej. diseño UX/UI, 0.69.0)
 
     def system_prompt(self) -> str:
-        common = resources.files("factory.agents.prompts").joinpath("_common.md").read_text(encoding="utf-8")
-        own = resources.files("factory.agents.prompts").joinpath(self.prompt_file).read_text(encoding="utf-8")
-        return f"{common}\n\n{own}"
+        files = resources.files("factory.agents.prompts")
+        parts = [files.joinpath(f).read_text(encoding="utf-8")
+                 for f in ("_common.md", self.prompt_file, *self.extra_prompts)]  # fmt: skip
+        return "\n\n".join(parts)
+
+
+# 0.69.0 (UI-1): quien escribe el código de la interfaz sabe también de diseño UX/UI y frontend.
+UI_DESIGN = ("ui_design.md",)
 
 
 # El modelo del QE es distinto del agente que evalúa (POL-011, hipótesis que se mide).
@@ -51,6 +57,7 @@ ROLES: dict[str, Role] = {
             "medium",
             allowed_tools=DEVELOPER_TOOLS,
             timeout_s=3600,
+            extra_prompts=UI_DESIGN,
         ),
         Role("qe_verifier", "qe_verifier.md", outputs.VerifierOutput, "claude-opus-5-5", "medium"),
         Role("qe_gates", "qe_gates.md", outputs.GateProposalOutput, "claude-opus-5-5", "high"),
@@ -66,6 +73,7 @@ ROLES: dict[str, Role] = {
             "high",
             allowed_tools=DEVELOPER_TOOLS,
             timeout_s=3600,
+            extra_prompts=UI_DESIGN,
         ),
         Role(
             "qe_harness",

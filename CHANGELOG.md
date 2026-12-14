@@ -13,6 +13,18 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.69.0 — El Developer sabe de diseño UX/UI (petición de la persona)
+FACT-1 llegó a producción funcional y accesible, pero con el aspecto por defecto del navegador: unos 900 caracteres de CSS, sin tipografía, color ni maquetación.
+- **UI-1:** `prompts/ui_design.md` con los conocimientos de un diseñador UX/UI sénior de frontend:
+  - tokens de diseño (color con contraste AA, escala tipográfica con `clamp()`, espaciado 4/8);
+  - maquetación con jerarquía, primero para móvil;
+  - gráficos y tablas editoriales (etiquetas directas, anotaciones, cifras tabulares);
+  - enlaces, foco, movimiento, modo oscuro y acabado;
+  - una lista de revisión final con capturas a 375, 768 y 1280 px.
+- `Role.extra_prompts`: el Developer y el Arquitecto que toma el código (`architect_fix`) lo llevan en su sistema.
+- APRENDIZAJE.md: punto 103 y patrón «funcional pero feo» en el análisis de la generación 1. Pendiente: revisión visual con capturas y criterios estéticos comprobables.
+- Prueba: el Developer y el Arquitecto llevan los conocimientos de diseño; el QE verificador, no.
+
 ## 0.68.1 — Análisis de la generación 1
 FACT-1 (ine-explorer) en producción el 14-12. APRENDIZAJE.md: análisis de la generación (cifras, patrones, arreglos pendientes y mejoras).
 
