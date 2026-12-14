@@ -16,6 +16,7 @@ El [CHANGELOG](CHANGELOG.md) dice *qué cambió* en cada versión. Este registro
    - `agente`: un agente no siguió su contrato y la fábrica no lo absorbió.
    - `regla`: una regla de decisión faltaba o era incorrecta.
    - `plataforma`: GitHub, Jira o Claude se comportan distinto de lo esperado.
+   - `mejora / rendimiento` o `mejora / coste`: no es un fallo, sino tiempo o tokens que se pueden ahorrar sin perder calidad.
 
 **Al cerrar la generación:** se escribe su análisis con estas partes:
 - **Patrones:** fallos que se repiten.
@@ -24,7 +25,8 @@ El [CHANGELOG](CHANGELOG.md) dice *qué cambió* en cada versión. Este registro
 - **Cifras:**
   - número de paradas;
   - cuántas fueron fallos de la propia fábrica y cuántas de la historia;
-  - tiempo de trabajo.
+  - tiempo de trabajo;
+  - tokens y coste por agente (desde 0.70.0): dónde se gasta más y qué bucle lo provoca.
 
 Las mejoras aprobadas se convierten en versiones nuevas.
 
@@ -137,6 +139,7 @@ Las mejoras aprobadas se convierten en versiones nuevas.
 | 101 | 14-12 | El arreglo de la memoria de FACT-1 dio vueltas más de 3 h: el QE marcaba «no verificado» cada vez | Ese requisito solo se puede medir en la CI de producción, y el arreglo se verificaba en dev. Además, un intento del Arquitecto agotó su hora y la vuelta llegó a su límite de 330 min, así que el arreglo volvió a empezar por el análisis | v0.67.0 | Cada requisito se comprueba donde se puede medir: lo que solo mide producción lo juzga su CI. Pendiente: que una vuelta cortada por tiempo no pierda el punto de reanudación | flujo / paso a producción |
 | 102 | 14-12 | Las pruebas de rendimiento del paso a producción de FACT-1 tardaban más de 1 h 30 min en una web pequeña | Una única duración para cualquier producto: 1 h de resistencia, estrés y picos largos | v0.68.0 (mejora pedida por la persona) | Las pruebas se dimensionan con el producto: el tamaño lo estiman el Arquitecto y el QE y, ante la duda, gana el mayor. Los umbrales no se relajan, solo la duración | mejora / rendimiento |
 | 103 | 14-12 | FACT-1 en producción funciona, pero se ve con el aspecto por defecto del navegador (la persona: «estéticamente es muy malo») | El Developer no tenía conocimientos de diseño, el criterio estético era vago y nadie veía la página: el QE y el PO juzgan pruebas y datos, no capturas | v0.69.0 (en parte) | Lo que no se especifica ni se mide no se construye: el diseño necesita quien sepa hacerlo, criterios concretos y alguien que lo mire. Pendiente: la revisión visual con capturas | agente / diseño |
+| 104 | 14-12 | La fábrica no sabía cuántos tokens ni cuánto tiempo gasta cada agente: el análisis de la generación 1 solo pudo contar horas y paradas | El resultado de cada llamada traía tokens, duración y coste, pero no se guardaba | v0.70.0 (petición de la persona) | Para aprender dónde se gasta hay que medirlo en cada llamada. Optimizar sin bajar calidad, estabilidad ni escalabilidad, y que cada mejora amplíe el alcance de la herramienta | mejora / coste |
 
 ### Mejoras pendientes (pedidas por el usuario)
 Se van metiendo en las versiones que salgan al arreglar errores, en este orden salvo que el usuario diga otra cosa. Al entrar en una versión se marca con ella.

@@ -48,6 +48,22 @@ class AgentResult:
     cost_usd: float | None = None
     raw: dict[str, Any] = field(default_factory=dict)
 
+    @property
+    def usage(self) -> dict[str, float]:
+        """Gasto de la llamada (0.70.0, LEARN-1): tokens, segundos y coste, para saber dónde se va."""
+        u = self.raw.get("usage") or {}
+        out = {
+            "tokens_in": u.get("input_tokens"),
+            "tokens_cache": (u.get("cache_read_input_tokens") or 0)
+            + (u.get("cache_creation_input_tokens") or 0)
+            if u
+            else None,
+            "tokens_out": u.get("output_tokens"),
+            "seconds": round(self.raw["duration_ms"] / 1000, 1) if self.raw.get("duration_ms") else None,
+            "cost_usd": self.cost_usd,
+        }
+        return {k: v for k, v in out.items() if v is not None}
+
 
 class AgentError(RuntimeError):
     """Fallo de infraestructura o salida no válida (lo trata el Exception Handler)."""

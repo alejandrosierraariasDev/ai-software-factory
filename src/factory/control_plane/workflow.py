@@ -345,7 +345,7 @@ class Factory:
         except AgentError as exc:
             self._converse(role.name, call.model, prompt, None, str(exc))
             raise
-        self._event("agent_call", role.name, session=call.session_id, model=call.model)
+        self._event("agent_call", role.name, session=call.session_id, model=call.model, usage=result.usage)
         self._converse(role.name, result.model or call.model, prompt, result.output, None)
         return result
 

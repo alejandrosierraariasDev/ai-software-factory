@@ -284,10 +284,22 @@ def delivery_figures(registry: object, key: str) -> dict[str, object]:
     from collections import Counter
 
     events = registry.events(key)  # type: ignore[attr-defined]
-    calls = Counter(e["data"].get("role") for e in events if e["kind"] == "agent_call")
+    agent = [e["data"] for e in events if e["kind"] == "agent_call"]
+    calls = Counter(d.get("role") for d in agent)
+    tokens: Counter[str] = Counter()
+    minutes: dict[str, float] = {}
+    cost = 0.0
+    for d in agent:  # 0.70.0 (LEARN-1): dónde se van los tokens y el tiempo
+        u, role = d.get("usage") or {}, d.get("role")
+        tokens[role] += sum(int(u.get(k) or 0) for k in ("tokens_in", "tokens_cache", "tokens_out"))
+        minutes[role] = minutes.get(role, 0.0) + float(u.get("seconds") or 0) / 60
+        cost += float(u.get("cost_usd") or 0)
     return {
         "llamadas_a_agentes": sum(calls.values()),
         "por_agente": dict(calls.most_common()),
+        "tokens_por_agente": {r: n for r, n in tokens.most_common() if n},
+        "minutos_por_agente": {r: round(m, 1) for r, m in sorted(minutes.items(), key=lambda x: -x[1]) if m},
+        "coste_usd": round(cost, 2),
         "rondas_de_especificacion": sum(1 for e in events if e["kind"] == "spec_gate"),
         "vueltas_al_developer": sum(1 for e in events if e["kind"] == "remediation"),
         "verificaciones": calls.get("qe_verifier", 0),

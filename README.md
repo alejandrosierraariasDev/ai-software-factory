@@ -1,8 +1,23 @@
 # AI-Native Software Factory — Adaptive SDD
 
-**Versión de la metodología: 0.69.0** · ver [CHANGELOG.md](CHANGELOG.md) y [APRENDIZAJE.md](APRENDIZAJE.md) (todo cambio de metodología cambia la versión).
+**Versión de la metodología: 0.70.0** · ver [CHANGELOG.md](CHANGELOG.md) y [APRENDIZAJE.md](APRENDIZAJE.md) (todo cambio de metodología cambia la versión).
 
 Fábrica de software con agentes de IA en la que un **orquestador sin IA** decide con reglas, **no se confía en ningún agente**, cada agente trabaja **sin el contexto de los demás** y el **QE vigila cada paso**. Una persona interviene solo como **última opción**.
+
+## Autoaprendizaje: la fábrica mejora con su propio uso
+Además de construir productos, la fábrica **aprende de cómo los construye**. Cada producto, como ine-explorer, es también un banco de pruebas de la propia herramienta. Lo que se aprende va a la fábrica, nunca a mano al producto.
+
+**Qué se vigila en cada generación:**
+1. **Bloqueos y fallos:** cada parada, bucle o bloqueo se arregla en la fábrica y se apunta en [APRENDIZAJE.md](APRENDIZAJE.md). Se apuntan qué se vio, la causa raíz, la versión que lo arregla, el aprendizaje general y el tipo.
+2. **Dónde se va el tiempo:** minutos por agente, vueltas entre agentes y duración de la integración continua y de las pruebas largas.
+3. **Dónde se van los tokens:** tokens y coste por agente en cada llamada (0.70.0). La entrega de cada historia muestra el reparto, así que se ve qué agente o qué bucle gasta más.
+4. **Calidad del resultado:** lo que la persona ve y las pruebas no miden, como el diseño (0.69.0). Si algo no se especifica ni se mide, no se construye.
+
+**Cómo se convierte en mejora:**
+- Antes de arreglar, se mira si un aprendizaje anterior ya lo cubría y no se aplicó en todas partes.
+- Toda optimización conserva la **calidad**, la **estabilidad** y la **escalabilidad**: se recorta lo que sobra (esperas, bucles sin tope, pruebas sobredimensionadas), nunca los umbrales ni las comprobaciones.
+- Al cerrar cada generación se escribe su análisis en APRENDIZAJE.md: patrones, arreglos pendientes, mejoras y cifras de bloqueos, tiempo y tokens. Las mejoras aprobadas pasan a versiones nuevas.
+- Cada mejora **amplía el alcance** de la herramienta de forma acumulativa, con su versión en [CHANGELOG.md](CHANGELOG.md), su prueba automática y su apunte. No se cambia nada al azar ni se pierde lo que ya funcionaba.
 
 ## Cómo se usa
 
