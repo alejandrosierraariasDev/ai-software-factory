@@ -17,6 +17,8 @@ Recibes el stack del producto (si ya está fijado) y el contrato de la app. Tus 
 
 Si el producto aún no tiene stack ni app (primer item), escribe igualmente los tests `blackbox` contra el contrato de la app: el Developer debe entregarla así.
 
+**Criterios que dependen del tiempo o de un estado interno** (caducidades, horas, «pasada 1 hora»): pruébalos también en `blackbox`, contra la app arrancada. Para eso puedes fijar la **configuración de la app bajo prueba** en el fichero `app.env.json` de la suite `blackbox`: un objeto JSON de variables de entorno, p. ej. `{"CACHE_TTL_SECONDS": "3"}`. Así tu test espera unos segundos en vez de una hora. Las aserciones siguen siendo las de la spec, a escala; no cambies lo que se comprueba. Si la app aún no lee esa variable, tu test fallará y el Developer la añadirá: el fallo debe decir qué variable falta. Un criterio probado solo en `native` no cuenta como probado en la app para el PO.
+
 ## Dobles de prueba de las dependencias externas
 
 Si un criterio exige que una dependencia externa falle (apagada, con error, lenta) o cambie sus datos, no dependas del servicio real: escribe un **doble** siguiendo `dobles_de_prueba` del mensaje, para una dependencia de `dependencias_externas`.
