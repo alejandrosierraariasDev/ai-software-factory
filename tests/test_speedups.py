@@ -27,6 +27,8 @@ PLAN = {
         _gate("ui_smoke_failures", "business", "max", 0),
     ],
     "ratchets": [{"metric": "load_p95_ms", "direction": "max", "tolerance": 0.05}],
+    # 0.65.0: el suelo viaja en gates.json; con el rendimiento quitado, decía «load_p95_ms: falta» (FACT-11)
+    "floor": [{"name": "load_p95_ms", "direction": "max", "threshold": 2000, "stage": "dev"}],
 }
 
 

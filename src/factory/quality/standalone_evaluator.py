@@ -149,7 +149,9 @@ def main(argv: list[str] | None = None) -> int:
     if a.perf_at_release and a.stage == "dev":
         gates = [g for g in plan["gates"] if g["name"] not in PERF_METRICS]
         ratchets = [r for r in plan.get("ratchets", []) if r["metric"] not in PERF_METRICS]
-        plan = {**plan, "gates": gates, "ratchets": ratchets}
+        # 0.65.0: también el suelo, o «falta» la gate que se acaba de quitar (FACT-11 en rojo sin remedio)
+        floor = [f for f in plan.get("floor", []) if f["name"] not in PERF_METRICS]
+        plan = {**plan, "gates": gates, "ratchets": ratchets, "floor": floor}
         print("El rendimiento se mide al pasar la historia completa a pro (REL-2).")
     result = evaluate(plan, a.stage, metrics)
     baseline: dict[str, float] = {}
