@@ -123,3 +123,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 - Si se fusiona sola, entrega.
 - Si choca, el Arquitecto resuelve los conflictos conservando lo de los dos lados, y el QE y el PO vuelven a verificar el resultado.
 - Tras 2 intentos sin resolverlo, se bloquea con SYNC-1.
+
+**Un bloqueo de la CI no tira lo aceptado (0.64.0, RESUME-4).** Visto en FACT-11: QE y PO ya la habían aceptado, pero la CI agotó su tiempo («timeout») y eso cuenta como problema del producto. El bloqueo borraba el punto de reanudación y la subtarea volvía a empezar por el análisis. Ahora ese bloqueo guarda la entrega como la mejor, y la siguiente versión sigue en desarrollo desde ahí.

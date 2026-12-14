@@ -136,6 +136,8 @@ def test_product_problem_in_ci_escalates(repo: Path, tmp_path: Path) -> None:
     f, _, notes = _factory(repo, tmp_path, script, [broken])
     final = f.run()
     assert final["status"] == "escalated" and "plan de gates" in final["escalation_reason"]
+    # 0.64.0 (RESUME-4): lo aceptado por QE y PO no se tira: la próxima versión sigue desde esa entrega
+    assert final["resume_at"] == "implement" and final["best"]["sha"] == final["head_sha"]
     # los avisos van al registro de conversaciones (decisiones del orquestador); el motivo del bloqueo lo
     # apunta la cola una sola vez
     assert not any("plan de gates" in n for n in notes)

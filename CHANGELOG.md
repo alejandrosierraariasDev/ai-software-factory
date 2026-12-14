@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.64.0 — Un bloqueo de la CI no tira lo aceptado
+Visto en FACT-11: QE y PO ya la habían aceptado, pero la CI de su PR no arrancó por conflictos con dev (resuelto en la 0.63.0). El «timeout» contaba como problema del producto y el bloqueo salía sin `resume_at`, así que se borraba el punto de reanudación y la subtarea volvía a empezar por el análisis.
+- **RESUME-4:** en `_after_ci_failure`, un bloqueo por problema del producto o por `blocked` guarda `resume_at="implement"` y `best` (la entrega, con 0 fallos y una nota de la CI). La siguiente versión sigue en desarrollo desde ahí (RESUME-1).
+- Prueba: `test_product_problem_in_ci_escalates` comprueba que se guarda la entrega.
+- APRENDIZAJE.md: punto 98.
+
 ## 0.63.0 — Integrar preproducción antes de entregar
 Visto en FACT-11: tras ser aceptada, su PR chocaba con dev en `src/render.ts`, `src/server.ts` y sus tests, porque FACT-14 y FACT-15 entraron mientras tanto. GitHub no lanza la CI en una PR con conflictos, así que `_wait` esperaba una hora para acabar en «timeout». Eso se trataba como fallo del producto: bloqueo sin reanudación, y la subtarea empezaba de cero.
 - **SYNC-1:** `GitWorkspace.integrate("origin/dev")` en el nodo `merge`, antes de entregar.
