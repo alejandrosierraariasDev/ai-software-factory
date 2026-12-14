@@ -553,6 +553,23 @@ def test_doubles_override_points_the_app_to_the_double(tmp_path: Path) -> None:
     )
 
 
+def test_the_qe_sets_the_configuration_of_the_app_under_test(tmp_path: Path) -> None:
+    """0.61.0 (APP-ENV-1): FACT-11 no podía probar en la app la caducidad de 1 hora; el QE fija una corta."""
+    from factory.quality.container_harness import doubles_override
+
+    repo = _product(tmp_path)
+    (repo / "qa" / "dependencies.json").write_text(json.dumps({"ine_mcp": "INE_MCP_URL"}))
+    bb = tmp_path / "bb"
+    (bb / "doubles").mkdir(parents=True)
+    (bb / "doubles" / "ine_mcp.py").write_text("PORT = 9000\n")
+    (bb / "app.env.json").write_text(json.dumps({"CACHE_TTL_SECONDS": 3, "INE_MCP_URL": "trampa"}))
+    override, _ = doubles_override(repo, bb)
+    app = override["services"]["app"]  # type: ignore[index]
+    # la dirección del doble la pone la fábrica: el QE no la puede cambiar
+    assert app["environment"] == {"INE_MCP_URL": "http://double-ine-mcp:9000", "CACHE_TTL_SECONDS": "3"}
+    assert "depends_on" in app
+
+
 def test_po_that_skips_criteria_repeats_its_review_without_touching_the_code(
     repo: Path, tmp_path: Path
 ) -> None:

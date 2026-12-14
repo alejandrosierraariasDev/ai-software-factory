@@ -762,9 +762,9 @@ class Factory:
                 "\n\n# El PO no acepta estos criterios porque ninguna prueba los comprueba CONTRA LA APP "
                 "DESPLEGADA (suite blackbox). Añade para cada uno al menos una prueba de caja negra que lo "
                 "compruebe en la app real. Si el comportamiento depende del tiempo (caducidades, horas), "
-                "prepara la app con la configuración que la haga observable (p. ej. una duración corta por "
-                "variable de entorno en el entorno de pruebas); si la app aún no la admite, la prueba debe "
-                "fallar y el Developer la añadirá.\n"
+                "prepara la app con la configuración que la haga observable: fíjala en `app.env.json` de la "
+                "suite blackbox (p. ej. una caducidad corta); si la app aún no la admite, la prueba debe "
+                "fallar diciendo qué variable falta y el Developer la añadirá. No vale una prueba `native`.\n"
                 f"{self._dump(needed)}"
             )
         try:
