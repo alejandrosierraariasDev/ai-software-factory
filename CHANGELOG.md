@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.67.0 — Los arreglos de rendimiento del paso a producción los juzga la CI de producción
+Visto en FACT-1: el paso a producción falló solo por `soak_memory_growth_ratio` (0,207 > 0,1). El arreglo FACT-1-fix1 se verifica en dev, donde la prueba de resistencia no corre. El QE daba REQ-REL-1 = NOT_VERIFIED y ESCALATE (MERGE-2 → al código) en cada vuelta: 2 intentos del Developer y 2 del Arquitecto en más de 3 h, uno de ellos agotando su hora. Al final, la vuelta de la fábrica llegó a su límite de 330 min.
+- **REL-3** (`Factory._verified_at_release`): si el item es `<historia>-fixN` y su `release_failed` tiene solo métricas de `PERF_METRICS`, la puerta de merge lo deja pasar. Requisitos: verificador sin violaciones, trampas detectadas, ningún requisito VERIFIED_FAILED y ningún test en rojo o con error. Lo juzga la CI de la release, que se repite entera.
+- Pruebas: el arreglo de la memoria se entrega aunque el QE pida escalar; un arreglo por mutación (visible en dev) sigue bloqueándose.
+- APRENDIZAJE.md: punto 101.
+
 ## 0.66.0 — La documentación ya no tumba el paso a producción
 Visto en FACT-1: al terminar sus 8 subtareas empezó el paso a producción, y DOCS-1 (0.59.0) se cayó con `git checkout -- EADME.md`. `Releaser.document` sacaba los ficheros tocados fuera de README y docs/ leyendo `git status --porcelain` con `[3:]`, pero el ayudante `git` hace `strip()` de la salida. Con ello se perdía el espacio inicial de « M README.md» y, con él, la primera letra. Los ficheros nuevos («??») tampoco se pueden deshacer con checkout.
 - `document()` usa `git diff --name-only HEAD` (se restauran con `checkout HEAD --`) y `git ls-files --others --exclude-standard` (se borran).

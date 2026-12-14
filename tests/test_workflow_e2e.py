@@ -633,3 +633,35 @@ def test_dev_moved_and_conflicts_the_architect_merges_and_the_qe_verifies_again(
     assert [c.role for c in runner.calls].count("qe_verifier") == 2
     assert "def otra" in (repo / "src" / "calc.py").read_text()
     assert any(e["rule_id"] == "SYNC-1" for e in f.registry.events("CALC-1"))
+
+
+def test_a_release_fix_for_performance_is_judged_by_the_release_ci(repo: Path, tmp_path: Path) -> None:
+    """0.67.0 (REL-3): el arreglo de la memoria de FACT-1 no se podía comprobar en dev (la prueba de
+    resistencia solo corre al pasar a pro); el QE pedía escalar sin fin y el código daba vueltas."""
+    unsure = VerifierOutput(recommendation="ESCALATE", reasoning="la prueba de resistencia no corre en dev")
+    runner = FakeRunner(base_script() | {"developer": [developer(GOOD_CODE)], "qe_verifier": [unsure]})
+    reg = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    reg.log_event("CALC-1", "release_failed", {
+        "fix_item": "CALC-1-fix1",
+        "failures": ["soak_memory_growth_ratio: no alcanza el umbral (valor 0.207, umbral 0.1)"],
+    })  # fmt: skip
+    final = Factory(runner, reg, ws, SliceConfig(item="CALC-1-fix1")).run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert any(e["rule_id"] == "REL-3" for e in reg.events("CALC-1-fix1"))
+
+
+def test_a_release_fix_for_something_visible_in_dev_still_needs_the_qe(repo: Path, tmp_path: Path) -> None:
+    unsure = VerifierOutput(recommendation="ESCALATE", reasoning="no lo veo claro")
+    runner = FakeRunner(
+        base_script() | {"developer": [developer(GOOD_CODE)] * 2, "qe_verifier": [unsure] * 2}
+    )
+    reg = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    reg.log_event("CALC-1", "release_failed", {
+        "fix_item": "CALC-1-fix1",
+        "failures": ["mutation_score_global: no alcanza el umbral (valor 0.5, umbral 0.8)"],
+    })  # fmt: skip
+    cfg = SliceConfig(item="CALC-1-fix1", max_attempts=1, architect_attempts=0)
+    assert Factory(runner, reg, ws, cfg).run()["status"] == "escalated"
+    assert not any(e["rule_id"] == "REL-3" for e in reg.events("CALC-1-fix1"))
