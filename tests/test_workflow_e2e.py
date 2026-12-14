@@ -665,3 +665,31 @@ def test_a_release_fix_for_something_visible_in_dev_still_needs_the_qe(repo: Pat
     cfg = SliceConfig(item="CALC-1-fix1", max_attempts=1, architect_attempts=0)
     assert Factory(runner, reg, ws, cfg).run()["status"] == "escalated"
     assert not any(e["rule_id"] == "REL-3" for e in reg.events("CALC-1-fix1"))
+
+
+def test_a_skipped_qe_test_goes_back_to_the_qe_not_the_developer(repo: Path, tmp_path: Path) -> None:
+    """0.71.0 (SKIP-1): en FACT-19 una prueba del QE se omitía y dejaba su requisito sin verificar; volvía
+    al Developer, que no ve las pruebas del QE, y tras 2 intentos suyos y 2 del Arquitecto se bloqueó."""
+    skipping = HIDDEN_TESTS.replace(
+        "def test_tc_calc_2_tipo():", '@pytest.mark.skip(reason="solo en pro")\ndef test_tc_calc_2_tipo():'
+    )
+    skips = STRATEGY.model_copy(
+        update={"test_files": [HiddenTestFile(path="test_calc_hidden.py", content=skipping)]}
+    )
+
+    def qe_fixes(call: AgentCall) -> StrategyOutput:
+        assert "se OMITEN" in call.prompt and "TC-CALC-2" in call.prompt
+        return STRATEGY
+
+    escalate = VerifierOutput(recommendation="ESCALATE", reasoning="TC-CALC-2 omitido")
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE)],
+        "qe_strategy": [skips, qe_fixes],
+        "qe_verifier": [escalate, PASS],
+    }
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    roles = [c.role for c in runner.calls]
+    assert roles.count("developer") == 1 and roles.count("qe_strategy") == 2
+    assert any(e["kind"] == "skipped_tests" for e in f.registry.events("CALC-1"))

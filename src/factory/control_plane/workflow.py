@@ -83,6 +83,9 @@ class SliceState(TypedDict, total=False):
     spec_ok: bool
     spec_violations: list[list[str]]
     fixing_tests: bool
+    skipped_tests: list[
+        dict[str, Any]
+    ]  # SKIP-1 (0.71.0): pruebas del QE que se omiten y dejan requisitos sin verificar
     app_tests_needed: list[str]  # ACCEPT-5 (0.57.0): criterios sin prueba contra la app desplegada
     app_tests_requests: int
     test_fixes: int  # FIX-11 (0.60.0)
@@ -760,6 +763,17 @@ class Factory:
                 "\n\n# Tu estrategia anterior no pasó la verificación; corrige esto\n"
                 f"{self._dump(state['strategy_problems'])}"
             )
+        if skipped := state.get("skipped_tests"):  # SKIP-1 (0.71.0)
+            prompt += (
+                "\n\n# Estas pruebas tuyas se OMITEN (skipped) y dejan su requisito sin verificar. "
+                "Nada falla: el Developer no ve tus pruebas y ningún cambio suyo puede hacer que se "
+                "ejecuten. Corrígelas para que se ejecuten en esta fase y comprueben el criterio: quita la "
+                "condición que las omite o prepara lo que necesitan. Si lo que miden solo se puede medir al "
+                "pasar a producción (rendimiento con carga real), comprueba aquí lo que sí es medible en "
+                "esta fase (p. ej. tamaño, número de peticiones, tiempos en la app local) y no dejes ninguna "
+                "prueba omitida.\n"
+                f"{self._dump(skipped)}"
+            )
         if needed := state.get("app_tests_needed"):  # ACCEPT-5
             prompt += (
                 "\n\n# El PO no acepta estos criterios porque ninguna prueba los comprueba CONTRA LA APP "
@@ -802,7 +816,7 @@ class Factory:
         self.workspace.write_hidden_tests(res.output.test_files)
         if state.get("fixing_tests"):  # se corrigió un test: el código no cambia, se vuelve a verificar
             return {"strategy_attempts": 0, "strategy_problems": [], "fixing_tests": False, "next": "verify",
-                    "app_tests_needed": [],
+                    "app_tests_needed": [], "skipped_tests": [],
                     "contracts_hash": self._contracts_hash()}  # fmt: skip
         return {
             "contracts_hash": self._contracts_hash(),
@@ -1115,6 +1129,18 @@ class Factory:
         what = ", ".join(sorted(set(names)))
         return (f"solo se mide al pasar a pro ({what}): lo juzga la CI de la release",)
 
+    @staticmethod
+    def _skipped_only(report: QualityEvidenceReport) -> list[dict[str, Any]]:
+        """Pruebas omitidas cuando son lo único que impide verificar (sin fallos ni errores). SKIP-1."""
+        p = report.payload
+        if any(r.status == "VERIFIED_FAILED" for r in p.requirement_results):
+            return []
+        if not any(r.status == "NOT_VERIFIED" for r in p.requirement_results):
+            return []
+        if any(t.outcome in ("failed", "error") for t in p.test_results):
+            return []
+        return [{"test_id": t.test_id, "detail": t.detail} for t in p.test_results if t.outcome == "skipped"]
+
     def second_verification(self, state: SliceState) -> SliceState:
         # Otro QE: sesión nueva y otro modelo, sin ver el primer informe.
         report, _, failure = self._evidence(
@@ -1128,6 +1154,13 @@ class Factory:
         report = self.registry.get_typed(QualityEvidenceReport, f"C10-{self.config.item}")
         causes = frozenset(f.root_cause_phase for f in report.payload.findings)
         failed = sum(r.status == "VERIFIED_FAILED" for r in report.payload.requirement_results)
+        skipped = self._skipped_only(report)
+        if skipped:
+            # SKIP-1 (0.71.0): nada falla, pero una prueba del QE se omite y deja su requisito sin
+            # verificar. El Developer no ve las pruebas del QE: ningún cambio suyo la hace ejecutarse
+            # (FACT-19 se bloqueó así, tras 2 intentos del Developer y 2 del Arquitecto). La arregla el QE.
+            causes = frozenset({"test"})
+            self._event("skipped_tests", "orchestrator", tests=[t["test_id"] for t in skipped])
         before = state.get("previous_failed")
         behaviors = [f.behavior.model_dump() for f in report.payload.findings]
         best = state.get("best") or {}
@@ -1192,7 +1225,12 @@ class Factory:
                 }
             case "fix_test" if state.get("test_fixes", 0) < MAX_TEST_FIXES:
                 fixes = state.get("test_fixes", 0) + 1
-                return {"next": "strategy", "fixing_tests": True, "test_fixes": fixes}
+                return {
+                    "next": "strategy",
+                    "fixing_tests": True,
+                    "test_fixes": fixes,
+                    "skipped_tests": skipped,
+                }
             case "fix_test":
                 # FIX-11 (0.60.0): el QE ya rehízo sus pruebas MAX_TEST_FIXES veces y el verificador sigue
                 # culpando al test (FACT-11: 35 min cada vuelta, sin límite). Decide el Arquitecto con el
