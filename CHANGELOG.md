@@ -13,6 +13,23 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.70.0 — Autoaprendizaje: la fábrica mide dónde gasta (petición de la persona)
+La fábrica debe aprender de su propio uso: bloqueos, tiempo y tokens. Hasta ahora no guardaba los tokens ni el coste de cada agente.
+- **LEARN-1:**
+  - `AgentResult.usage` devuelve tokens de entrada, de caché y de salida, segundos y coste.
+  - Cada evento `agent_call` lo guarda en `usage` (orquestador, release y triaje).
+  - `delivery_figures`, la entrega de cada historia, muestra `tokens_por_agente`, `minutos_por_agente` y `coste_usd`.
+- **README:** sección «Autoaprendizaje»:
+  - qué se vigila: bloqueos, tiempo, tokens y calidad visible;
+  - cómo se convierte en mejora: sin bajar calidad, estabilidad ni escalabilidad;
+  - el alcance crece de forma acumulativa, con versión, prueba y apunte.
+- **CLAUDE.md:** regla obligatoria de autoaprendizaje.
+- **APRENDIZAJE.md:**
+  - las cifras de cierre incluyen tokens y coste por agente;
+  - tipos nuevos `mejora / rendimiento` y `mejora / coste`;
+  - punto 104.
+- Pruebas: `tests/test_learning.py`.
+
 ## 0.69.0 — El Developer sabe de diseño UX/UI (petición de la persona)
 FACT-1 llegó a producción funcional y accesible, pero con el aspecto por defecto del navegador: unos 900 caracteres de CSS, sin tipografía, color ni maquetación.
 - **UI-1:** `prompts/ui_design.md` con los conocimientos de un diseñador UX/UI sénior de frontend:

@@ -211,7 +211,9 @@ class Releaser:
                 disallowed_tools=role.disallowed_tools,
             )
         )
-        self._event(item, "agent_call", role="qe_release", session=res.session_id, model=res.model)
+        self._event(
+            item, "agent_call", role="qe_release", session=res.session_id, model=res.model, usage=res.usage
+        )
         assert isinstance(res.output, outputs.ReleaseVerdictOutput)
         return res.output
 
@@ -359,7 +361,9 @@ class Releaser:
                           allowed_tools=role.allowed_tools, disallowed_tools=role.disallowed_tools,
                           cwd=self.repo, write_allowed_paths=DOCS_PATHS, timeout_s=role.timeout_s)
             )  # fmt: skip
-            self._event(item, "agent_call", role=role.name, session=res.session_id, model=res.model)
+            self._event(
+                item, "agent_call", role=role.name, session=res.session_id, model=res.model, usage=res.usage
+            )
             assert isinstance(res.output, DeveloperOutput)
             problems = docs_problems(self.repo)
             if not problems:
@@ -479,7 +483,9 @@ class Releaser:
                       allowed_tools=role.allowed_tools, disallowed_tools=role.disallowed_tools,
                       cwd=self.repo, write_allowed_paths=write, timeout_s=role.timeout_s)
         )  # fmt: skip
-        self._event(item, "agent_call", role=role.name, session=res.session_id, model=res.model)
+        self._event(
+            item, "agent_call", role=role.name, session=res.session_id, model=res.model, usage=res.usage
+        )
         return res.output
 
     # ------------------------------------------------------------------ release
