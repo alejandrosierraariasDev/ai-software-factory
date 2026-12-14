@@ -13,6 +13,19 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.71.0 — Una prueba del QE omitida vuelve al QE
+FACT-19, el gráfico de FACT-16, se bloqueó con 8 de 9 requisitos en verde:
+- una prueba de aceptación del QE se omitía y dejaba el requisito sin verificar;
+- la remediación la mandaba al Developer, que no ve las pruebas del QE;
+- tras 2 intentos suyos y 2 del Arquitecto, se bloqueó.
+- **SKIP-1** (`Factory._skipped_only`, `remediate`):
+  - Se activa si ningún requisito falla, alguno queda sin verificar y las únicas pruebas que no pasan están omitidas, sin fallos ni errores.
+  - La causa pasa a ser la prueba: la corrige el QE (`fix_test`), con el tope de `MAX_TEST_FIXES` y después el Arquitecto (FIX-11).
+  - El QE recibe las pruebas omitidas con su motivo y la instrucción de hacerlas ejecutables en esa fase. Si miden algo propio de producción, comprueba lo que sí se puede medir ahí.
+  - Evento `skipped_tests`.
+- APRENDIZAJE.md: punto 105.
+- Prueba: `test_a_skipped_qe_test_goes_back_to_the_qe_not_the_developer` (falla sin el arreglo).
+
 ## 0.70.0 — Autoaprendizaje: la fábrica mide dónde gasta (petición de la persona)
 La fábrica debe aprender de su propio uso: bloqueos, tiempo y tokens. Hasta ahora no guardaba los tokens ni el coste de cada agente.
 - **LEARN-1:**
