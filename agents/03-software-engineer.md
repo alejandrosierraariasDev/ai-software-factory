@@ -133,3 +133,14 @@ Cuando todas las partes de una historia están en pre y la historia completa va 
 - **`docs/arquitectura.md`** y **`docs/operacion.md`**.
 
 Solo puede escribir `README.md` y `docs/`, y todo debe salir del repositorio. El orquestador comprueba que estén las secciones y los ficheros, y que los `npm run …` citados existan. Tiene 2 intentos. Después, la rama pasa la CI de entrada en pre y se fusiona en dev. Solo entonces se abre la PR dev → main. Si la documentación no queda completa, el paso a producción se para con el motivo (DOCS-1).
+
+## Conocimientos de diseño UX/UI y frontend (UI-1, 0.69.0)
+El Developer, y el Arquitecto cuando toma el código, trabajan también como diseñadores UX/UI sénior de frontend (`prompts/ui_design.md`):
+- un sistema de tokens (color con contraste AA, escala tipográfica, espaciado);
+- maquetación con jerarquía y retícula, primero para móvil;
+- gráficos y tablas con oficio editorial;
+- estados de foco, carga y error cuidados;
+- una revisión final como diseñador, con capturas a 375, 768 y 1280 px si puede ejecutar un navegador.
+
+El aspecto por defecto del navegador cuenta como defecto. Motivo: FACT-1 salió funcional y accesible, pero sin diseño.
+

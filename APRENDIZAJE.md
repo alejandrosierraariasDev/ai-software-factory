@@ -136,6 +136,7 @@ Las mejoras aprobadas se convierten en versiones nuevas.
 | 100 | 14-12 | El paso a producción de FACT-1 se cayó en la documentación: `git checkout -- EADME.md` | Se leía `git status --porcelain` por posición sobre una salida a la que ya se había aplicado `strip()`. La prueba de DOCS-1 solo creaba un README nuevo, nunca modificaba uno existente | v0.66.0 | No interpretar salidas «porcelain» por posición: pedir a git listas de nombres. Probar el caso real (fichero que ya existe), no solo el primer uso | entrega / documentación |
 | 101 | 14-12 | El arreglo de la memoria de FACT-1 dio vueltas más de 3 h: el QE marcaba «no verificado» cada vez | Ese requisito solo se puede medir en la CI de producción, y el arreglo se verificaba en dev. Además, un intento del Arquitecto agotó su hora y la vuelta llegó a su límite de 330 min, así que el arreglo volvió a empezar por el análisis | v0.67.0 | Cada requisito se comprueba donde se puede medir: lo que solo mide producción lo juzga su CI. Pendiente: que una vuelta cortada por tiempo no pierda el punto de reanudación | flujo / paso a producción |
 | 102 | 14-12 | Las pruebas de rendimiento del paso a producción de FACT-1 tardaban más de 1 h 30 min en una web pequeña | Una única duración para cualquier producto: 1 h de resistencia, estrés y picos largos | v0.68.0 (mejora pedida por la persona) | Las pruebas se dimensionan con el producto: el tamaño lo estiman el Arquitecto y el QE y, ante la duda, gana el mayor. Los umbrales no se relajan, solo la duración | mejora / rendimiento |
+| 103 | 14-12 | FACT-1 en producción funciona, pero se ve con el aspecto por defecto del navegador (la persona: «estéticamente es muy malo») | El Developer no tenía conocimientos de diseño, el criterio estético era vago y nadie veía la página: el QE y el PO juzgan pruebas y datos, no capturas | v0.69.0 (en parte) | Lo que no se especifica ni se mide no se construye: el diseño necesita quien sepa hacerlo, criterios concretos y alguien que lo mire. Pendiente: la revisión visual con capturas | agente / diseño |
 
 ### Mejoras pendientes (pedidas por el usuario)
 Se van metiendo en las versiones que salgan al arreglar errores, en este orden salvo que el usuario diga otra cosa. Al entrar en una versión se marca con ella.
@@ -164,7 +165,8 @@ Se van metiendo en las versiones que salgan al arreglar errores, en este orden s
 3. **Reanudar sin perder lo hecho**: contadores que no se ponían a cero, bloqueos que borraban el punto de reanudación y ramas que no integraban dev (puntos 96–98). Cada contador o estado nuevo debe revisarse también en la reanudación.
 4. **Exenciones a medias**: quitar el rendimiento de las gates, pero no del suelo (punto 99). Una métrica se exime en todos los sitios que la exigen a la vez.
 5. **Leer salidas por posición** (`status --porcelain` tras `strip()`, punto 100): pedir a git listas de nombres.
-6. **El coste está en la CI y las pruebas largas**, no en los agentes. Las aceleraciones de la 0.56.0 y el tamaño del producto (0.68.0) atacan justo eso.
+6. **Funcional pero feo:** la web cumple todo lo que se comprobó (datos, accesibilidad WCAG 2.2 AA, móvil), pero se ve con el aspecto por defecto del navegador: unos 900 caracteres de CSS, sin tipografía, color ni maquetación. El criterio «estética editorial» (FACT-14) era vago y nadie medía la calidad visual: ni el QE ni el PO ven la página, y el Developer no tenía conocimientos de diseño. Lo que no se especifica ni se mide no se construye. Arreglado en parte en la 0.69.0 (UI-1, conocimientos de diseñador UX/UI para el Developer y el Arquitecto); falta una revisión visual con capturas (pendiente).
+7. **El coste está en la CI y las pruebas largas**, no en los agentes. Las aceleraciones de la 0.56.0 y el tamaño del producto (0.68.0) atacan justo eso.
 
 **Arreglos pendientes**
 - Una vuelta de la fábrica cortada por su límite (330 min) vuelve a empezar el item en curso por el análisis (13:08 del 14-12). Debe guardar un punto de reanudación.
@@ -173,4 +175,5 @@ Se van metiendo en las versiones que salgan al arreglar errores, en este orden s
 
 **Mejoras para las versiones siguientes**
 - Trabajar dos subtareas en paralelo: decidido para después de FACT-1. Hace falta una copia por item, bloqueo del registro y vigilar el cupo de Claude.
+- **Revisión visual de la interfaz:** que el PO (o un revisor de diseño) vea capturas a 375, 768 y 1280 px y juzgue con una lista de diseño concreta, y que los criterios estéticos de las historias sean comprobables (tokens, escala tipográfica, contraste, jerarquía), no «estética editorial».
 - Medir en la próxima generación cuánto ahorra el tamaño S en el paso a producción (se espera ~1 h por release).

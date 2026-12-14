@@ -81,3 +81,13 @@ def test_release_sizes_the_product_and_adapts_f6(tmp_path: Path) -> None:
     assert "qa/phases/ts/F6.sh" in shown and "borrador.txt" not in shown
     assert any(e["rule_id"] == "SIZE-1" for e in reg.events("INE-1"))
     assert r.size("INE-1") is None and len(gh.merged) == 1  # una sola vez por historia
+
+
+def test_the_developer_knows_ui_design() -> None:
+    """0.69.0 (UI-1): FACT-1 salió funcional pero con el aspecto por defecto del navegador."""
+    from factory.agents.roles import ROLES
+
+    for name in ("developer", "architect_fix"):
+        prompt = ROLES[name].system_prompt()
+        assert "diseñador UX/UI sénior" in prompt and "tokens de diseño" in prompt
+    assert "diseñador UX/UI sénior" not in ROLES["qe_verifier"].system_prompt()
