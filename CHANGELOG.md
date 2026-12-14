@@ -13,6 +13,28 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.68.0 — Rendimiento a la medida del producto (decisión de la persona)
+Las pruebas de rendimiento del paso a producción (F6 en main) duraban lo mismo para cualquier producto: en ine-explorer, una web pequeña sin API propia, más de 1 h 30 min de las ~1 h 45 min de la CI de la release, con 1 h solo de resistencia.
+- **SIZE-1** (`Releaser.size`, antes de la documentación y la PR dev → main):
+  - Si el producto no tiene `qa/size.json`, el Arquitecto (`architect_size`) y el QE (`qe_size`) estiman cada uno su tamaño, S, M, L o XL, con el motivo. Si no coinciden, el orquestador toma el mayor (`sizes.bigger`).
+  - Si algún `qa/phases/*/F6.sh` no lee `QA_SOAK_DURATION`, el QE del harness lo adapta (2 intentos; si no lo consigue, se bloquea con SIZE-1).
+  - Va a dev en `feature/<historia>-size`, con la CI en verde; se hace una sola vez.
+- **Tabla de la fábrica** `qa/sizes.json` (fichero gestionado):
+
+  | Tamaño | Carga | Estrés | Picos | Resistencia | Ventana del p95 | Calentamiento |
+  |---|---|---|---|---|---|---|
+  | S | 2m | 2m | 2m | 15m | 150 s | 120 s |
+  | M | 5m | 5m | 5m | 30m | 300 s | 300 s |
+  | L (por defecto) | 5m | 10m | 10m | 1h | 600 s | 300 s |
+  | XL | 10m | 15m | 15m | 2h | 1200 s | 300 s |
+
+  `qa/run-phases.sh` exporta `QA_SIZE`, `QA_LOAD_DURATION`, `QA_STRESS_DURATION`, `QA_SPIKE_DURATION`, `QA_SOAK_DURATION`, `QA_SOAK_WINDOW_S` y `QA_SOAK_WARMUP_S`.
+- `qe_harness.md`: F6 lee las duraciones de esas variables, nunca fijas. Los umbrales no cambian con el tamaño.
+- `Releaser._to_dev`: lo común de llevar a dev la documentación y el tamaño.
+- Tablero: «Arquitecto (tamaño del producto)» y «QE (tamaño del producto)».
+- Pruebas: `tests/test_sizes.py` (gana el mayor; `run-phases.sh` exporta las duraciones de S y, sin tamaño, las de L; la release fija el tamaño, adapta F6 y lo lleva a dev una sola vez).
+- APRENDIZAJE.md: punto 102.
+
 ## 0.67.0 — Los arreglos de rendimiento del paso a producción los juzga la CI de producción
 Visto en FACT-1: el paso a producción falló solo por `soak_memory_growth_ratio` (0,207 > 0,1). El arreglo FACT-1-fix1 se verifica en dev, donde la prueba de resistencia no corre. El QE daba REQ-REL-1 = NOT_VERIFIED y ESCALATE (MERGE-2 → al código) en cada vuelta: 2 intentos del Developer y 2 del Arquitecto en más de 3 h, uno de ellos agotando su hora. Al final, la vuelta de la fábrica llegó a su límite de 330 min.
 - **REL-3** (`Factory._verified_at_release`): si el item es `<historia>-fixN` y su `release_failed` tiene solo métricas de `PERF_METRICS`, la puerta de merge lo deja pasar. Requisitos: verificador sin violaciones, trampas detectadas, ningún requisito VERIFIED_FAILED y ningún test en rojo o con error. Lo juzga la CI de la release, que se repite entera.

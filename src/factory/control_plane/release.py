@@ -368,47 +368,119 @@ class Releaser:
             d = rules.Decision("deny", "escalate", "DOCS-1", tuple(problems))
             self._event(item, "docs_failed", d)
             return "documentación incompleta: " + "; ".join(problems)
-        changed = self.git("status", "--porcelain", "--", "README.md", "docs")
+        return self._to_dev(
+            item, docs, keep=("README.md", "docs/"), title="documentación",
+            message="README y documentación del producto (DOCS-1)", role="developer", rule="DOCS-1",
+            done="docs_merged", failed="docs_failed",
+            note="Documentación del producto en dev (README y docs/)",
+        )  # fmt: skip
+
+    def _to_dev(
+        self, item: str, name: str, *, keep: tuple[str, ...], title: str, message: str, role: str, rule: str,
+        done: str, failed: str, note: str,
+    ) -> str | None:  # fmt: skip
+        """Lleva a dev lo que un agente dejó en `feature/<name>` dentro de `keep` (lo demás se deshace), con
+        la CI en verde. Devuelve None si está hecho y el motivo si no se pudo."""
+        branch = f"feature/{name}"
         # 0.66.0: nombres sin interpretar `status --porcelain` (el `strip()` de la salida se comía la primera
         # letra: «EADME.md» y el paso a producción de FACT-1 se cayó).
-        docs_only = ("README.md", "docs/")
         tracked = [f for f in self.git("diff", "--name-only", "HEAD").splitlines()
-                   if f and not f.startswith(docs_only)]  # fmt: skip
+                   if f and not f.startswith(keep)]  # fmt: skip
         loose = [f for f in self.git("ls-files", "--others", "--exclude-standard").splitlines()
-                 if f and not f.startswith(docs_only)]  # fmt: skip
+                 if f and not f.startswith(keep)]  # fmt: skip
         if tracked:
-            self.git("checkout", "HEAD", "--", *tracked)  # solo documentación
+            self.git("checkout", "HEAD", "--", *tracked)
         for f in loose:
-            (self.repo / f).unlink(missing_ok=True)
-        if not changed:
-            self._event(item, "docs_merged", rules.Decision("allow", "docs", "DOCS-1", ("ya estaba al día",)))
+            (self.repo / f).unlink(missing_ok=True)  # type: ignore[operator]
+        paths = [k.rstrip("/") for k in keep]
+        if not self.git("status", "--porcelain", "--", *paths):
+            self._event(item, done, rules.Decision("allow", title, rule, ("ya estaba al día",)))
             return None
+        assert self.repo is not None
         evidence = sorted((self.repo / "qa" / "evidence").glob("*.json"))
-        if evidence:  # el mismo código ya verificado: su evidencia de negocio vale para la documentación
-            (self.repo / "qa" / "evidence" / f"{docs}.json").write_text(
+        if evidence:  # el mismo código ya verificado: su evidencia de negocio vale para este cambio
+            (self.repo / "qa" / "evidence" / f"{name}.json").write_text(
                 json.dumps(
                     factory_only(evidence[-1], self.repo / "qa" / "gates.json"), indent=2, sort_keys=True
                 )
                 + "\n"
             )
-        self.git("add", "README.md", "docs", *(["qa/evidence"] if evidence else []))
-        self.git("commit", "-m", f"{docs}: README y documentación del producto (DOCS-1)\n\n"
-                 f"Factory-Role: developer\nFactory-Item: {docs}")  # fmt: skip
-        self.github.push_branch(str(self.repo), branch, item=docs)
-        body = pr_body(docs, "Documentación del producto antes del paso a producción.", [])
+        present = [p for p in paths if (self.repo / p).exists()]
+        self.git("add", *present, *(["qa/evidence"] if evidence else []))
+        self.git("commit", "-m", f"{name}: {message}\n\nFactory-Role: {role}\nFactory-Item: {name}")
+        self.github.push_branch(str(self.repo), branch, item=name)
+        body = pr_body(name, f"{message[:1].upper()}{message[1:]} antes del paso a producción.", [])
         pr = self.github.find_pr(branch, "dev") or self.github.open_pr(
-            branch, "dev", f"{docs}: documentación", body
+            branch, "dev", f"{name}: {title}", body
         )
         checks = self._wait(pr, self.git("rev-parse", branch))
         red = [c["name"] for c in checks if c["bucket"] not in ("pass", "skipping")]
-        d = rules.Decision("allow" if not red else "deny", "docs", "DOCS-1", tuple(red[:10]))
+        d = rules.Decision("allow" if not red else "deny", title, rule, tuple(red[:10]))
         if red:
-            self._event(item, "docs_failed", d, pr=pr)
-            return "la CI de la documentación está en rojo: " + ", ".join(red[:5])
+            self._event(item, failed, d, pr=pr)
+            return f"la CI de {title} está en rojo: " + ", ".join(red[:5])
         self.github.merge(pr, branch, "dev", head_sha=self.git("rev-parse", branch), gate_allows=True)
-        self._event(item, "docs_merged", d, pr=pr)
-        self.notify(f"Documentación del producto en dev (README y docs/). PR: {pr}")
+        self._event(item, done, d, pr=pr)
+        self.notify(f"{note}. PR: {pr}")
         return None
+
+    def size(self, item: str) -> str | None:
+        """SIZE-1 (0.68.0): antes de las pruebas de producción, el Arquitecto y el QE estiman el tamaño del
+        producto (S, M, L, XL; si no coinciden, el mayor) y F6 lee de ahí sus duraciones. FACT-1 (una web
+        pequeña) pasaba más de 1 h 30 min de rendimiento como un producto grande."""
+        if self.repo is None or any(e["kind"] == "size_merged" for e in self.registry.events(item)):
+            return None
+        from factory.agents.outputs import HarnessOutput, SizeOutput
+        from factory.quality import sizes
+
+        name = f"{item}-size"
+        self.git("fetch", "--prune", "origin")
+        self.git("checkout", "-B", f"feature/{name}", "origin/dev")
+        target = self.repo / sizes.SIZE_FILE
+        if not target.is_file():
+            votes: dict[str, dict[str, str]] = {}
+            for who in ("architect_size", "qe_size"):
+                res = self._agent(item, who, f"# Producto que pasa a producción\n{item}\n", write=())
+                assert isinstance(res, SizeOutput)
+                votes[who.split("_")[0]] = {"size": res.size, "why": res.why}
+            size = sizes.bigger(votes["architect"]["size"], votes["qe"]["size"])
+            target.write_text(json.dumps({"size": size, **votes}, indent=2, ensure_ascii=False) + "\n")
+            why = (f"Arquitecto {votes['architect']['size']}, QE {votes['qe']['size']}: {size}",)
+            self._event(item, "product_size", rules.Decision("allow", "size", "SIZE-1", why), size=size)
+        fixed: list[str] = []
+        for _ in range(2):
+            fixed = [str(f.relative_to(self.repo)) for f in sorted(self.repo.glob("qa/phases/*/F6.sh"))
+                     if sizes.ENV_IN_F6 not in f.read_text(encoding="utf-8")]  # fmt: skip
+            if not fixed:
+                break
+            prompt = (
+                "Adapta F6 (rendimiento) para que sus duraciones salgan de las variables que exporta "
+                "qa/run-phases.sh según el tamaño del producto, con el valor actual como respaldo (mira "
+                "«Duración del rendimiento» en tus instrucciones). No cambies umbrales, métricas ni el "
+                f"método de medida: solo de dónde salen las duraciones.\n\nFicheros: {fixed}"
+            )
+            res = self._agent(item, "qe_harness", prompt, write=("qa/phases/*",))
+            assert isinstance(res, HarnessOutput)
+        if fixed:
+            d = rules.Decision("deny", "escalate", "SIZE-1", tuple(f"{f}: duraciones fijas" for f in fixed))
+            self._event(item, "size_failed", d)
+            return "F6 sigue con las duraciones fijas: " + ", ".join(fixed)
+        return self._to_dev(
+            item, name, keep=(sizes.SIZE_FILE, "qa/phases/"), title="tamaño del producto",
+            message="tamaño del producto y duración del rendimiento (SIZE-1)", role="qe", rule="SIZE-1",
+            done="size_merged", failed="size_failed", note="Tamaño del producto en dev",
+        )  # fmt: skip
+
+    def _agent(self, item: str, name: str, prompt: str, *, write: tuple[str, ...]) -> Any:
+        role = ROLES[name]
+        res = self.runner.run(
+            AgentCall(role=role.name, model=role.model, effort=role.effort, prompt=prompt,
+                      output_model=role.output_model, system_prompt=role.system_prompt(),
+                      allowed_tools=role.allowed_tools, disallowed_tools=role.disallowed_tools,
+                      cwd=self.repo, write_allowed_paths=write, timeout_s=role.timeout_s)
+        )  # fmt: skip
+        self._event(item, "agent_call", role=role.name, session=res.session_id, model=res.model)
+        return res.output
 
     # ------------------------------------------------------------------ release
     def release(self, item: str) -> ReleaseResult:
@@ -416,6 +488,8 @@ class Releaser:
         if pre.outcome != "allow":
             self._event(item, "release_blocked", pre)
             return ReleaseResult("blocked", "; ".join(pre.reasons), rule_id=pre.rule_id)
+        if why := self.size(item):
+            return ReleaseResult("blocked", why, rule_id="SIZE-1")
         if why := self.document(item):
             return ReleaseResult("blocked", why, rule_id="DOCS-1")
         self.git("fetch", "--prune", "origin")

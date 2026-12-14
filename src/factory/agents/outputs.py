@@ -144,6 +144,13 @@ class StackDecisionOutput(Strict):
     rationale: str | None = argument(None, description="Opcional; nunca llega a otro agente")
 
 
+class SizeOutput(Strict):
+    """SIZE-1 (0.68.0): el Arquitecto o el QE estiman el tamaño del producto (duración del rendimiento)."""
+
+    size: Literal["S", "M", "L", "XL"]
+    why: str = Field(description="Por qué: rutas o pantallas, si hay API propia, dependencias, uso esperado")
+
+
 class HarnessOutput(Strict):
     """El QE escribe los scripts de las fases del preset (qa/phases/<stack>/F1.sh … F8.sh)."""
 

@@ -124,3 +124,16 @@ Los límites de rendimiento **no** los fija el Architect: vienen de los requisit
 | Sobre-ingeniería (diseña para L4 un cambio L2) | El esquema de C07 limita las secciones obligatorias según el nivel |
 | Diseña sin leer el código real | C07 exige `evidence_refs` a ficheros y símbolos concretos del repo |
 | Ignora un RNF | QE Spec Reviewer (A4a) cruza los RNF de C04 con las secciones de C07 |
+
+
+## Tamaño del producto y duración del rendimiento (SIZE-1, 0.68.0)
+Antes de las pruebas de producción, el Arquitecto y el QE estiman cada uno el tamaño del producto. Lo hacen mirando las rutas o pantallas, si tiene API propia, las dependencias externas y el uso esperado. Si no coinciden, el orquestador toma el mayor. El tamaño queda en `qa/size.json`, y `qa/run-phases.sh` exporta las duraciones de `qa/sizes.json`. F6 las lee (`QA_SOAK_DURATION` y demás) en vez de tenerlas fijas.
+
+| Tamaño | Producto típico | Carga | Estrés y picos | Resistencia |
+|---|---|---|---|---|
+| S | Web pequeña, sin API propia o casi | 2 min | 2 min | 15 min |
+| M | API sencilla, pocos servicios externos | 5 min | 5 min | 30 min |
+| L | API completa, varias dependencias (por defecto) | 5 min | 10 min | 1 h |
+| XL | Muchas APIs o servicios, mucho tráfico | 10 min | 15 min | 2 h |
+
+Los umbrales de calidad son los mismos en todos los tamaños; solo cambian la duración y la intensidad.

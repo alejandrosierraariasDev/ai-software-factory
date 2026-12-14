@@ -86,6 +86,9 @@ ROLES: dict[str, Role] = {
             allowed_tools=DEVELOPER_TOOLS,
             timeout_s=1800,
         ),
+        # 0.68.0 (SIZE-1): tamaño del producto para dimensionar las pruebas de rendimiento.
+        Role("architect_size", "architect_size.md", outputs.SizeOutput, "claude-opus-5-5", "high"),
+        Role("qe_size", "qe_size.md", outputs.SizeOutput, "claude-opus-5-5", "high"),
         Role("qe_release", "qe_release.md", outputs.ReleaseVerdictOutput, "claude-opus-5-5", "high"),
         # Otro modelo distinto al del PO que escribió la spec, sin ver el código (aceptación a ciegas).
         Role("po_acceptance", "po_acceptance.md", outputs.AcceptanceOutput, "claude-opus-5-5", "medium"),
