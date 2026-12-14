@@ -312,7 +312,11 @@ class WorkQueue:
             if self.convlog is not None:
                 self.convlog.failure(key, role.name, role.model, prompt, str(exc))
             raise
-        self.event(key, "agent_call", {"role": "po_triage", "actor": "po_triage", "session": res.session_id})
+        self.event(
+            key,
+            "agent_call",
+            {"role": "po_triage", "actor": "po_triage", "session": res.session_id, "usage": res.usage},
+        )
         if self.convlog is not None:
             self.convlog.agent(key, role.name, res.model or role.model, prompt, res.output)
         assert isinstance(res.output, outputs.TriageOutput)
