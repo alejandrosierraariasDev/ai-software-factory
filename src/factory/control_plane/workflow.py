@@ -1077,6 +1077,8 @@ class Factory:
         spec, strat = self._spec(), self._strategy()
         ver = verify_evidence(report, spec, strat, state["head_sha"])
         d = rules.merge_gate(report, ver, second_opinion=state.get("second_opinion"))  # type: ignore[arg-type]
+        if d.action != "merge" and (why := self._verified_at_release(report, ver)):
+            d = rules.Decision("allow", "merge", "REL-3", why)
         self._event("merge_gate", "orchestrator", d)
         nxt = {
             "merge": "merge",
@@ -1085,6 +1087,33 @@ class Factory:
             "escalate": "escalate",
         }[d.action]
         return {"next": nxt, "escalation_reason": "; ".join(d.reasons)}
+
+    def _verified_at_release(self, report: QualityEvidenceReport, ver: Any) -> tuple[str, ...]:
+        """REL-3 (0.67.0): el arreglo de un paso a producción que falló SOLO por rendimiento (p. ej. la
+        memoria en la prueba de resistencia de FACT-1) no se puede comprobar en dev: esas pruebas solo corren
+        al pasar a pro. El QE lo marcaba «no verificado» sin fin. Si todo lo que sí se ejecutó pasa, se
+        entrega y lo juzga la CI del paso a producción, que se repite entera."""
+        from factory.quality.standalone_evaluator import PERF_METRICS
+
+        parent, sep, n = self.config.item.rpartition("-fix")
+        if not sep or not n.isdigit():
+            return ()
+        item = self.config.item
+        events = reversed(self.registry.events(parent))
+        mine = (e["data"] for e in events if e["kind"] == "release_failed")
+        failed = next((d.get("failures") or [] for d in mine if d.get("fix_item") == item), [])
+        names = [f.removeprefix("trinquete ").split(":")[0].split()[0] for f in failed]
+        if not names or not all(m in PERF_METRICS for m in names):
+            return ()
+        p = report.payload
+        if not ver.ok or p.canaries.detected < p.canaries.injected:
+            return ()
+        if any(r.status == "VERIFIED_FAILED" for r in p.requirement_results):
+            return ()
+        if not p.test_results or any(t.outcome in ("failed", "error") for t in p.test_results):
+            return ()
+        what = ", ".join(sorted(set(names)))
+        return (f"solo se mide al pasar a pro ({what}): lo juzga la CI de la release",)
 
     def second_verification(self, state: SliceState) -> SliceState:
         # Otro QE: sesión nueva y otro modelo, sin ver el primer informe.
