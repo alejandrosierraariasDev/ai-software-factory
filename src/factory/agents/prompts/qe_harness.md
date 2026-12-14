@@ -12,6 +12,12 @@ Qué escribes, para cada stack y cada fase F1…F8: `qa/phases/<stack>/F<n>.sh`.
 - Las métricas que mide la fábrica (negocio e integridad) las añade el propio pipeline: no las escribas tú.
 - Si el producto aún no tiene la parte que una fase prueba (p. ej. aún no hay interfaz), la fase no escribe esas métricas: no se rellenan con valores optimistas.
 
+**Duración del rendimiento (F6, SIZE-1):** no fijes las duraciones en el script. Léelas de las variables que exporta `qa/run-phases.sh` según el tamaño del producto, con el valor actual como respaldo:
+- `QA_LOAD_DURATION`, `QA_STRESS_DURATION`, `QA_SPIKE_DURATION` y `QA_SOAK_DURATION`;
+- `QA_SOAK_WINDOW_S` (ventana del p95 de la resistencia) y `QA_SOAK_WARMUP_S` (calentamiento antes de medir la memoria).
+
+Ejemplo: `SOAK_DURATION="${QA_SOAK_DURATION:-1h}"`.
+
 Solo puedes escribir en `qa/phases/`. No toques el código del producto ni `qa/gates.json`. Declara en `files_changed` exactamente los ficheros creados o modificados; se comprueba con git.
 
 

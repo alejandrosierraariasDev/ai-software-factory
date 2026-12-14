@@ -1,0 +1,10 @@
+{
+  "_doc": "Fichero de la FÁBRICA (SIZE-1, 0.68.0): duración de las pruebas de rendimiento según el tamaño del producto (qa/size.json, lo fijan el Arquitecto y el QE). Los umbrales de calidad son los mismos en todos los tamaños.",
+  "default": "L",
+  "sizes": {
+    "S":  {"QA_LOAD_DURATION": "2m",  "QA_STRESS_DURATION": "2m",  "QA_SPIKE_DURATION": "2m",  "QA_SOAK_DURATION": "15m", "QA_SOAK_WINDOW_S": "150",  "QA_SOAK_WARMUP_S": "120"},
+    "M":  {"QA_LOAD_DURATION": "5m",  "QA_STRESS_DURATION": "5m",  "QA_SPIKE_DURATION": "5m",  "QA_SOAK_DURATION": "30m", "QA_SOAK_WINDOW_S": "300",  "QA_SOAK_WARMUP_S": "300"},
+    "L":  {"QA_LOAD_DURATION": "5m",  "QA_STRESS_DURATION": "10m", "QA_SPIKE_DURATION": "10m", "QA_SOAK_DURATION": "1h",  "QA_SOAK_WINDOW_S": "600",  "QA_SOAK_WARMUP_S": "300"},
+    "XL": {"QA_LOAD_DURATION": "10m", "QA_STRESS_DURATION": "15m", "QA_SPIKE_DURATION": "15m", "QA_SOAK_DURATION": "2h",  "QA_SOAK_WINDOW_S": "1200", "QA_SOAK_WARMUP_S": "300"}
+  }
+}

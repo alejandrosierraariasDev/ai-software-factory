@@ -52,6 +52,7 @@ def write_skeleton(target: Path, product: str) -> list[Path]:
 MANAGED = (
     "qa/run-phases.sh",
     "qa/generate-pages.py",  # PUB-1 (0.54.0): la web publicada se genera con la app viva
+    "qa/sizes.json",  # SIZE-1 (0.68.0): duración del rendimiento según el tamaño del producto
     ".github/workflows/pipeline.yml",
     ".github/workflows/pages.yml",
 )

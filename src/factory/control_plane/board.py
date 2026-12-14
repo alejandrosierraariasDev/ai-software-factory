@@ -60,6 +60,8 @@ ROLE_STATE: dict[str, tuple[str, str]] = {
     "architect_help": (DEVELOPMENT, "Arquitecto (ayuda al Developer)"),
     "architect_fix": (DEVELOPMENT, "Arquitecto (toma el código)"),
     "developer_docs": (RELEASE, "Developer (documentación)"),
+    "architect_size": (RELEASE, "Arquitecto (tamaño del producto)"),
+    "qe_size": (RELEASE, "QE (tamaño del producto)"),
 }
 ORCHESTRATOR = "Orquestador"
 
