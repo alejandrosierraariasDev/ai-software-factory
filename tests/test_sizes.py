@@ -37,7 +37,7 @@ def _phases_env(tmp_path: Path, size: str | None) -> dict[str, str]:
     (repo / "qa" / "phases" / "x" / "F6.sh").write_text(
         'echo "$QA_SIZE $QA_SOAK_DURATION $QA_SOAK_WINDOW_S" > f6\n'
     )
-    env = {**os.environ, "GITHUB_REF_NAME": "feature/X-1"}
+    env = {**os.environ, "GITHUB_HEAD_REF": "feature/X-1", "GITHUB_REF_NAME": "feature/X-1"}
     subprocess.run(["bash", "qa/run-phases.sh", "main"], cwd=repo, env=env, check=True, capture_output=True)
     size_, soak, window = (repo / "f6").read_text().split()
     return {"size": size_, "soak": soak, "window": window}
