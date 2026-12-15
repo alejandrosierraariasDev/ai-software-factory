@@ -13,6 +13,17 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.73.0 — La vuelta no se corta a mitad de una llamada
+GitHub corta la vuelta a los 330 min (`timeout-minutes` del paso de la cola). Si el corte llegaba a mitad de una llamada larga a un agente, el item volvía a empezar por el análisis (14-12, 13:08).
+- **TIME-1:**
+  - `DeadlineRunner` no empieza una llamada si `ahora + timeout_s` pasa del límite y lanza `TimeBudgetReached`, una subclase de `UsageLimitReached`: se trata como la pausa por cupo, con la rama y el estado guardados.
+  - En GitHub (`GITHUB_ACTIONS`), `factory cola` fija el límite en el minuto 320 de la vuelta (`HARD_STOP_MIN`, `FACTORY_DEADLINE`).
+  - Al pararse, deja una pausa de 1 min para que el despertador lance la siguiente vuelta.
+  - Jira: «Se acaba el tiempo de esta vuelta: lo hecho queda guardado y sigo en la siguiente». Evento `time_budget`.
+- No cambia ningún flujo de GitHub.
+- APRENDIZAJE.md: punto 107 (cierra un arreglo pendiente de la generación 1).
+- Prueba: `tests/test_time_budget.py`.
+
 ## 0.72.0 — Lo que no se puede medir en dev se aplaza al paso a pro (decisión de la persona)
 FACT-19 se volvió a bloquear: el QE corrigió 2 veces su prueba «≤ 1,10 × la versión anterior» y seguía omitida, porque en dev no tiene la versión anterior para medirla.
 - **SKIP-2** (`Factory._deferred_to_release`, en `gate`):
