@@ -182,6 +182,12 @@ class GitHubGateway:
                         out.append(text[:300])
         return out[:limit]
 
+    def rerun_failed(self, failed_checks: list[dict[str, str]]) -> None:
+        """Relanza solo los trabajos en rojo de esas ejecuciones (CI-RETRY-1, 0.74.0)."""
+        runs = {m.group(1) for c in failed_checks if (m := re.search(r"/runs/(\d+)", c.get("link", "")))}
+        for run in sorted(runs):
+            self.exec(["gh", "run", "rerun", run, "--failed", "--repo", self.repo])
+
     def close_stale_fixes(self, item: str) -> list[str]:
         """Al pasar `item` a producción, sus arreglos aún abiertos ya no sirven (0.43.0): se cierran."""
         raw = self.exec(["gh", "pr", "list", "--repo", self.repo, "--state", "open", "--json",

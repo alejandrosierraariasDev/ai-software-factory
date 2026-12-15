@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.74.0 — Si una herramienta no pudo medir, se vuelve a medir
+FACT-20 tenía el visto bueno del QE y del PO, pero la CI dio «vulnerabilities_high_critical sin evidencia»: opengrep no dejó informe (código 7) porque no pudo bajar sus reglas. Ya había pasado en FACT-17. La parte volvía al Arquitecto, que no podía arreglar nada.
+- **CI-RETRY-1** (`GitHubPublisher.deliver`):
+  - Si todas las gates en rojo son métricas de herramienta (`TOOL_METRICS`: vulnerabilidades, secretos, SBOM, licencias) «sin evidencia», relanza una vez los trabajos en rojo (`GitHubGateway.rerun_failed`, `gh run rerun --failed`).
+  - Antes de volver a esperar, comprueba que la CI ha arrancado (`_restarted`).
+  - Si persiste, sigue el camino de siempre.
+- APRENDIZAJE.md: punto 108.
+- Prueba: `test_github_publisher_reruns_once_when_a_tool_could_not_measure` (falla sin el arreglo).
+
 ## 0.73.0 — La vuelta no se corta a mitad de una llamada
 GitHub corta la vuelta a los 330 min (`timeout-minutes` del paso de la cola). Si el corte llegaba a mitad de una llamada larga a un agente, el item volvía a empezar por el análisis (14-12, 13:08).
 - **TIME-1:**

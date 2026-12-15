@@ -57,6 +57,16 @@ class LocalPublisher:
 
 # Checks del pipeline del producto que NO dependen del código del Developer.
 PRODUCT_CHECKS = ("gitflow", "stack declarado", "plan de gates íntegro")
+# CI-RETRY-1 (0.74.0): métricas que solo mide una herramienta (no las da ningún fichero del producto). Si la
+# herramienta no pudo medir (p. ej. opengrep sin poder bajar sus reglas: «código 7»), la gate sale «sin
+# evidencia» y no es culpa del código: FACT-20 volvió al Arquitecto por eso. Se relanza la CI una vez.
+TOOL_METRICS = ("vulnerabilities_high_critical", "secrets_found", "sbom_generated", "license_violations")
+
+
+def tool_flake(gates: Iterable[str]) -> bool:
+    """Todas las gates en rojo son métricas de herramienta sin medir (líneas «CI: …» del registro aparte)."""
+    red = [g for g in gates if not g.startswith("CI: ")]
+    return bool(red) and all(g.split(":")[0].strip() in TOOL_METRICS and "sin evidencia" in g for g in red)
 
 
 @dataclass
@@ -93,6 +103,13 @@ class GitHubPublisher:
             self.sleep(self.poll_s)
             waited += self.poll_s
 
+    def _restarted(self, pr: str, polls: int = 20) -> None:
+        """Tras relanzar, espera a ver algún trabajo en marcha: si no, `_wait` tomaría el rojo de antes."""
+        for _ in range(polls):
+            if any(c["bucket"] == "pending" for c in self.github.checks(pr)):
+                return
+            self.sleep(self.poll_s)
+
     def deliver(self, item: str, *, head_sha: str, events: Iterable[Mapping[str, Any]]) -> DeliveryOutcome:
         head = f"feature/{item}"
         self.github.push_branch(str(self.workspace.repo), head, item=item)
@@ -100,9 +117,15 @@ class GitHubPublisher:
         pr = self.github.find_pr(head, "dev") or self.github.open_pr(head, "dev", f"{item}: entrega", body)
         checks = self._wait(pr, head_sha)
         failed = [c for c in checks if c["bucket"] not in ("pass", "skipping")]
+        gates = self.github.failed_gates(failed) if failed else []
+        if failed and tool_flake(gates):  # CI-RETRY-1: una herramienta no pudo medir; se relanza una vez
+            self.github.rerun_failed(failed)
+            self._restarted(pr)
+            checks = self._wait(pr, head_sha)
+            failed = [c for c in checks if c["bucket"] not in ("pass", "skipping")]
+            gates = self.github.failed_gates(failed) if failed else []
         if failed:
             names = tuple(c["name"] for c in failed)
-            gates = self.github.failed_gates(failed)
             product_problem = any(n in PRODUCT_CHECKS or n == "timeout" for n in names)
             return DeliveryOutcome(
                 "ci_failed",
