@@ -427,9 +427,16 @@ class DockerClaudeRunner(ClaudeCodeRunner):
                 check=False,
             )
         except subprocess.TimeoutExpired as exc:
+            # HANG-1 (0.77.0): antes de pararlo, qué seguía en marcha (FACT-24: una hora sin pistas).
+            top = subprocess.run(
+                [self.docker, "top", container_name(call), "-o", "etime,args"],
+                capture_output=True, text=True, errors="replace", check=False,
+            )  # fmt: skip
+            running = " | ".join(line.strip() for line in top.stdout.splitlines()[1:] if line.strip())
             # Matar el cliente no para el contenedor: se para por su nombre para que no siga escribiendo.
             subprocess.run([self.docker, "kill", container_name(call)], capture_output=True, check=False)
-            raise AgentError(timeout_text(call), kind="infra") from exc
+            why = timeout_text(call) + (f"; seguía en marcha: {running[-1500:]}" if running else "")
+            raise AgentError(why, kind="infra") from exc
         except OSError as exc:
             raise AgentError(
                 f"No se pudo ejecutar el contenedor del agente: {exc.strerror or exc}", kind="infra"
