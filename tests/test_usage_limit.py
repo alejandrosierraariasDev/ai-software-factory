@@ -353,3 +353,15 @@ def test_a_new_version_also_clears_the_agent_failure_counters(repo: Path, tmp_pa
     })  # fmt: skip
     final = Factory(second, registry, ws, cfg).run(checkpointer=saver)
     assert final["status"] == "merged", final.get("escalation_reason")
+
+
+def test_every_counter_is_reset_on_resume_or_kept_on_purpose() -> None:
+    """LEARN-2 (0.77.0): un aprendizaje que se repite se convierte en prueba. Los puntos 96 y 110 fueron el
+    mismo olvido (un contador nuevo que no volvía a cero al reanudar); ya no puede volver a pasar."""
+    from typing import get_type_hints
+
+    from factory.control_plane.workflow import RESUME_KEEPS, RESUME_RESETS, SliceState
+
+    counters = {k for k, t in get_type_hints(SliceState).items() if t is int}
+    assert counters - set(RESUME_RESETS) - RESUME_KEEPS == set(), "contador sin decidir en la reanudación"
+    assert not set(RESUME_RESETS) & RESUME_KEEPS

@@ -1,6 +1,6 @@
 # AI-Native Software Factory — Adaptive SDD
 
-**Versión de la metodología: 0.76.0** · ver [CHANGELOG.md](CHANGELOG.md) y [APRENDIZAJE.md](APRENDIZAJE.md) (todo cambio de metodología cambia la versión).
+**Versión de la metodología: 0.77.0** · ver [CHANGELOG.md](CHANGELOG.md) y [APRENDIZAJE.md](APRENDIZAJE.md) (todo cambio de metodología cambia la versión).
 
 Fábrica de software con agentes de IA en la que un **orquestador sin IA** decide con reglas, **no se confía en ningún agente**, cada agente trabaja **sin el contexto de los demás** y el **QE vigila cada paso**. Una persona interviene solo como **última opción**.
 
@@ -15,6 +15,7 @@ Además de construir productos, la fábrica **aprende de cómo los construye**. 
 
 **Cómo se convierte en mejora:**
 - Antes de arreglar, se mira si un aprendizaje anterior ya lo cubría y no se aplicó en todas partes.
+- **Un aprendizaje que se repite se vuelve automático (0.77.0).** Si un fallo nuevo es un caso más de un aprendizaje ya apuntado, no basta con arreglar este caso. Se añade una comprobación general, normalmente una prueba que recorre todos los casos y no solo el que falló. Así la fábrica no puede volver a olvidarlo. En APRENDIZAJE.md el apunte nuevo enlaza el anterior y nombra esa prueba. Ejemplo: tras los puntos 96 y 110, una prueba exige que todo contador nuevo diga si vuelve a cero al reanudar.
 - Toda optimización conserva la **calidad**, la **estabilidad** y la **escalabilidad**: se recorta lo que sobra (esperas, bucles sin tope, pruebas sobredimensionadas), nunca los umbrales ni las comprobaciones.
 - Al cerrar cada generación se escribe su análisis en APRENDIZAJE.md: patrones, arreglos pendientes, mejoras y cifras de bloqueos, tiempo y tokens. Las mejoras aprobadas pasan a versiones nuevas.
 - Cada mejora **amplía el alcance** de la herramienta de forma acumulativa, con su versión en [CHANGELOG.md](CHANGELOG.md), su prueba automática y su apunte. No se cambia nada al azar ni se pierde lo que ya funcionaba.
