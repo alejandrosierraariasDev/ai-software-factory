@@ -93,7 +93,7 @@ Jira es la **única entrada**. Todo lo que se pide acaba como ticket en el proye
 
    Si el troceado no cumple, se le devuelven los motivos al PO para un segundo intento; si tampoco cumple, pasa a una persona. Si se trocea, cada parte se crea como ticket con todo su contexto (quien la construya no verá el resto). El ticket original queda como `fabrica-troceada` y se cierra solo cuando todas sus partes están en producción.
 
-2. **Construcción.** El ticket recorre el tablero: Análisis (PO) → Revisión QE → Arquitectura → Desarrollo → Verificación; después Release (GitHub Pages desde `dev`), Entrega (cifras del registro) y Finalizada. Cada agente que lo recibe lo mueve con una sola línea y el campo «Agente». Si escala, pasa a Bloqueada con una línea de motivo (el completo, en el registro de conversaciones) y la cola sigue con los demás. Vigilante: lo bloqueado más de 2 h con la misma versión se desbloquea solo, hasta dos veces por versión.
+2. **Construcción.** El ticket recorre el tablero: Análisis (PO) → Revisión QE → Arquitectura → Desarrollo → Verificación; después Release (GitHub Pages desde `dev`), Entrega (cifras del registro) y Finalizada. Cada agente que lo recibe lo mueve con una sola línea y el campo «Agente». Si escala, pasa a Bloqueada con una línea de motivo (el completo, en el registro de conversaciones) y la cola sigue con los demás. Vigilante: lo bloqueado más de 30 min con la misma versión (antes 2 h) se desbloquea solo, hasta dos veces por versión.
 
 Las **respuestas de las personas** en los comentarios son fuente para el PO; lo que escribe la fábrica (firmado) no cuenta como fuente.
 

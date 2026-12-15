@@ -80,7 +80,7 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Ni el cupo ni un fallo ajeno tiran lo hecho (0.50.0).**
 - El aviso «hit your 5-hour limit» se reconoce como pausa por cupo, no como fallo.
 - RESUME-2: si un fallo ajeno al código bloquea una historia en desarrollo, se guarda su mejor entrega y se retoma desde ahí, con el Arquitecto si ya lo tenía. Antes se borraba el avance y empezaba de cero.
-- WAKE-1: `factory cola --despertar` dice cuándo volver a mirar: al renovarse el cupo o cuando la primera historia bloqueada cumple sus 2 h.
+- WAKE-1: `factory cola --despertar` dice cuándo volver a mirar: al renovarse el cupo o cuando la primera historia bloqueada cumple sus 30 min (antes 2 h).
 
 **El Arquitecto entra también ante entregas mal declaradas (0.51.0).**
 - Si el Developer agota las entregas que no pasan la comprobación contra git (EX-03), el Arquitecto toma el código antes de bloquear, como con FIX-7.
@@ -91,7 +91,7 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 - Las pruebas completas del paso a producción (rendimiento, carga, resistencia de una hora y QE de release) se pasan una sola vez, cuando todas las partes están en pre, y la historia madre sube entera a pro (main). Si fallan, se abre el arreglo como siempre y la historia madre queda bloqueada hasta la versión nueva o el vigilante.
 - Las historias que no se trocean siguen igual.
 
-**El despertador (0.53.0, WAKE-1; aprobado por la persona).** Si una vuelta termina sin trabajo inmediato, pero el cupo de Claude está en pausa o hay una historia bloqueada que cumplirá sus 2 h, lanza el flujo `despertador`. Ese flujo espera hasta esa hora, como mucho 5 h 40 min, y relanza la fábrica. Va aparte para no ocupar la fábrica mientras espera, y un despertador nuevo sustituye al anterior. Así no dependemos del cron de GitHub, que se salta casi todas las ejecuciones.
+**El despertador (0.53.0, WAKE-1; aprobado por la persona).** Si una vuelta termina sin trabajo inmediato, pero el cupo de Claude está en pausa o hay una historia bloqueada que cumplirá sus 30 min, lanza el flujo `despertador`. Ese flujo espera hasta esa hora, como mucho 5 h 40 min, y relanza la fábrica. Va aparte para no ocupar la fábrica mientras espera, y un despertador nuevo sustituye al anterior. Así no dependemos del cron de GitHub, que se salta casi todas las ejecuciones.
 
 **La web publicada se genera con la app viva (0.54.0, PUB-1; decisión de la persona: «páginas generadas»).**
 - GitHub Pages solo sirve ficheros fijos. Si la app monta sus páginas con dependencias vivas, el flujo `pages.yml` ejecuta `qa/generate-pages.py`, que es un fichero de la fábrica.
@@ -151,3 +151,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Cada tipo de fallo de un agente lleva su propia cuenta (0.76.0, COUNT-1).** Un corte por tiempo o un fallo de la infraestructura no cuenta como «salida no válida»: esta solo se considera repetida (EX-09) si el agente da dos veces una respuesta sin el formato esperado. Las dos cuentas vuelven a cero cuando la parte se reanuda con una versión nueva.
 
 **Los aprendizajes que se repiten se vuelven automáticos (0.77.0, LEARN-2).** Cuando un fallo repite un aprendizaje ya apuntado, se añade una prueba general que cubre todos los casos. Por ejemplo, todo contador debe decir si vuelve a cero al reanudar (`RESUME_RESETS`) o si se conserva a propósito (`RESUME_KEEPS`). **HANG-1:** cuando un agente se corta por tiempo, el aviso incluye los procesos que seguían en marcha en su contenedor, para saber en qué se quedó colgado.
+
+**El vigilante reintenta a los 30 minutos (0.78.0, UNBLOCK-2; decisión de la persona).** Una parte bloqueada con la misma versión de la fábrica se reintenta a los 30 minutos, no a las 2 horas, con el mismo tope de 2 reintentos por versión. En FACT-16, cada bloqueo costaba 2 horas de espera.
