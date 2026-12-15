@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.79.0 — Si el Arquitecto culpa a las pruebas del QE, van al QE
+En FACT-22, FACT-23 y FACT-24 el Arquitecto vio que el fallo estaba en las pruebas del QE, pero HELP-2 solo lo anotaba y el Developer seguía gastando intentos.
+- **HELP-4:**
+  - `ArchitectHelpOutput.qe_tests_wrong` y el prompt `architect_help.md`.
+  - Si el Arquitecto lo marca, `implement` no llama al Developer: pasa a `strategy` en modo corrección (`fixing_tests`) con el texto del Arquitecto (`qe_blamed`) en el prompt del QE.
+  - Tope: `MAX_TEST_FIXES`.
+- APRENDIZAJE.md: punto 113.
+- Prueba: `test_when_the_architect_blames_the_qe_tests_they_go_back_to_the_qe` (falla sin el cambio).
+
 ## 0.78.0 — El vigilante reintenta a los 30 minutos
 FACT-16 llevaba 25 h, la mayoría en esperas. Cada bloqueo dejaba la parte quieta 2 h antes de que el vigilante la reintentara.
 - **UNBLOCK-2** (`queue.STUCK_S`): de 2 h a 30 min, con el mismo tope de 2 desbloqueos por versión (`MAX_AUTO_UNBLOCKS`). Decisión de la persona.

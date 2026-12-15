@@ -759,3 +759,28 @@ def test_a_timeout_and_one_bad_output_are_not_a_repeated_bad_output(repo: Path, 
         state, AgentError("Sin salida estructurada", kind="invalid_output"), "implement"
     )
     assert state["next"] == "escalate"  # la segunda sí es repetida (EX-09)
+
+
+def test_when_the_architect_blames_the_qe_tests_they_go_back_to_the_qe(repo: Path, tmp_path: Path) -> None:
+    """0.79.0 (HELP-4): en FACT-22, FACT-23 y FACT-24 el Arquitecto dijo que el fallo estaba en las pruebas
+    del QE; solo se anotaba (HELP-2) y el Developer, que no las ve, seguía gastando intentos."""
+    from factory.agents.outputs import ArchitectHelpOutput
+    from tests.conftest import BUGGY_CODE
+
+    blame = ArchitectHelpOutput(
+        diagnosis="El código está bien; la prueba busca la cifra en el sitio equivocado.",
+        instructions=["Nada que cambiar en el código"],
+        escalate="La detección del conftest del QE mira el nodo equivocado",
+        qe_tests_wrong=True,
+    )
+    f, runner = build(repo, tmp_path, base_script() | {
+        "developer": [developer(BUGGY_CODE)], "qe_verifier": [FAIL, PASS],
+        "architect_help": [blame], "qe_strategy": [STRATEGY, STRATEGY],
+    })  # fmt: skip
+    final = f.run()
+    roles = [c.role for c in runner.calls]
+    assert roles.count("developer") == 1  # no se gastó otro intento del Developer
+    fix = [c for c in runner.calls if c.role == "qe_strategy"][1]
+    assert "La detección del conftest del QE mira el nodo equivocado" in fix.prompt
+    assert "HELP-4" in str(f.registry.events("CALC-1"))
+    assert final["status"] != "escalated" or "HELP" not in str(final.get("escalation_reason"))
