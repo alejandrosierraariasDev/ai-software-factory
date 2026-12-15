@@ -13,6 +13,16 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.75.0 — Una batería del QE que no llega a ejecutarse vuelve al QE
+FACT-22 se bloqueó: la app arrancaba, pero la batería de caja negra del QE no dejaba informe («los tests no llegaron a ejecutarse»). Todo volvía al Developer, que no ve esas pruebas.
+- **SUITE-1:**
+  - `Factory._suite_not_run` se activa cuando no hay fallos y todos los errores son «los tests no llegaron a ejecutarse». Entonces la causa es la prueba: la corrige el QE (`fix_test`, tope `MAX_TEST_FIXES` y después FIX-11).
+  - El prompt del QE incluye la salida de pytest y las causas típicas: sintaxis, importaciones, dependencias que faltan en el kit, conftest, pruebas sin tiempo límite.
+  - Si la app no arranca, no aplica: eso sí es del código.
+- El arnés de caja negra ejecuta pytest con `PYTHONUNBUFFERED=1`, para que `pytest.log` tenga contenido aunque el contenedor muera.
+- APRENDIZAJE.md: punto 109.
+- Prueba: `test_a_qe_suite_that_did_not_run_is_the_qe_s_problem` (falla sin el arreglo).
+
 ## 0.74.0 — Si una herramienta no pudo medir, se vuelve a medir
 FACT-20 tenía el visto bueno del QE y del PO, pero la CI dio «vulnerabilities_high_critical sin evidencia»: opengrep no dejó informe (código 7) porque no pudo bajar sus reglas. Ya había pasado en FACT-17. La parte volvía al Arquitecto, que no podía arreglar nada.
 - **CI-RETRY-1** (`GitHubPublisher.deliver`):
