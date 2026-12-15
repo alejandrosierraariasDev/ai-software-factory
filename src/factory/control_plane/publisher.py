@@ -119,7 +119,7 @@ class GitHubPublisher:
         failed = [c for c in checks if c["bucket"] not in ("pass", "skipping")]
         gates = self.github.failed_gates(failed) if failed else []
         if failed and tool_flake(gates):  # CI-RETRY-1: una herramienta no pudo medir; se relanza una vez
-            self.github.rerun_failed(failed)
+            self.github.rerun_failed(pr, failed)
             self._restarted(pr)
             checks = self._wait(pr, head_sha)
             failed = [c for c in checks if c["bucket"] not in ("pass", "skipping")]

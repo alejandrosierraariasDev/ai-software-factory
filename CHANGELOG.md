@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.81.0 — Relanzar la comprobación sin permiso de Actions
+FACT-24 (aceptada por el PO) se bloqueó por un error interno: el relanzamiento de la 0.74.0 (`gh run rerun`) pide un permiso que el token de la fábrica no tiene.
+- **CI-RETRY-2** (`GitHubGateway.rerun_failed(pr, failed)`): si `gh run rerun` falla, se cierra y se reabre la PR, y la CI vuelve a lanzarse (evento `reopened`).
+- APRENDIZAJE.md: punto 115.
+- Prueba: `test_without_permission_to_rerun_the_pr_is_reopened` (falla sin el arreglo).
+
 ## 0.80.0 — Si el agente se cae con un modelo, se repite con otro
 FACT-23 se bloqueó porque el contenedor del agente terminó con 139 sin dejar mensaje. Ya había pasado en FACT-19 y FACT-22, siempre con Fable.
 - **CRASH-1** (`DockerClaudeRunner.run`): si el contenedor termina con 139 y el modelo tiene alternativa (`CRASH_FALLBACK`: Fable → Opus), se repite la llamada con esa alternativa en una sesión nueva. `AgentResult.model` registra el modelo que respondió.

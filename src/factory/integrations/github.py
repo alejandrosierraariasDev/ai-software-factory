@@ -182,11 +182,19 @@ class GitHubGateway:
                         out.append(text[:300])
         return out[:limit]
 
-    def rerun_failed(self, failed_checks: list[dict[str, str]]) -> None:
-        """Relanza solo los trabajos en rojo de esas ejecuciones (CI-RETRY-1, 0.74.0)."""
+    def rerun_failed(self, pr: str, failed_checks: list[dict[str, str]]) -> None:
+        """Relanza solo los trabajos en rojo de esas ejecuciones (CI-RETRY-1, 0.74.0).
+
+        CI-RETRY-2 (0.81.0): el token de la fábrica puede no tener permiso para relanzar (FACT-24: «Resource
+        not accessible by personal access token»). Entonces se cierra y se reabre la PR: GitHub vuelve a
+        lanzar la CI con el permiso de las PR, que la fábrica sí tiene."""
         runs = {m.group(1) for c in failed_checks if (m := re.search(r"/runs/(\d+)", c.get("link", "")))}
-        for run in sorted(runs):
-            self.exec(["gh", "run", "rerun", run, "--failed", "--repo", self.repo])
+        try:
+            for run in sorted(runs):
+                self.exec(["gh", "run", "rerun", run, "--failed", "--repo", self.repo])
+        except GitHubError:
+            self.exec(["gh", "pr", "close", pr, "--repo", self.repo])
+            self.exec(["gh", "pr", "reopen", pr, "--repo", self.repo])
 
     def close_stale_fixes(self, item: str) -> list[str]:
         """Al pasar `item` a producción, sus arreglos aún abiertos ya no sirven (0.43.0): se cierran."""
