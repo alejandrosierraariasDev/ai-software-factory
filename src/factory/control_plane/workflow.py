@@ -1093,6 +1093,9 @@ class Factory:
         d = rules.merge_gate(report, ver, second_opinion=state.get("second_opinion"))  # type: ignore[arg-type]
         if d.action != "merge" and (why := self._verified_at_release(report, ver)):
             d = rules.Decision("allow", "merge", "REL-3", why)
+        elif d.action != "merge" and (deferred := self._deferred_to_release(report, ver)):
+            d = rules.Decision("allow", "merge", "SKIP-2", ("se comprueba al pasar a pro",))
+            self._event("deferred_to_release", "orchestrator", d, tests=deferred)
         self._event("merge_gate", "orchestrator", d)
         nxt = {
             "merge": "merge",
@@ -1128,6 +1131,19 @@ class Factory:
             return ()
         what = ", ".join(sorted(set(names)))
         return (f"solo se mide al pasar a pro ({what}): lo juzga la CI de la release",)
+
+    def _deferred_to_release(self, report: QualityEvidenceReport, ver: Any) -> list[dict[str, Any]]:
+        """SKIP-2 (0.72.0, decisión de la persona): el QE ya corrigió MAX_TEST_FIXES veces una prueba que se
+        sigue omitiendo, y todo lo demás pasa. Lo que no se puede medir en dev (FACT-19: «≤ 1,10 × la versión
+        anterior», sin la versión anterior a mano) se aplaza al paso a pro en vez de bloquear la historia.
+        Se cuenta por eventos, no por el estado: así vale también tras reanudar."""
+        p = report.payload
+        if not ver.ok or p.canaries.detected < p.canaries.injected:
+            return []
+        fixes = sum(e["kind"] == "skipped_tests" for e in self.registry.events(self.config.item))
+        if fixes < MAX_TEST_FIXES:
+            return []
+        return self._skipped_only(report)
 
     @staticmethod
     def _skipped_only(report: QualityEvidenceReport) -> list[dict[str, Any]]:
@@ -1490,14 +1506,31 @@ class Factory:
         spec, strat = self._spec(), self._strategy()
         report = self.registry.get_typed(QualityEvidenceReport, f"C10-{self.config.item}")
         evidence = app_evidence(spec, strat, report.payload.test_results, self.workspace.hidden_dir)
+        late = {  # SKIP-2 (0.72.0): pruebas aplazadas al paso a pro; sus criterios no los juzga el PO aquí
+            t["test_id"]
+            for e in self.registry.events(self.config.item)
+            if e["kind"] == "deferred_to_release"
+            for t in e["data"].get("tests", [])
+        }
+        deferred = frozenset(
+            tc.spec_trace.acceptance_criterion for tc in strat.payload.test_cases if tc.id in late
+        )
+        evidence = [e for e in evidence if e["criterio"] not in deferred]
         criteria = [
             {"id": ac.id, "criterio": ac.statement, "escenarios": [sc.model_dump() for sc in ac.scenarios]}
             for ac in spec.acceptance_criteria().values()
+            if ac.id not in deferred
         ]
         prompt = (
             f"# Fuentes (lo que pidió el negocio)\n{self._dump(self.workspace.sources())}\n\n"
             f"# Criterios de aceptación\n{self._dump(criteria)}\n\n"
             f"# Evidencia de la app (IDs)\n{self._dump(evidence)}"
+            + (
+                "\n\n# Aplazados al paso a producción (no los juzgues aquí): no se pueden medir en esta "
+                f"fase y los comprobará la release\n{self._dump(sorted(deferred))}"
+                if deferred
+                else ""
+            )
             + (
                 "\n\n# Tu revisión anterior no se pudo usar: pon en acceptance_criterion SOLO el ID del "
                 f"criterio (p. ej. AC-X-1-1) y revisa todos estos\n{self._dump(missed)}"
@@ -1510,7 +1543,7 @@ class Factory:
         except AgentError as exc:
             return self._agent_failure(state, exc, "acceptance")
         assert isinstance(res.output, outputs.AcceptanceOutput)
-        v = verify_acceptance(spec, evidence, res.output)
+        v = verify_acceptance(spec, evidence, res.output, deferred=deferred)
         d = (
             rules.Decision("allow", "merge", "ACCEPT-1")
             if v.accepted

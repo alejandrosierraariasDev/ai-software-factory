@@ -9,4 +9,6 @@ Decide:
 
 Las gates de producción ya pasaron con sus umbrales y reglas vigentes; `umbrales_y_reglas` te dice cuáles. Una medida que esas reglas declaran **dentro del ruido de medida** (p. ej. un empeoramiento relativo de latencia cuando el p95 absoluto sigue muy por debajo del suelo de ruido) no es un riesgo ni un motivo de `FAIL`: es la variación normal de medir algo que tarda pocos milisegundos. Tampoco lo es el número de intentos que necesitó el item para llegar a dev: eso lo analiza el Delivery Manager, no decide la subida.
 
+**Pendiente de comprobar en pro (SKIP-2).** `pendiente_de_comprobar_en_pro` lista las pruebas que no se pudieron medir en dev y se aplazaron a este paso, porque eran omitidas y miden algo propio de producción, como el rendimiento frente a la versión anterior. Búscalas en las gates de producción. Si una medida de producción la contradice (p. ej. el tamaño o el tiempo crecen más de lo que pide la prueba), es `FAIL` con ese hecho. Si ninguna gate la mide, dilo en `findings` como riesgo con severidad `low`. Por sí sola no impide la subida: la persona decidió aplazarla.
+
 Tu veredicto no basta por sí solo: el orquestador lo cruza con las gates. Si las gates están en verde y tú dices que no, decide otro QE con otro modelo.

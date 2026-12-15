@@ -693,3 +693,27 @@ def test_a_skipped_qe_test_goes_back_to_the_qe_not_the_developer(repo: Path, tmp
     roles = [c.role for c in runner.calls]
     assert roles.count("developer") == 1 and roles.count("qe_strategy") == 2
     assert any(e["kind"] == "skipped_tests" for e in f.registry.events("CALC-1"))
+
+
+def test_a_test_still_skipped_after_the_qe_fixes_is_judged_at_release(repo: Path, tmp_path: Path) -> None:
+    """0.72.0 (SKIP-2, decisión de la persona): FACT-19 se bloqueó porque el QE no podía medir «≤ 1,10 × la
+    versión anterior» en dev y su prueba seguía omitida tras corregirla 2 veces. Se aplaza al paso a pro."""
+    skipping = HIDDEN_TESTS.replace(
+        "def test_tc_calc_2_tipo():", '@pytest.mark.skip(reason="sin base B")\ndef test_tc_calc_2_tipo():'
+    )
+    skips = STRATEGY.model_copy(
+        update={"test_files": [HiddenTestFile(path="test_calc_hidden.py", content=skipping)]}
+    )
+    escalate = VerifierOutput(recommendation="ESCALATE", reasoning="TC-CALC-2 omitido")
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE)],
+        "qe_strategy": [skips] * 3,  # la primera y 2 correcciones que siguen omitiendo la prueba
+        "qe_verifier": [escalate] * 3,
+    }
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    roles = [c.role for c in runner.calls]
+    assert roles.count("developer") == 1 and roles.count("qe_strategy") == 3
+    deferred = f.registry.events_of_kind("deferred_to_release")
+    assert [d["item"] for d in deferred] == ["CALC-1"] and deferred[0]["data"]["tests"][0]["test_id"]

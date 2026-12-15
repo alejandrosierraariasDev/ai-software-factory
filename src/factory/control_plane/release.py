@@ -524,7 +524,13 @@ class Releaser:
             return self._fail(item, pr, "gates de producción en rojo", failures, d.rule_id)
 
         metrics = self.github.gate_metrics(checks)
+        started = next((e["at"] for e in self.registry.events(item)), "")
+        deferred = [  # SKIP-2 (0.72.0): lo que no se pudo medir en dev se juzga aquí
+            {"parte": e["item"], "pruebas": e["data"].get("tests", [])}
+            for e in self.registry.events_of_kind("deferred_to_release", since=started)
+        ]
         facts = {
+            "pendiente_de_comprobar_en_pro": deferred,
             "gates_de_produccion": metrics,
             "umbrales_y_reglas": release_rules(metrics),
             "entrega": delivery_report(
