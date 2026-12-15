@@ -740,3 +740,22 @@ def test_a_qe_suite_that_did_not_run_is_the_qe_s_problem() -> None:
     failing = report(TestResult(test_id="TC-1", outcome="error", detail=not_run),
                      TestResult(test_id="TC-2", outcome="failed"))  # fmt: skip
     assert Factory._suite_not_run(failing) == []
+
+
+def test_a_timeout_and_one_bad_output_are_not_a_repeated_bad_output(repo: Path, tmp_path: Path) -> None:
+    """0.76.0 (COUNT-1): en FACT-24 el Developer se cortó por tiempo (infra) y en el reintento dio una salida
+    sin formato; los dos fallos sumaron en el mismo contador y la parte se bloqueó por EX-09."""
+    from factory.agents.runner import AgentError
+
+    f, _ = build(repo, tmp_path, base_script())
+    state: Any = {}
+    state |= f._agent_failure(state, AgentError("no respondió en 60 min", kind="infra"), "implement")
+    assert state["next"] == "implement"
+    state |= f._agent_failure(
+        state, AgentError("Sin salida estructurada", kind="invalid_output"), "implement"
+    )
+    assert state["next"] == "implement"  # primera salida no válida: se repite (EX-08), no se bloquea
+    state |= f._agent_failure(
+        state, AgentError("Sin salida estructurada", kind="invalid_output"), "implement"
+    )
+    assert state["next"] == "escalate"  # la segunda sí es repetida (EX-09)

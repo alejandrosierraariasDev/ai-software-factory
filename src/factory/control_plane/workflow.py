@@ -105,6 +105,7 @@ class SliceState(TypedDict, total=False):
     false_claims: int
     flow: int  # versión del orden de pasos con la que empezó (FLOW)
     invalid_outputs: int
+    infra_failures: int
     escalation_reason: str
     allowed_paths: list[str]
     stacks: list[str]
@@ -390,7 +391,13 @@ class Factory:
         return self.registry.get_typed(QualityStrategy, f"C08-{self.config.item}")
 
     def _agent_failure(self, state: SliceState, exc: AgentError, retry_to: str) -> SliceState:
-        n = state.get("invalid_outputs", 0) + 1
+        # COUNT-1 (0.76.0): cada tipo de fallo lleva su contador. En FACT-24 un corte por tiempo (infra) y una
+        # primera salida sin formato sumaron 2 en el mismo contador y la parte se bloqueó por «salida no
+        # válida repetida» (EX-09) sin haberse repetido.
+        key: Literal["infra_failures", "invalid_outputs"] = (
+            "infra_failures" if exc.kind == "infra" else "invalid_outputs"
+        )
+        n = state.get(key, 0) + 1
         facts = (
             {"infra_error": True, "infra_retries": n - 1}
             if exc.kind == "infra"
@@ -401,9 +408,9 @@ class Factory:
             "exception", "orchestrator", rules.Decision("deny", d.action, d.row_id, (str(exc)[:1000],))
         )
         if d.action in ("retry_new_session", "retry_backoff"):
-            return {"invalid_outputs": n, "next": retry_to}
+            return {key: n, "next": retry_to}  # type: ignore[misc]
         why = f"{d.row_id}: {exc}"
-        out: SliceState = {"invalid_outputs": n, "next": "escalate", "escalation_reason": why}
+        out: SliceState = {key: n, "next": "escalate", "escalation_reason": why}  # type: ignore[misc]
         if state.get("best") and retry_to in ("implement", "verify"):
             # RESUME-2 (0.50.0): un fallo ajeno en desarrollo no tira lo hecho (se retoma la mejor entrega)
             out = {**out, "resume_at": "implement"}
@@ -1814,6 +1821,8 @@ class Factory:
             "previous_failed": best["failed"], "contracts_hash": saved.get("contracts_hash", ""),
             # 0.62.0 (RESUME-3): una versión nueva da cupo nuevo también al QE (ACCEPT-5 y FIX-11)
             "app_tests_requests": 0, "test_fixes": 0,
+            # 0.76.0 (COUNT-1): y a los fallos de los agentes (si no, se bloquea al primer tropiezo)
+            "invalid_outputs": 0, "infra_failures": 0,
         }  # fmt: skip
         # 0.47.0 (ARCH-1): si se bloqueó por agotar al Developer, se reanuda directamente con el Arquitecto
         why = str(saved.get("escalation_reason", ""))
