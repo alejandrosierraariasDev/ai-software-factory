@@ -322,7 +322,7 @@ BLOCK_EVENTS = ("build_escalated", "waiting_human")
 
 
 def blocked_since(registry: object, key: str) -> float | None:
-    """Segundos epoch del último bloqueo de la historia (para el vigilante de las 2 h)."""
+    """Segundos epoch del último bloqueo de la historia (para el vigilante de los 30 min)."""
     from datetime import datetime
 
     times = [e["at"] for e in registry.events(key) if e["kind"] in BLOCK_EVENTS]  # type: ignore[attr-defined]

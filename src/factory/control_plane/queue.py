@@ -185,7 +185,7 @@ class WorkQueue:
     # ------------------------------------------------------------------ reintento y vigilante
     def retry_on_new_version(self) -> list[str]:
         """Quita el bloqueo a lo que la fábrica escaló con una versión anterior: se reintenta solo.
-        Vigilante: lo que lleva más de 2 h bloqueado con esta misma versión, el orquestador lo revisa (deja el
+        Vigilante: lo bloqueado más de 30 min con esta misma versión, el orquestador lo revisa (deja el
         diagnóstico en el registro de conversaciones) y lo desbloquea, como mucho MAX_AUTO_UNBLOCKS veces por
         versión para no repetir sin fin un fallo que no se arregla solo."""
         waiting = self.jira.search(
@@ -202,11 +202,11 @@ class WorkQueue:
                 self._move(key, tablero.TODO, note=f"reintento con la versión {self.version} (antes {old})")
             elif self._stuck(key):
                 done = self.auto_unblocks(key, self.version) + 1
-                self._say(key, f"Vigilante: lleva más de {STUCK_S // 3600} h bloqueada. Diagnóstico: "
+                self._say(key, f"Vigilante: lleva más de {STUCK_S // 60} min bloqueada. Diagnóstico: "
                           f"{self.diagnose(key) or 'sin motivo registrado'}. Desbloqueo automático "
                           f"{done} de {MAX_AUTO_UNBLOCKS} con la versión {self.version}.")  # fmt: skip
                 self.jira.labels("po", key, remove=(NEEDS_HUMAN,))
-                self._move(key, tablero.TODO, note=f"desbloqueo automático tras {STUCK_S // 3600} h")
+                self._move(key, tablero.TODO, note=f"desbloqueo automático tras {STUCK_S // 60} min")
                 self.event(key, "auto_unblock", {"role": "orchestrator", "version": self.version, "n": done})
                 retried.append(key)
                 continue
@@ -218,7 +218,7 @@ class WorkQueue:
         return retried
 
     def next_wake(self) -> float | None:
-        """WAKE-1 (0.50.0): cuándo cumplirá sus 2 h la primera historia bloqueada que el vigilante aún puede
+        """WAKE-1 (0.50.0): cuándo cumple sus 30 min la primera historia bloqueada que el vigilante aún puede
         desbloquear. El cron de GitHub se salta casi todas las ejecuciones: sin esto, nadie volvía a mirar."""
         waiting = self.jira.search(
             "po",
@@ -484,7 +484,7 @@ class WorkQueue:
 
 MAX_HOPS = 20
 SUBTASK = "Subtarea"
-STUCK_S = 2 * 3600  # el vigilante revisa lo que lleva más de 2 h bloqueado
+STUCK_S = 30 * 60  # el vigilante revisa lo que lleva más de 30 min bloqueado (UNBLOCK-2, 0.78.0; antes 2 h)
 MAX_AUTO_UNBLOCKS = 2  # desbloqueos automáticos por historia y versión de la fábrica
 PAUSES_NOTE = "sin contar pausas por cupo de Claude ni esperas entre vueltas"
 
