@@ -740,3 +740,44 @@ def test_harness_up_to_date_is_not_rewritten(repo: Path, tmp_path: Path) -> None
     final = f.run()
     assert final["status"] == "merged", final.get("escalation_reason")
     assert "qe_harness" not in [c.role for c in f.runner.calls]  # type: ignore[attr-defined]
+
+
+def test_github_publisher_reruns_once_when_a_tool_could_not_measure(tmp_path: Path) -> None:
+    """0.74.0 (CI-RETRY-1): en FACT-20 opengrep no pudo bajar sus reglas («código 7») y la gate de
+    vulnerabilidades salió «sin evidencia»; la parte volvía al Arquitecto, que no podía arreglarlo."""
+    from factory.control_plane.publisher import GitHubPublisher, tool_flake
+
+    assert tool_flake(["vulnerabilities_high_critical: None (≤ 0.0) sin evidencia", "CI: opengrep código 7"])
+    assert not tool_flake(["lint_errors: no alcanza el umbral (valor 3, umbral 0)"])
+    assert not tool_flake(["regression_failures: 1 sin evidencia"])  # la da el producto: no se relanza
+
+    red = [
+        {"name": "gates de entrada en pre (dev)", "bucket": "fail", "link": "https://x/actions/runs/7/job/1"}
+    ]
+    pending = [{"name": "gates de entrada en pre (dev)", "bucket": "pending", "link": ""}]
+    green = [{"name": "gates de entrada en pre (dev)", "bucket": "pass", "link": ""}]
+
+    class Gh(FakeGitHub):
+        reruns: list[str] = []
+
+        def push_branch(self, workdir: str, branch: str, *, item: str) -> None:
+            pass
+
+        def pr_head(self, pr: str) -> str:
+            return "x"
+
+        def failed_gates(self, failed: list[dict[str, str]]) -> list[str]:
+            return ["vulnerabilities_high_critical: None (≤ 0.0) sin evidencia"]
+
+        def rerun_failed(self, failed: list[dict[str, str]]) -> None:
+            self.reruns.append(failed[0]["link"])
+
+        def merge(self, pr: str, head: str, base: str, *, head_sha: str, gate_allows: bool) -> None:
+            self.merged.append(head_sha)
+
+    ws = GitWorkspace(tmp_path / "r", tmp_path / "h", {})
+    gh = Gh(ws, [red, pending, green])
+    pub = GitHubPublisher(ws, gh, sleep=lambda _: None)  # type: ignore[arg-type]
+    pub._git = lambda *a: "sha"  # type: ignore[method-assign]
+    out = pub.deliver("X-1", head_sha="x", events=[])
+    assert out.status == "merged" and gh.reruns == ["https://x/actions/runs/7/job/1"]
