@@ -717,3 +717,26 @@ def test_a_test_still_skipped_after_the_qe_fixes_is_judged_at_release(repo: Path
     assert roles.count("developer") == 1 and roles.count("qe_strategy") == 3
     deferred = f.registry.events_of_kind("deferred_to_release")
     assert [d["item"] for d in deferred] == ["CALC-1"] and deferred[0]["data"]["tests"][0]["test_id"]
+
+
+def test_a_qe_suite_that_did_not_run_is_the_qe_s_problem() -> None:
+    """0.75.0 (SUITE-1): en FACT-22 la batería de caja negra del QE no llegó a ejecutarse (sin informe) y la
+    parte volvía al Developer, que no ve esas pruebas; se bloqueó tras sus intentos y los del Arquitecto."""
+    from types import SimpleNamespace
+
+    from factory.contracts.models import TestResult
+
+    def report(*results: TestResult) -> Any:
+        return SimpleNamespace(payload=SimpleNamespace(test_results=list(results)))
+
+    not_run = "los tests no llegaron a ejecutarse (sin informe)"
+    suite = report(TestResult(test_id="TC-1", outcome="error", detail=not_run),
+                   TestResult(test_id="TC-2", outcome="passed"))  # fmt: skip
+    assert [t["test_id"] for t in Factory._suite_not_run(suite)] == ["TC-1"]
+    app_down = report(
+        TestResult(test_id="TC-1", outcome="error", detail="la app no arranca o no pasa su healthcheck")
+    )
+    assert Factory._suite_not_run(app_down) == []  # la app no arranca: eso sí es del código
+    failing = report(TestResult(test_id="TC-1", outcome="error", detail=not_run),
+                     TestResult(test_id="TC-2", outcome="failed"))  # fmt: skip
+    assert Factory._suite_not_run(failing) == []
