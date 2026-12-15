@@ -59,9 +59,14 @@ def _ac_id(ref: str) -> str:
 
 
 def verify_acceptance(
-    spec: RequirementsSpecification, evidence: list[dict[str, Any]], output: AcceptanceOutput
+    spec: RequirementsSpecification,
+    evidence: list[dict[str, Any]],
+    output: AcceptanceOutput,
+    *,
+    deferred: frozenset[str] = frozenset(),
 ) -> AcceptanceVerdict:
-    criteria = spec.acceptance_criteria()
+    """`deferred`: criterios aplazados al paso a pro (SKIP-2, 0.72.0); el PO no los juzga en dev."""
+    criteria = {k: v for k, v in spec.acceptance_criteria().items() if k not in deferred}
     by_id = {e["id"]: e for e in evidence}
     # El PO a veces copia el criterio entero («AC-X-1-1: texto…»): cuenta el ID con el que empieza.
     checks = {_ac_id(c.acceptance_criterion): c for c in output.checks}
@@ -85,7 +90,9 @@ def verify_acceptance(
                 v.rejected.append((ac_id, check.observed))
         else:
             v.rejected.append((ac_id, check.observed))
-    v.issues += [f"{c}: no es un criterio de la spec" for c in checks if c not in criteria]
+    v.issues += [
+        f"{c}: no es un criterio de la spec" for c in checks if c not in criteria and c not in deferred
+    ]
     v.accepted = not v.rejected and output.verdict == "accept"
     if output.verdict == "reject" and not v.rejected:
         v.rejected.append(("global", "el PO rechaza el conjunto"))
