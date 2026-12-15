@@ -318,3 +318,38 @@ def test_a_new_version_gives_the_qe_a_new_quota_too(repo: Path, tmp_path: Path) 
     final = Factory(second, registry, ws, cfg).run(checkpointer=saver)
     assert final["status"] == "merged", final.get("escalation_reason")
     assert "qe_strategy" in [c.role for c in second.calls]
+
+
+def test_a_new_version_also_clears_the_agent_failure_counters(repo: Path, tmp_path: Path) -> None:
+    """0.76.0 (COUNT-1): FACT-24 se reanudó con la cuenta de salidas no válidas heredada; el primer tropiezo
+    de la versión nueva la habría vuelto a bloquear por EX-09."""
+    from factory.agents.runner import AgentError
+    from tests.conftest import BUGGY_CODE
+    from tests.test_workflow_e2e import FAIL
+
+    def bad(call: AgentCall) -> Any:
+        raise AgentError("Sin salida estructurada", kind="invalid_output")
+
+    saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
+    registry = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    cfg = SliceConfig(item="CALC-1", max_attempts=3, architect_attempts=0)
+    first = FakeRunner(
+        base_script() | {"developer": [developer(BUGGY_CODE), bad, bad], "qe_verifier": [FAIL]}
+    )
+    out = Factory(first, registry, ws, cfg).run(checkpointer=saver)
+    assert out["status"] == "escalated" and "EX-09" in str(out.get("escalation_reason"))
+
+    def fix(call: AgentCall) -> Any:
+        from factory.agents.outputs import DeveloperOutput, FileChange
+
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE)
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    second = FakeRunner({
+        "developer": [bad, fix], "qe_verifier": [PASS],
+        "po_acceptance": base_script()["po_acceptance"],
+    })  # fmt: skip
+    final = Factory(second, registry, ws, cfg).run(checkpointer=saver)
+    assert final["status"] == "merged", final.get("escalation_reason")

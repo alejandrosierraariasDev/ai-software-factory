@@ -744,6 +744,14 @@
       "sessions": 1,
       "memories": 1,
       "prompts": 0
+    },
+    {
+      "id": "c56740df",
+      "created_by": "alex",
+      "created_at": "2026-12-15T16:13:00.511535565Z",
+      "sessions": 1,
+      "memories": 2,
+      "prompts": 0
     }
   ]
 }
