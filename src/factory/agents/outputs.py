@@ -211,3 +211,8 @@ class ArchitectHelpOutput(Strict):
         description="Solo si el Developer NO puede arreglarlo en su código (spec contradictoria, fallo de la "
         "fábrica o de una herramienta): qué pasa, para el orquestador. Si no, null",
     )
+    qe_tests_wrong: bool = Field(
+        default=False,
+        description="true solo si escalas porque el fallo está en las PRUEBAS DEL QE (detectan mal, miden "
+        "otra cosa o esperan algo que la spec no dice): el orquestador se las devuelve al QE (HELP-4)",
+    )
