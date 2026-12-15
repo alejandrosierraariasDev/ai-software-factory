@@ -769,7 +769,7 @@ def test_github_publisher_reruns_once_when_a_tool_could_not_measure(tmp_path: Pa
         def failed_gates(self, failed: list[dict[str, str]]) -> list[str]:
             return ["vulnerabilities_high_critical: None (≤ 0.0) sin evidencia"]
 
-        def rerun_failed(self, failed: list[dict[str, str]]) -> None:
+        def rerun_failed(self, pr: str, failed: list[dict[str, str]]) -> None:
             self.reruns.append(failed[0]["link"])
 
         def merge(self, pr: str, head: str, base: str, *, head_sha: str, gate_allows: bool) -> None:
@@ -781,3 +781,25 @@ def test_github_publisher_reruns_once_when_a_tool_could_not_measure(tmp_path: Pa
     pub._git = lambda *a: "sha"  # type: ignore[method-assign]
     out = pub.deliver("X-1", head_sha="x", events=[])
     assert out.status == "merged" and gh.reruns == ["https://x/actions/runs/7/job/1"]
+
+
+def test_without_permission_to_rerun_the_pr_is_reopened() -> None:
+    """0.81.0 (CI-RETRY-2): en FACT-24 `gh run rerun` falló («Resource not accessible by personal access
+    token») y la parte se bloqueó por un error interno. Sin ese permiso se cierra y reabre la PR."""
+    from factory.integrations.github import GitHubError, GitHubGateway
+
+    calls: list[list[str]] = []
+
+    def exec_(cmd: list[str]) -> str:
+        calls.append(cmd)
+        if cmd[:3] == ["gh", "run", "rerun"]:
+            raise GitHubError("run 7 cannot be rerun; Resource not accessible by personal access token")
+        return ""
+
+    GitHubGateway("me/p", exec=exec_).rerun_failed(
+        "12", [{"name": "gates", "link": "https://x/actions/runs/7/job/1"}]
+    )
+    assert calls[1:] == [
+        ["gh", "pr", "close", "12", "--repo", "me/p"],
+        ["gh", "pr", "reopen", "12", "--repo", "me/p"],
+    ]
