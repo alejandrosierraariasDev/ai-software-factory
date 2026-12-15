@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.78.0 — El vigilante reintenta a los 30 minutos
+FACT-16 llevaba 25 h, la mayoría en esperas. Cada bloqueo dejaba la parte quieta 2 h antes de que el vigilante la reintentara.
+- **UNBLOCK-2** (`queue.STUCK_S`): de 2 h a 30 min, con el mismo tope de 2 desbloqueos por versión (`MAX_AUTO_UNBLOCKS`). Decisión de la persona.
+  - El despertador (WAKE-1) usa la misma hora, así que también vuelve a mirar a los 30 min.
+- `cloud.decrypt`: con una clave equivocada, openssl acepta el relleno 1 de cada 256 veces y no daba error (prueba intermitente en la CI). Ahora se exige además la cabecera gzip del estado.
+- APRENDIZAJE.md: punto 112.
+- Prueba: `test_watchdog_unblocks_after_half_an_hour_at_most_twice_per_version` (falla sin el cambio).
+
 ## 0.77.0 — Un aprendizaje que se repite se vuelve automático
 El punto 110 repetía el 96 (un contador que no volvía a cero al reanudar). Además, el desarrollador de FACT-24 estuvo una hora colgado sin dejar ninguna pista.
 - **LEARN-2 (regla, en CLAUDE.md y README):** si un fallo es un caso más de un aprendizaje ya apuntado, se convierte en una comprobación general (una prueba que recorre todos los casos), y el apunte enlaza el anterior.

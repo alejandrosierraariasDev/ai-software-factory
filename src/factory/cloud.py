@@ -84,9 +84,14 @@ def encrypt(data: bytes, key: str, run: Run = _run) -> bytes:
 
 def decrypt(data: bytes, key: str, run: Run = _run) -> bytes:
     try:
-        return _openssl(["-d"], data, key, run)
+        out = _openssl(["-d"], data, key, run)
     except CloudError as exc:
         raise CloudError("No se pudo descifrar el estado: ¿la clave es la correcta?") from exc
+    # 0.78.0: con una clave equivocada, el relleno sale válido 1 de cada 256 veces y openssl no se queja;
+    # el estado es un tar.gz, así que sin su cabecera gzip la clave no era la buena.
+    if not out.startswith(b"\x1f\x8b"):
+        raise CloudError("No se pudo descifrar el estado: ¿la clave es la correcta?")
+    return out
 
 
 def factory_repo(run: Run = _run) -> str:

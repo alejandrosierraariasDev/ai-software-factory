@@ -367,8 +367,9 @@ def test_state_is_encrypted_and_restored(tmp_path: Path) -> None:
     out = tmp_path / "out"
     assert sorted(cloud.unpack(cloud.decrypt(blob, "clave"), out)) == ["factory.db", "products.json"]
     assert (out / "products.json").read_text() == '{"ine": 1}'
-    with pytest.raises(cloud.CloudError):
-        cloud.decrypt(blob, "otra")
+    for n in range(300):  # 0.78.0: antes fallaba 1 de cada 256 veces (relleno válido por azar)
+        with pytest.raises(cloud.CloudError):
+            cloud.decrypt(blob, f"otra-{n}")
 
 
 def test_cloud_agents_use_the_token_without_putting_it_in_the_command(
@@ -560,8 +561,9 @@ def test_escalated_story_is_retried_alone_with_a_new_factory_version() -> None:
     assert any("reintento con la versión 1.1.0 (antes 1.0.0)" in c for c in jira.comments[key])
 
 
-def test_watchdog_unblocks_after_two_hours_at_most_twice_per_version() -> None:
-    """Vigilante: más de 2 h bloqueada con la misma versión → el orquestador la desbloquea (máx. 2 veces)."""
+def test_watchdog_unblocks_after_half_an_hour_at_most_twice_per_version() -> None:
+    """Vigilante: más de 30 min bloqueada con la misma versión → el orquestador la desbloquea (máx. 2 veces).
+    UNBLOCK-2 (0.78.0): antes eran 2 h; en FACT-16 cada bloqueo costaba 2 h de espera."""
     from factory.control_plane.queue import MAX_AUTO_UNBLOCKS, STUCK_S
 
     jira = FakeJira()
@@ -585,18 +587,19 @@ def test_watchdog_unblocks_after_two_hours_at_most_twice_per_version() -> None:
     q.diagnose = lambda k: "EX-07: el contenedor terminó con 1"
     assert q.tick().action == "escalated"
     clock[0] += STUCK_S - 60
-    assert q.tick().action == "idle"  # aún no han pasado 2 h
+    assert STUCK_S == 30 * 60
+    assert q.tick().action == "idle"  # aún no han pasado 30 min
     for n in range(MAX_AUTO_UNBLOCKS):
         clock[0] += STUCK_S + 60
         assert q.tick().action == "escalated" and len(built) == n + 2  # desbloqueada y reintentada
     clock[0] += STUCK_S + 60
     assert q.tick().action == "idle" and NEEDS_HUMAN in jira.labels_of(key)  # agotados: espera versión
-    assert any("desbloqueo automático tras 2 h" in c for c in jira.comments[key])
+    assert any("desbloqueo automático tras 30 min" in c for c in jira.comments[key])
     assert q.next_wake() is None  # WAKE-1: agotados, no hay a qué hora despertar
 
 
 def test_the_queue_says_when_a_blocked_story_will_be_reviewed() -> None:
-    """0.50.0 (WAKE-1): sin trabajo ahora, la cola dice cuándo cumple sus 2 h la primera bloqueada."""
+    """0.50.0 (WAKE-1): sin trabajo ahora, la cola dice cuándo cumple sus 30 min la primera bloqueada."""
     from factory.control_plane.queue import STUCK_S
 
     jira = FakeJira()
