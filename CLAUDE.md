@@ -14,6 +14,8 @@
 ## Aprender de cada fallo (obligatorio)
 Todo fallo de la fábrica durante una generación se **arregla** y se **apunta** en [APRENDIZAJE.md](APRENDIZAJE.md): qué se vio, causa raíz, versión que lo arregla, aprendizaje y tipo. Al terminar una generación se escribe su análisis (patrones, arreglos pendientes, mejoras, cifras) y las mejoras aprobadas pasan a versiones nuevas. Antes de arreglar algo, revisa si un aprendizaje anterior ya lo cubría y no se aplicó en todas partes.
 
+**Un aprendizaje que se repite se vuelve automático (obligatorio, 0.77.0).** Si el fallo es un caso más de un aprendizaje ya apuntado, no arregles solo este caso. Convierte el aprendizaje en una comprobación general, normalmente una prueba que recorra todos los casos y no solo el que falló, para que no dependa de que nadie lo recuerde. En APRENDIZAJE.md, el apunte nuevo enlaza el anterior y nombra esa prueba. Lo mismo vale al aplicar cualquier aprendizaje: cada vez que se aplica, se comprueba si puede quedar automatizado.
+
 ## Autoaprendizaje de la herramienta (obligatorio, 0.70.0)
 Lo que se aprende al construir un producto (ine-explorer u otro) mejora **la fábrica**, no el producto a mano. En cada generación vigila los bloqueos, el tiempo y los tokens por agente: `delivery_figures` da `tokens_por_agente`, `minutos_por_agente` y `coste_usd`. Optimiza sin bajar la calidad, la estabilidad ni la escalabilidad. Cada mejora amplía el alcance de forma acumulativa, con versión, prueba y apunte en APRENDIZAJE.md (ver la sección «Autoaprendizaje» del README).
 

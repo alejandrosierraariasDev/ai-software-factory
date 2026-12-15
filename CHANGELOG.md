@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.77.0 — Un aprendizaje que se repite se vuelve automático
+El punto 110 repetía el 96 (un contador que no volvía a cero al reanudar). Además, el desarrollador de FACT-24 estuvo una hora colgado sin dejar ninguna pista.
+- **LEARN-2 (regla, en CLAUDE.md y README):** si un fallo es un caso más de un aprendizaje ya apuntado, se convierte en una comprobación general (una prueba que recorre todos los casos), y el apunte enlaza el anterior.
+  - Primera aplicación: `RESUME_RESETS` y `RESUME_KEEPS` en workflow.py.
+  - La prueba `test_every_counter_is_reset_on_resume_or_kept_on_purpose` exige que todo contador de `SliceState` esté en una de las dos.
+  - Ya encontró dos olvidados: `sync_attempts` y `strategy_attempts`.
+- **HANG-1** (`DockerClaudeRunner`): al cortar por tiempo, antes de parar el contenedor se lee `docker top`, y el aviso dice qué procesos seguían en marcha.
+- APRENDIZAJE.md: punto 111.
+
 ## 0.76.0 — Cada tipo de fallo de un agente lleva su cuenta
 FACT-24 se bloqueó por «salida no válida repetida» (EX-09) con una sola salida sin formato. El fallo anterior era un corte por tiempo (infraestructura), pero los dos sumaban en el mismo contador.
 - **COUNT-1** (`Factory._agent_failure`):

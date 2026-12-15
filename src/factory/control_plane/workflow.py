@@ -1815,14 +1815,10 @@ class Factory:
             return False
         self.workspace.reset_to(best["sha"])
         fresh: SliceState = {
-            "status": "running", "next": "implement", "resume_at": None, "attempt": 0, "model_tier": 0,
-            "extra_rounds": 0, "ci_attempt": 0, "false_claims": 0, "repeated_finding": False,
+            "status": "running", "next": "implement", "resume_at": None, "repeated_finding": False,
             "submission_problems": [], "head_sha": best["sha"], "behaviors": best["behaviors"],
             "previous_failed": best["failed"], "contracts_hash": saved.get("contracts_hash", ""),
-            # 0.62.0 (RESUME-3): una versión nueva da cupo nuevo también al QE (ACCEPT-5 y FIX-11)
-            "app_tests_requests": 0, "test_fixes": 0,
-            # 0.76.0 (COUNT-1): y a los fallos de los agentes (si no, se bloquea al primer tropiezo)
-            "invalid_outputs": 0, "infra_failures": 0,
+            **RESUME_RESETS,  # type: ignore[typeddict-item]
         }  # fmt: skip
         # 0.47.0 (ARCH-1): si se bloqueó por agotar al Developer, se reanuda directamente con el Arquitecto
         why = str(saved.get("escalation_reason", ""))
@@ -1838,6 +1834,20 @@ class Factory:
         self._event("resumed", "orchestrator", rule="RESUME-1", at="implement", failed=best["failed"])
         return True
 
+
+# Cupos que una versión nueva repone al reanudar (RESUME-1). Puntos 96 y 110 de APRENDIZAJE.md: dos veces se
+# olvidó un contador nuevo y la parte reanudada se bloqueó al primer tropiezo. LEARN-2 (0.77.0): una prueba
+# exige que todo contador de SliceState esté aquí o, a propósito, en RESUME_KEEPS.
+RESUME_RESETS: dict[str, int] = {
+    "attempt": 0, "model_tier": 0, "extra_rounds": 0, "ci_attempt": 0, "false_claims": 0,
+    "app_tests_requests": 0, "test_fixes": 0,  # 0.62.0 (RESUME-3): cupo nuevo también al QE
+    "invalid_outputs": 0, "infra_failures": 0,  # 0.76.0 (COUNT-1)
+    "sync_attempts": 0, "strategy_attempts": 0,  # 0.77.0 (LEARN-2): los encontró la prueba
+}  # fmt: skip
+# Se conservan a propósito: fases que no se repiten al reanudar (round, stack_attempts marca que ya hay
+# base), la cuenta del Arquitecto (ARCH-1 suma una por reanudación), la versión del flujo y el resultado
+# de la verificación anterior (previous_failed se toma de la mejor entrega).
+RESUME_KEEPS = frozenset({"round", "stack_attempts", "architect_attempts", "flow", "previous_failed"})
 
 FLOW = 2  # 0.26.0: Análisis → Revisión QE → Arquitectura (con la regla de GitHub Pages) → …
 

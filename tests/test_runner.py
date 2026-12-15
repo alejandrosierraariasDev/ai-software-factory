@@ -34,6 +34,10 @@ def test_timeout_stops_the_container_and_says_why(monkeypatch) -> None:  # type:
         calls.append(cmd)
         if cmd[1] == "run":
             raise subprocess.TimeoutExpired(cmd, 3600)
+        if cmd[1] == "top":  # HANG-1 (0.77.0): se dice qué seguía en marcha
+            return subprocess.CompletedProcess(
+                cmd, 0, "ELAPSED COMMAND\n59:58 node /work/node_modules/.bin/vite\n", ""
+            )
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
@@ -43,10 +47,14 @@ def test_timeout_stops_the_container_and_says_why(monkeypatch) -> None:  # type:
     )
     with pytest.raises(AgentError) as err:
         DockerClaudeRunner().run(call)
-    assert str(err.value) == "El agente qe_harness no respondió en 60 min" and err.value.kind == "infra"
+    assert str(err.value) == (
+        "El agente qe_harness no respondió en 60 min; "
+        "seguía en marcha: 59:58 node /work/node_modules/.bin/vite"
+    )
+    assert err.value.kind == "infra"
     name = container_name(call)
     assert calls[0][calls[0].index("--name") + 1] == name
-    assert calls[1] == ["docker", "kill", name]
+    assert calls[2] == ["docker", "kill", name]
 
 
 def test_exit_reason_reads_claude_json_from_stdout() -> None:
