@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.76.0 — Cada tipo de fallo de un agente lleva su cuenta
+FACT-24 se bloqueó por «salida no válida repetida» (EX-09) con una sola salida sin formato. El fallo anterior era un corte por tiempo (infraestructura), pero los dos sumaban en el mismo contador.
+- **COUNT-1** (`Factory._agent_failure`):
+  - Los fallos de infraestructura cuentan en `infra_failures` y alimentan EX-06/EX-07.
+  - Las salidas no válidas cuentan en `invalid_outputs` y alimentan EX-08/EX-09.
+- RESUME-1 pone a cero los dos contadores al reanudar con una versión nueva. Antes, el contador heredado bloqueaba la parte al primer tropiezo (patrón del punto 96).
+- APRENDIZAJE.md: punto 110.
+- Pruebas (fallan sin el arreglo): `test_a_timeout_and_one_bad_output_are_not_a_repeated_bad_output` y `test_a_new_version_also_clears_the_agent_failure_counters`.
+
 ## 0.75.0 — Una batería del QE que no llega a ejecutarse vuelve al QE
 FACT-22 se bloqueó: la app arrancaba, pero la batería de caja negra del QE no dejaba informe («los tests no llegaron a ejecutarse»). Todo volvía al Developer, que no ve esas pruebas.
 - **SUITE-1:**
