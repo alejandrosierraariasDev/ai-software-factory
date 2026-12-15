@@ -83,6 +83,7 @@ class SliceState(TypedDict, total=False):
     spec_ok: bool
     spec_violations: list[list[str]]
     fixing_tests: bool
+    qe_blamed: str  # HELP-4 (0.79.0): el Arquitecto dice que el fallo está en las pruebas del QE
     skipped_tests: list[
         dict[str, Any]
     ]  # SKIP-1 (0.71.0): pruebas del QE que se omiten y dejan requisitos sin verificar
@@ -795,6 +796,13 @@ class Factory:
                 "prueba omitida.\n"
                 f"{self._dump(skipped)}"
             )
+        if blamed := state.get("qe_blamed"):  # HELP-4 (0.79.0)
+            prompt += (
+                "\n\n# El Arquitecto ha revisado el código y dice que el fallo está en TUS pruebas, no en el "
+                "código. Compruébalo y corrige tus ficheros si tiene razón; si la prueba es correcta, "
+                "explícalo en tus notas. No relajes lo que la spec pide.\n"
+                f"{blamed}"
+            )
         if needed := state.get("app_tests_needed"):  # ACCEPT-5
             prompt += (
                 "\n\n# El PO no acepta estos criterios porque ninguna prueba los comprueba CONTRA LA APP "
@@ -837,7 +845,7 @@ class Factory:
         self.workspace.write_hidden_tests(res.output.test_files)
         if state.get("fixing_tests"):  # se corrigió un test: el código no cambia, se vuelve a verificar
             return {"strategy_attempts": 0, "strategy_problems": [], "fixing_tests": False, "next": "verify",
-                    "app_tests_needed": [], "skipped_tests": [],
+                    "app_tests_needed": [], "skipped_tests": [], "qe_blamed": "",
                     "contracts_hash": self._contracts_hash()}  # fmt: skip
         return {
             "contracts_hash": self._contracts_hash(),
@@ -906,7 +914,14 @@ class Factory:
             rules.Decision("allow", "help", "HELP-1", tuple(o.instructions[:5])),
             granted=granted, refused=[x for x in o.extra_paths if developer_paths_ok([x])],
         )  # fmt: skip
-        if o.escalate:
+        if o.escalate and o.qe_tests_wrong and state.get("test_fixes", 0) < MAX_TEST_FIXES:
+            # HELP-4 (0.79.0): el Arquitecto culpa a las pruebas del QE. Antes solo se anotaba (HELP-2) y el
+            # Developer, que no las ve, seguía gastando intentos: FACT-22, FACT-23 y FACT-24.
+            to_qe = rules.Decision("allow", "fix_test", "HELP-4", (o.escalate,))
+            self._event("architect_escalation", "orchestrator", to_qe)
+            update["architect_escalation"] = o.escalate
+            update["qe_blamed"] = o.escalate
+        elif o.escalate:
             noted = rules.Decision("deny", "noted", "HELP-2", (o.escalate,))
             self._event("architect_escalation", "orchestrator", noted)
             update["architect_escalation"] = o.escalate
@@ -931,6 +946,11 @@ class Factory:
         model = None if takeover else rules.MODEL_LADDER[state.get("model_tier", 0)]
         failed_before = state.get("behaviors") or state.get("submission_problems")
         help_text, helped = self._architect_help(state) if failed_before and not takeover else ("", {})
+        if blamed := helped.pop("qe_blamed", None):  # HELP-4: corrige el QE, sin gastar intento del Developer
+            return {
+                **helped, "next": "strategy", "fixing_tests": True,
+                "test_fixes": state.get("test_fixes", 0) + 1, "skipped_tests": [], "qe_blamed": blamed,
+            }  # fmt: skip
         state = {**state, **helped}
         prompt = (
             f"# Especificación (solo hechos)\n{self._dump(evaluator_view(spec))}\n\n"
