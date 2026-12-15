@@ -164,6 +164,13 @@ class Registry:
             for a, k, r, h, p in rows
         ]
 
+    def events_of_kind(self, kind: str, *, since: str = "") -> list[dict[str, Any]]:
+        """Eventos de un tipo en todos los items, desde una fecha ISO (p. ej. lo aplazado a pro, SKIP-2)."""
+        rows = self.db.execute(
+            "SELECT at, work_item, payload FROM events WHERE kind=? AND at>=? ORDER BY id", (kind, since)
+        ).fetchall()
+        return [{"at": a, "item": w, "data": json.loads(p)} for a, w, p in rows]
+
     def last_payload(self, work_item: str, kind: str) -> dict[str, Any] | None:
         """Contenido del último evento de ese tipo para un item (o None)."""
         row = self.db.execute(

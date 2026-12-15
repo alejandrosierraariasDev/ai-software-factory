@@ -13,6 +13,19 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.72.0 — Lo que no se puede medir en dev se aplaza al paso a pro (decisión de la persona)
+FACT-19 se volvió a bloquear: el QE corrigió 2 veces su prueba «≤ 1,10 × la versión anterior» y seguía omitida, porque en dev no tiene la versión anterior para medirla.
+- **SKIP-2** (`Factory._deferred_to_release`, en `gate`):
+  - Se activa cuando la prueba sigue omitida tras `MAX_TEST_FIXES` correcciones del QE, contadas por los eventos `skipped_tests` (valen tras reanudar), nada falla, el verificador está conforme y los canarios se detectan.
+  - Se integra con el evento `deferred_to_release`.
+- **PO:** no juzga en dev los criterios aplazados (`verify_acceptance(..., deferred=)`) y se le dice que los comprobará la release.
+- **Release:**
+  - `Registry.events_of_kind` reúne lo aplazado desde que empezó la historia;
+  - los hechos de `qe_release` incluyen `pendiente_de_comprobar_en_pro`;
+  - el prompt de `qe_release` es `FAIL` si una gate lo contradice y riesgo bajo si ninguna lo mide.
+- APRENDIZAJE.md: punto 106.
+- Prueba: `test_a_test_still_skipped_after_the_qe_fixes_is_judged_at_release` (falla sin el arreglo).
+
 ## 0.71.0 — Una prueba del QE omitida vuelve al QE
 FACT-19, el gráfico de FACT-16, se bloqueó con 8 de 9 requisitos en verde:
 - una prueba de aceptación del QE se omitía y dejaba el requisito sin verificar;
