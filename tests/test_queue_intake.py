@@ -367,8 +367,9 @@ def test_state_is_encrypted_and_restored(tmp_path: Path) -> None:
     out = tmp_path / "out"
     assert sorted(cloud.unpack(cloud.decrypt(blob, "clave"), out)) == ["factory.db", "products.json"]
     assert (out / "products.json").read_text() == '{"ine": 1}'
-    with pytest.raises(cloud.CloudError):
-        cloud.decrypt(blob, "otra")
+    for n in range(300):  # 0.78.0: antes fallaba 1 de cada 256 veces (relleno válido por azar)
+        with pytest.raises(cloud.CloudError):
+            cloud.decrypt(blob, f"otra-{n}")
 
 
 def test_cloud_agents_use_the_token_without_putting_it_in_the_command(
