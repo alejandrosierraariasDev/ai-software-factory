@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.80.0 — Si el agente se cae con un modelo, se repite con otro
+FACT-23 se bloqueó porque el contenedor del agente terminó con 139 sin dejar mensaje. Ya había pasado en FACT-19 y FACT-22, siempre con Fable.
+- **CRASH-1** (`DockerClaudeRunner.run`): si el contenedor termina con 139 y el modelo tiene alternativa (`CRASH_FALLBACK`: Fable → Opus), se repite la llamada con esa alternativa en una sesión nueva. `AgentResult.model` registra el modelo que respondió.
+- APRENDIZAJE.md: punto 114.
+- Prueba: `test_a_crashing_client_is_retried_with_the_next_model` (falla sin el arreglo).
+
 ## 0.79.0 — Si el Arquitecto culpa a las pruebas del QE, van al QE
 En FACT-22, FACT-23 y FACT-24 el Arquitecto vio que el fallo estaba en las pruebas del QE, pero HELP-2 solo lo anotaba y el Developer seguía gastando intentos.
 - **HELP-4:**

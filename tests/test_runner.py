@@ -68,3 +68,29 @@ def test_exit_reason_reads_claude_json_from_stdout() -> None:
     assert exit_reason("algo raro", "") == "algo raro"
     assert exit_reason("", "boom") == "boom"
     assert exit_reason("", "") == "sin mensaje del agente"
+
+
+def test_a_crashing_client_is_retried_with_the_next_model(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """0.80.0 (CRASH-1): con Fable el cliente de Claude Code terminaba con 139 sin mensaje (FACT-19, FACT-22,
+    FACT-23) y, tras los reintentos con el mismo modelo, la parte se bloqueaba."""
+    import json
+    import subprocess
+
+    from factory.agents.roles import ROLES
+    from factory.agents.runner import AgentCall, DockerClaudeRunner
+
+    models: list[str] = []
+
+    def fake_run(cmd: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
+        model = cmd[cmd.index("--model") + 1]
+        models.append(model)
+        if model == "claude-fable-5-2":
+            return subprocess.CompletedProcess(cmd, 139, "", "")
+        out = {"structured_output": {"files_changed": [], "notes": "ok"}}
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(out), "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    role = ROLES["developer"]
+    call = AgentCall(role=role.name, model="claude-fable-5-2", prompt="p", output_model=role.output_model)
+    res = DockerClaudeRunner().run(call)
+    assert models == ["claude-fable-5-2", "claude-opus-5-5"] and res.model == "claude-opus-5-5"
