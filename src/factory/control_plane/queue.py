@@ -42,7 +42,7 @@ from typing import Any
 
 from factory.agents import outputs
 from factory.agents.roles import ROLES
-from factory.agents.runner import AgentCall, AgentError, AgentRunner, UsageLimitReached
+from factory.agents.runner import AgentCall, AgentError, AgentRunner, TimeBudgetReached, UsageLimitReached
 from factory.control_plane import board as tablero
 from factory.control_plane import rules
 from factory.control_plane.board import Board
@@ -429,6 +429,14 @@ class WorkQueue:
         started = self.clock()
         try:
             outcome = self.run_item(key, sources)
+        except (
+            TimeBudgetReached
+        ):  # TIME-1 (0.73.0): como la pausa por cupo, pero sigue en la siguiente vuelta
+            self._say(
+                key, "Se acaba el tiempo de esta vuelta: lo hecho queda guardado y sigo en la siguiente."
+            )
+            self.event(key, "time_budget", {"role": "orchestrator"})
+            raise
         except UsageLimitReached as limit:
             # Todo se queda como está (estado, etiquetas y avance) y se sigue sola cuando se renueva el cupo.
             self._say(key, f"Pausa: se ha agotado el cupo de Claude. {resume_text(limit)}")

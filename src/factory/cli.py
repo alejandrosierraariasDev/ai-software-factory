@@ -89,14 +89,25 @@ def cmd_demo(_: argparse.Namespace) -> int:
     return 0 if status == "merged" else 1
 
 
+# TIME-1 (0.73.0): el paso de la cola en `.github/workflows/fabrica.yml` tiene `timeout-minutes: 330`. No se
+# empieza ninguna llamada a un agente que pudiera acabar después de este minuto de la vuelta (margen para
+# guardar la rama y el estado).
+HARD_STOP_MIN = 320
+DEADLINE_ENV = "FACTORY_DEADLINE"
+
+
 def _runner(s: Settings):  # type: ignore[no-untyped-def]
-    from factory.agents.runner import ClaudeCodeRunner, DockerClaudeRunner
+    from factory.agents.runner import ClaudeCodeRunner, DeadlineRunner, DockerClaudeRunner
 
     if s.runner == "docker":
-        return DockerClaudeRunner(s.agent_image)
-    if s.runner == "local":
-        return ClaudeCodeRunner(s.claude_bin)
-    raise SystemExit("FACTORY_RUNNER=fake solo sirve para `factory demo` y los tests")
+        runner: ClaudeCodeRunner = DockerClaudeRunner(s.agent_image)
+    elif s.runner == "local":
+        runner = ClaudeCodeRunner(s.claude_bin)
+    else:
+        raise SystemExit("FACTORY_RUNNER=fake solo sirve para `factory demo` y los tests")
+    if deadline := os.environ.get(DEADLINE_ENV):
+        return DeadlineRunner(runner, float(deadline))
+    return runner
 
 
 def _sources(
@@ -480,7 +491,7 @@ def cmd_cola(args: argparse.Namespace) -> int:
     import signal
     import time
 
-    from factory.agents.runner import UsageLimitReached
+    from factory.agents.runner import TimeBudgetReached, UsageLimitReached
     from factory.control_plane import board as tablero
     from factory.control_plane.board import AGENT_FIELD, Board
     from factory.control_plane.convlog import ConversationLog
@@ -614,9 +625,15 @@ def cmd_cola(args: argparse.Namespace) -> int:
                 fh.write(f"trabajo={'si' if busy else 'no'}\n")
         return 0
     started = time.monotonic()
+    if os.environ.get("GITHUB_ACTIONS") and not os.environ.get(DEADLINE_ENV):
+        os.environ[DEADLINE_ENV] = str(time.time() + HARD_STOP_MIN * 60)  # TIME-1
     while True:
         try:
             result = queue.tick()
+        except TimeBudgetReached:
+            pause_file.write_text(json.dumps({"hasta": time.time() + 60, "motivo": "fin de la vuelta"}))
+            print("Se acaba el tiempo de esta vuelta: todo queda guardado y sigo en la siguiente.")
+            return 0
         except UsageLimitReached as limit:
             until_ts = resume_at(limit, time.time())
             pause_file.write_text(json.dumps({"hasta": until_ts, "motivo": limit.detail}))
