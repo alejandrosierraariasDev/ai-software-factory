@@ -142,6 +142,7 @@ Las mejoras aprobadas se convierten en versiones nuevas.
 | 104 | 14-12 | La fábrica no sabía cuántos tokens ni cuánto tiempo gasta cada agente: el análisis de la generación 1 solo pudo contar horas y paradas | El resultado de cada llamada traía tokens, duración y coste, pero no se guardaba | v0.70.0 (petición de la persona) | Para aprender dónde se gasta hay que medirlo en cada llamada. Optimizar sin bajar calidad, estabilidad ni escalabilidad, y que cada mejora amplíe el alcance de la herramienta | mejora / coste |
 | 105 | 14-12 | FACT-19 (gráfico de FACT-16) bloqueada: 8 de 9 requisitos en verde, el noveno «sin verificar» en cada vuelta | Una prueba de aceptación del QE (rendimiento, AC-CHART-8-3) se omitía (skipped). Nada fallaba, pero la remediación la mandaba al Developer, que no ve las pruebas del QE. El Arquitecto lo avisó (HELP-2), pero solo quedó anotado. Tras 2 intentos del Developer y 2 del Arquitecto, se bloqueó | v0.71.0 | Una prueba omitida es un fallo de la prueba, no del código: vuelve a quien la escribió. El orquestador debe dirigir cada fallo a quien puede arreglarlo (lo mismo que el punto 95: no exigir algo sin dar el medio) | regla |
 | 106 | 15-12 | FACT-19 se volvió a bloquear con la 0.71.0: el QE corrigió 2 veces su prueba de rendimiento y seguía omitida | El criterio «≤ 1,10 × la versión anterior (B)» no se puede medir en dev: el QE no tiene la versión anterior a mano. No es fallo del código ni de la prueba, sino algo que solo se mide en producción | v0.72.0 (decisión de la persona: «se mide en producción») | Lo que no se puede medir en una fase no debe bloquearla: se aplaza a la fase que sí lo mide, queda apuntado y la release lo ve. Mismo patrón que REL-3 (punto 101) | regla |
+| 107 | 14-12 | Una vuelta cortada por GitHub a los 330 min hizo empezar de nuevo, por el análisis, el item en curso (13:08 del 14-12) | El corte llegaba a mitad de una llamada larga a un agente (hasta 1 h), sin tiempo para guardar bien la rama y el estado | v0.73.0 | No empezar trabajo que no se puede terminar antes de un límite conocido: pararse ordenadamente con todo guardado, como con el cupo | flujo / reanudación |
 
 ### Mejoras pendientes (pedidas por el usuario)
 Se van metiendo en las versiones que salgan al arreglar errores, en este orden salvo que el usuario diga otra cosa. Al entrar en una versión se marca con ella.
@@ -174,7 +175,7 @@ Se van metiendo en las versiones que salgan al arreglar errores, en este orden s
 7. **El coste está en la CI y las pruebas largas**, no en los agentes. Las aceleraciones de la 0.56.0 y el tamaño del producto (0.68.0) atacan justo eso.
 
 **Arreglos pendientes**
-- Una vuelta de la fábrica cortada por su límite (330 min) vuelve a empezar el item en curso por el análisis (13:08 del 14-12). Debe guardar un punto de reanudación.
+- ~~Una vuelta de la fábrica cortada por su límite (330 min) vuelve a empezar el item en curso por el análisis (13:08 del 14-12). Debe guardar un punto de reanudación.~~ Arreglado en v0.73.0 (TIME-1).
 - Un intento del Arquitecto agotó su hora sin responder (EX-06). Conviene un límite más corto, o trocear su trabajo.
 - Aviso de permisos al publicar en GitHub Pages desde la fábrica (HTTP 403). La publicación por el flujo del producto sí funciona.
 

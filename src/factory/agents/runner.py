@@ -83,6 +83,32 @@ class UsageLimitReached(Exception):  # noqa: N818 - no es un fallo del agente: e
         self.resets_at = resets_at  # segundos desde 1970 (UTC); None si Claude Code no dice la hora
 
 
+class TimeBudgetReached(UsageLimitReached):
+    """TIME-1 (0.73.0): a la vuelta no le queda tiempo para otra llamada a un agente antes de que GitHub la
+    corte. Se para como con el cupo, con todo guardado, y la siguiente vuelta sigue en ese paso. Antes,
+    el corte a los 330 min llegaba a mitad de una llamada y el item volvía a empezar por el análisis."""
+
+    def __init__(self) -> None:
+        import time
+
+        super().__init__("se acaba el tiempo de esta vuelta", time.time())
+
+
+class DeadlineRunner:
+    """Envuelve un runner: no empieza una llamada que no acabaría antes de `deadline` (segundos, reloj del
+    sistema) aunque tardase todo su tiempo máximo."""
+
+    def __init__(self, inner: AgentRunner, deadline: float, clock: Callable[[], float] | None = None) -> None:
+        import time
+
+        self.inner, self.deadline, self.clock = inner, deadline, clock or time.time
+
+    def run(self, call: AgentCall) -> AgentResult:
+        if self.clock() + call.timeout_s > self.deadline:
+            raise TimeBudgetReached()
+        return self.inner.run(call)
+
+
 _LIMIT = re.compile(
     r"usage limit reached|hit your (?:[\w-]+ )?limit"  # 0.50.0: también «hit your 5-hour limit»
     r"|(?:opus|sonnet|session|weekly) limit|out of usage",
