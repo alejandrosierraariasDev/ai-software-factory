@@ -295,7 +295,8 @@ class ContainerHarness:
             _writable_dir(out)
             pytest = (f"python -m pytest /qe -q -p no:cacheprovider --rootdir /qe --ignore=/qe/{DOUBLES_DIR} "
                       "--junitxml=/out/blackbox.xml > /out/pytest.log 2>&1")  # fmt: skip
-            cmd = [self.docker, "run", "--rm", "--network", f"{project}_default",
+            # SUITE-1 (0.75.0): sin búfer, para que pytest.log diga algo aunque el contenedor muera a mitad
+            cmd = [self.docker, "run", "--rm", "--network", f"{project}_default", "-e", "PYTHONUNBUFFERED=1",
                    "-e", f"APP_URL=http://{APP_ALIAS}:{APP_PORT}", "-e", f"APP_HEALTH={APP_HEALTH}",
                    *(a for k, v in sorted(test_env.items()) for a in ("-e", f"{k}={v}")),
                    "-v", f"{blackbox}:/qe:ro", "-v", f"{out}:/out", self.qe_image,

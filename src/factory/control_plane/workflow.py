@@ -133,6 +133,7 @@ class SliceState(TypedDict, total=False):
 
 
 MAX_SYNC_ATTEMPTS = 2  # SYNC-1: veces que el Arquitecto resuelve conflictos con dev en un item
+SUITE_NOT_RUN = "los tests no llegaron a ejecutarse"  # lo escribe el arnés de caja negra (SUITE-1)
 MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas porque el verificador culpa al test
 APP_TESTS_REQUESTS = 2  # ACCEPT-5: veces que el QE puede añadir pruebas en la app por un rechazo del PO
 
@@ -763,7 +764,20 @@ class Factory:
                 "\n\n# Tu estrategia anterior no pasó la verificación; corrige esto\n"
                 f"{self._dump(state['strategy_problems'])}"
             )
-        if skipped := state.get("skipped_tests"):  # SKIP-1 (0.71.0)
+        if (skipped := state.get("skipped_tests")) and any(
+            str(t.get("detail") or "").startswith(SUITE_NOT_RUN) for t in skipped
+        ):  # SUITE-1 (0.75.0)
+            prompt += (
+                "\n\n# Tu batería de pruebas NO LLEGÓ A EJECUTARSE: la app arrancó, pero pytest no dejó "
+                "informe. No es fallo del código: el Developer no ve tus pruebas. Busca la causa en la "
+                "salida "
+                "de abajo y corrige tus ficheros. Por ejemplo: un error de sintaxis o de importación, una "
+                "dependencia que no está en el kit del QE (Python 3.12, pytest, pytest-playwright, httpx, "
+                "hypothesis, jsonschema), un conftest que falla, o una prueba que se cuelga sin tiempo "
+                "límite.\n"
+                f"{self._dump(skipped[:3])}"
+            )
+        elif skipped := state.get("skipped_tests"):  # SKIP-1 (0.71.0)
             prompt += (
                 "\n\n# Estas pruebas tuyas se OMITEN (skipped) y dejan su requisito sin verificar. "
                 "Nada falla: el Developer no ve tus pruebas y ningún cambio suyo puede hacer que se "
@@ -1146,6 +1160,18 @@ class Factory:
         return self._skipped_only(report)
 
     @staticmethod
+    def _suite_not_run(report: QualityEvidenceReport) -> list[dict[str, Any]]:
+        """SUITE-1 (0.75.0): la app arrancó, pero la batería del QE no llegó a ejecutarse (sin informe). Es
+        cosa de las pruebas del QE, no del código: FACT-22 volvía al Developer, que no las ve."""
+        p = report.payload
+        if any(t.outcome == "failed" for t in p.test_results):
+            return []
+        errors = [t for t in p.test_results if t.outcome == "error"]
+        if not errors or not all((t.detail or "").startswith(SUITE_NOT_RUN) for t in errors):
+            return []
+        return [{"test_id": t.test_id, "detail": t.detail} for t in errors]
+
+    @staticmethod
     def _skipped_only(report: QualityEvidenceReport) -> list[dict[str, Any]]:
         """Pruebas omitidas cuando son lo único que impide verificar (sin fallos ni errores). SKIP-1."""
         p = report.payload
@@ -1170,7 +1196,7 @@ class Factory:
         report = self.registry.get_typed(QualityEvidenceReport, f"C10-{self.config.item}")
         causes = frozenset(f.root_cause_phase for f in report.payload.findings)
         failed = sum(r.status == "VERIFIED_FAILED" for r in report.payload.requirement_results)
-        skipped = self._skipped_only(report)
+        skipped = self._skipped_only(report) or self._suite_not_run(report)
         if skipped:
             # SKIP-1 (0.71.0): nada falla, pero una prueba del QE se omite y deja su requisito sin
             # verificar. El Developer no ve las pruebas del QE: ningún cambio suyo la hace ejecutarse
