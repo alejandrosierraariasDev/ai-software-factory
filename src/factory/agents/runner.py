@@ -15,7 +15,7 @@ import subprocess
 import sys
 import uuid
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -262,6 +262,10 @@ class ClaudeCodeRunner:
         return parse_claude_output(proc.stdout, call)
 
 
+CRASH_CODE = 139  # el cliente de Claude Code se cae (SIGSEGV) sin dejar mensaje
+CRASH_FALLBACK = {"claude-fable-5-2": "claude-opus-5-5"}  # CRASH-1: modelo con el que se repite
+
+
 def timeout_text(call: AgentCall) -> str:
     return f"El agente {call.role} no respondió en {call.timeout_s // 60} min"
 
@@ -445,5 +449,9 @@ class DockerClaudeRunner(ClaudeCodeRunner):
             if limit := detect_limit(f"{proc.stdout}\n{proc.stderr}"):
                 raise limit
             reason = exit_reason(proc.stdout, proc.stderr)
+            if proc.returncode == CRASH_CODE and (fallback := CRASH_FALLBACK.get(call.model)):
+                # CRASH-1 (0.80.0): el cliente se cae (139) con este modelo; se repite con el siguiente
+                # en vez de bloquear la parte (FACT-19, FACT-22 y FACT-23: siempre con Fable).
+                return self.run(replace(call, model=fallback, session_id=str(uuid.uuid4())))
             raise AgentError(f"Contenedor terminó con {proc.returncode}: {reason}", kind="infra")
         return parse_claude_output(proc.stdout, call)
