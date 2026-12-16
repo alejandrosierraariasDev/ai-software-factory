@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from factory.contracts.models import QualityStrategy, TestResult
+from factory.quality import visual
 from factory.quality.harness import DETAIL_LIMIT, junit_messages, map_to_test_cases, parse_junit, parse_trx
 
 # Contrato de empaquetado que todo producto cumple (lo exige el Developer y lo comprueba este harness).
@@ -211,6 +212,7 @@ class ContainerHarness:
         self._why = ""  # por qué no se pudieron ni ejecutar (p. ej. la app no arranca), con su registro
         failed_files: set[str] = set()  # tests que no pudieron ni ejecutarse (cuentan como error)
         blackbox, native = hidden_dir / "blackbox", hidden_dir / "native"
+        self._visual_dest = hidden_dir / "visual"  # VISUAL-1: capturas y medidas para el PO y la fábrica
         # Los contenedores pueden dejar ficheros de root: se limpian aparte (ver _cleanup).
         with tempfile.TemporaryDirectory(prefix="factory-qe-", ignore_cleanup_errors=True) as tmp:
             work = Path(tmp) / "repo"
@@ -275,6 +277,11 @@ class ContainerHarness:
         if compose is None:
             self._say("el producto no tiene compose.yaml: la app no se puede arrancar")
             return False
+        # VISUAL-1 (0.85.0): a la suite del QE se le suma la comprobación visual de la fábrica (en una copia)
+        suite = out.parent / "qe-suite"
+        shutil.copytree(blackbox, suite, dirs_exist_ok=True)
+        (suite / visual.TEST_FILE).write_text(visual.TEST_SOURCE)
+        blackbox = suite
         project = f"qe-{uuid.uuid4().hex[:10]}"
         base = [self.docker, "compose", "-p", project, "-f", str(compose)]
         override, test_env = doubles_override(work, blackbox)
@@ -302,6 +309,7 @@ class ContainerHarness:
                    "-v", f"{blackbox}:/qe:ro", "-v", f"{out}:/out", self.qe_image,
                    "sh", "-c", pytest]  # fmt: skip
             self.exec(cmd, None, self.timeout_s)
+            visual.collect(out, getattr(self, "_visual_dest", out / "visual"))
             found = _collect(out, cases, self._details)
             if not found:
                 output = out / "pytest.log"

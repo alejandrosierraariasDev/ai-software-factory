@@ -53,6 +53,7 @@ from factory.control_plane.verifiers.common import VerificationResult, Violation
 from factory.control_plane.verifiers.evidence import derive_requirement_results
 from factory.control_plane.verifiers.locators import fragile_locators
 from factory.control_plane.verifiers.spec import priority_quotes_ok
+from factory.quality import visual
 from factory.quality.container_harness import read_dependencies
 from factory.quality.gates import raise_plan_to_floor
 from factory.quality.metrics import factory_metrics
@@ -328,6 +329,7 @@ class Factory:
         model: str | None = None,
         cwd: bool = False,
         write_paths: tuple[str, ...] = (),
+        at: Path | None = None,
     ) -> AgentResult:
         role = ROLES[role_name]
         call = AgentCall(
@@ -339,7 +341,7 @@ class Factory:
             system_prompt=role.system_prompt(),
             allowed_tools=role.allowed_tools,
             disallowed_tools=role.disallowed_tools,
-            cwd=self.workspace.repo if cwd else None,
+            cwd=self.workspace.repo if cwd else at,
             write_allowed_paths=write_paths,
             timeout_s=role.timeout_s,
         )
@@ -1627,8 +1629,20 @@ class Factory:
                 else ""
             )
         )
+        shots_dir = self.workspace.hidden_dir / "visual"
+        looks, shots = visual.read(shots_dir)
+        if looks:
+            prompt += ("\n\n# Cómo se ve la app (comprobación automática de la fábrica, VISUAL-1)\n"
+                       f"{self._dump(looks)}")  # fmt: skip
+        if shots:
+            prompt += (
+                f"\n\n# Capturas de la app\nEn tu carpeta de trabajo tienes {', '.join(shots)} (el número "
+                "es el ancho de la pantalla). Ábrelas con Read y míralas como el negocio: jerarquía, "
+                "alineación, espacios, legibilidad y que nada se pise, se repita o quede suelto. Si un "
+                "criterio habla del aspecto y la captura no lo cumple, recházalo describiendo lo que ves."
+            )
         try:
-            res = self._call("po_acceptance", prompt)
+            res = self._call("po_acceptance", prompt, at=shots_dir if shots else None)
         except AgentError as exc:
             return self._agent_failure(state, exc, "acceptance")
         assert isinstance(res.output, outputs.AcceptanceOutput)
@@ -1643,6 +1657,8 @@ class Factory:
             self._event(
                 "exception", "orchestrator", rules.Decision("deny", "log", "ACCEPT-3", tuple(v.issues))
             )
+        if v.accepted and looks and (out := self._visual_rejection(state, looks)):
+            return {**out, "po_accepted": False, "app_ratio": v.app_ratio, "acceptance_missed": []}
         if v.accepted:
             self._progress(CHECKS_PCT, "el PO acepta: quedan las comprobaciones automáticas")
             return {"next": "merge", "po_accepted": True, "app_ratio": v.app_ratio, "acceptance_missed": []}
@@ -1676,6 +1692,25 @@ class Factory:
             best = {"failed": 0, "sha": state["head_sha"], "behaviors": behaviors}
             out = {**out, "resume_at": "implement", "best": best}
         return {**out, "po_accepted": False, "app_ratio": v.app_ratio, "acceptance_missed": []}
+
+    def _visual_rejection(self, state: SliceState, looks: list[str]) -> SliceState | None:
+        """VISUAL-1 (0.85.0): lo que se ve mal vuelve al Developer, pero nunca bloquea la historia ni gasta
+        rondas del Arquitecto. Tras MAX_VISUAL_REJECTIONS vueltas solo se apunta y se avisa."""
+        done = sum(e["kind"] == "visual_rejected" for e in self.registry.events(self.config.item))
+        d = rules.Decision("deny", "remediate", "VISUAL-1", tuple(looks))
+        if done < visual.MAX_VISUAL_REJECTIONS:
+            behaviors = [
+                Behavior(requirement_id="VISUAL-1", input="la portada en un navegador de 375 y 1280 px",
+                         expected="nada se sale por la derecha, ningún texto largo se repite y ningún texto "
+                                  "se pisa ni se pega con otro", actual=look).model_dump()
+                for look in looks
+            ]  # fmt: skip
+            # Va directo al Developer, fuera de la escalera: lo visual no gasta rondas del Arquitecto
+            self._event("visual_rejected", "orchestrator", d)
+            return {"next": "implement", "behaviors": behaviors}
+        self._event("exception", "orchestrator", rules.Decision("deny", "log", "VISUAL-1", tuple(looks)))
+        self._notify("Se entrega aunque la página aún se ve mal en algo: " + "; ".join(looks))
+        return None
 
     def escalate(self, state: SliceState) -> SliceState:
         reason = state.get("escalation_reason") or "sin motivo registrado"
