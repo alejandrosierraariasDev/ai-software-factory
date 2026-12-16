@@ -800,6 +800,14 @@
       "sessions": 1,
       "memories": 1,
       "prompts": 0
+    },
+    {
+      "id": "495d13d6",
+      "created_by": "alex",
+      "created_at": "2026-12-16T03:04:18.906607432Z",
+      "sessions": 1,
+      "memories": 1,
+      "prompts": 0
     }
   ]
 }
