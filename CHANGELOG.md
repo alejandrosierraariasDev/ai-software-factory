@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.93.0 — La guía de diseño viaja siempre adjunta
+Al preparar la petición de diseño se vio que `factory pedir` copia en la descripción los documentos de menos de 20 000 caracteres. La guía de diseño (10 KB) no habría quedado adjunta, así que no se habría reconocido como guía ni habría llegado a las partes (DESIGN-1, 0.91.0).
+- **DESIGN-2** (`intake.submit`): un documento cuyo nombre empieza por `guia-diseno` se adjunta siempre, sea cual sea su tamaño.
+- APRENDIZAJE.md: punto 128.
+- Prueba: `test_a_short_design_guide_still_travels_as_an_attachment` (falla sin el arreglo).
+
 ## 0.92.0 — La prueba previa empieza con cada entrega
 En FACT-26, FACT-27 y FACT-28 la prueba previa a la PR (lint, mutación) se hacía después de que el PO aceptara. Al fallar (4 avisos de lint, mutación 0,66 frente al 0,9 exigido) se repetían el Developer, el QE y el PO: unos 9 minutos de prueba y una ronda entera por cada fallo.
 - **PRE-2:** en cuanto el Developer entrega, la prueba previa arranca sobre ese commit exacto en un hilo aparte, a la vez que el QE verifica. Antes de llamar al PO, el orquestador mira su resultado. Si falla, vuelve al Developer por la misma escalera que la CI y el PO no gasta una ronda. Al entregar no se repite si el código no cambió desde la entrega que la pasó; solo cambia la evidencia de la fábrica.
