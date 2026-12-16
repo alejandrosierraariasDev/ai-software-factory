@@ -51,6 +51,7 @@ from factory.control_plane.registry import Registry
 from factory.control_plane.verifiers import verify_evidence, verify_spec, verify_strategy, verify_submission
 from factory.control_plane.verifiers.common import VerificationResult, Violation
 from factory.control_plane.verifiers.evidence import derive_requirement_results
+from factory.control_plane.verifiers.locators import fragile_locators
 from factory.control_plane.verifiers.spec import priority_quotes_ok
 from factory.quality.container_harness import read_dependencies
 from factory.quality.gates import raise_plan_to_floor
@@ -828,6 +829,7 @@ class Factory:
         except AgentError as exc:
             return {"strategy_attempts": n, **self._agent_failure(state, exc, "strategy")}
         assert isinstance(res.output, outputs.StrategyOutput)
+        located = self._locator_problems(res.output, bool(state.get("fixing_tests")))
         strat = QualityStrategy(
             envelope=self._envelope(
                 "C08", f"C08-{self.config.item}", "qe_strategy", res, [spec.envelope.ref]
@@ -843,9 +845,10 @@ class Factory:
             verified=ver.ok,
             violations=[f"{v.code}:{v.field}" for v in ver.violations],
         )
-        if not ver.ok:
-            problems = [f"{v.code} {v.field}: {v.message}" for v in ver.violations]
-            if n >= 2:
+        if not ver.ok or located:
+            problems = [f"{v.code} {v.field}: {v.message}" for v in ver.violations] + located
+            # LOCATE-1: un tercer intento si lo único que falla es cómo localizan las pruebas
+            if n >= (3 if ver.ok else 2):
                 return {
                     "strategy_attempts": n,
                     "next": "escalate",
@@ -866,6 +869,23 @@ class Factory:
             "attempt": 0,
             "model_tier": state.get("model_tier", 0),
         }
+
+    def _locator_problems(self, out: outputs.StrategyOutput, fixing: bool) -> list[str]:
+        """LOCATE-1 (0.84.0): las pruebas de caja negra no localizan por detalles internos de la página."""
+        hooks = {h.test_id for h in out.strategy.developer_view.test_hooks}
+        files = [(f.path, f.content) for f in out.test_files if f.suite == "blackbox"]
+        problems = fragile_locators(files, hooks)
+        if fixing:  # al corregir pruebas el código no cambia: no puede pedir marcas que aún no existen
+            try:
+                before = {h.test_id for h in self._strategy().payload.developer_view.test_hooks}
+            except Exception:  # noqa: BLE001 - sin estrategia anterior no hay marcas puestas
+                before = set()
+            problems += [
+                f"LOCATE-1 la marca «{h}» es nueva: al corregir tus pruebas el código no cambia, así que "
+                "solo puedes usar las marcas que ya tenías, el papel accesible o el texto visible"
+                for h in sorted(hooks - before)
+            ]
+        return problems
 
     def _contracts_section(self) -> str:
         """0.46.0: el contrato real grabado de cada dependencia, para no inventarse el servicio."""
