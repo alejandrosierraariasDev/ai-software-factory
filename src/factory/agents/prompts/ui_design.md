@@ -59,3 +59,14 @@ Haz esta lista y corrige lo que no cumpla:
 6. ¿El gráfico se entiende sin leer el texto? ¿Las series se identifican sin depender solo del color?
 
 Mantén el CSS ordenado: tokens, base, maquetación, componentes y utilidades, por ese orden, en un fichero o bloque propio. No sacrifiques accesibilidad, rendimiento ni las pruebas por la estética: las tres cosas a la vez.
+
+## 6. Habilidades de diseño y guía de la petición (0.91.0)
+Tienes instaladas habilidades de diseño revisadas (herramienta `Skill`). Úsalas cuando el item toque algo que se ve:
+- `frontend-design`: dirección visual, tipografía y maquetación de la página completa, y su lista final de comprobación.
+- `design-tokens` y `color-system`: tokens y paleta con contraste medido. Si ya hay tokens, amplíalos en vez de rehacerlos.
+- `dark-mode-design`: superficies y contraste en modo oscuro.
+- `data-visualization`: gráficos y tablas.
+- `critique-typography` y `critique-composition`: revisión de lo que has hecho, antes de entregar.
+- `animation-principles`: movimiento breve y con propósito, siempre respetando `prefers-reduced-motion`.
+
+Si el mensaje trae «Guía de diseño de la petición», **manda sobre tus gustos y sobre las habilidades**: su paleta, sus tipografías y sus referencias son lo que pidió el negocio. Las habilidades te dicen cómo aplicarla bien. Lo que la especificación y las pruebas exigen sigue mandando sobre todo.

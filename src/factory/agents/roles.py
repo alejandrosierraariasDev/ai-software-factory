@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from factory.agents import outputs
 
 READ_ONLY_TOOLS = ("Read", "Glob", "Grep")
-DEVELOPER_TOOLS = ("Read", "Glob", "Grep", "Edit", "Write", "MultiEdit", "Bash")
+DEVELOPER_TOOLS = ("Read", "Glob", "Grep", "Edit", "Write", "MultiEdit", "Bash", "Skill")  # Skill: 0.91.0
 NEVER = ("WebFetch", "WebSearch", "Task", "Agent")
 
 

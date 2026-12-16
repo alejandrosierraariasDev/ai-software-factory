@@ -53,6 +53,7 @@ from factory.control_plane.verifiers.common import VerificationResult, Violation
 from factory.control_plane.verifiers.evidence import derive_requirement_results
 from factory.control_plane.verifiers.locators import fragile_locators
 from factory.control_plane.verifiers.spec import priority_quotes_ok
+from factory.integrations.jira import is_design_guide
 from factory.quality import visual
 from factory.quality.container_harness import read_dependencies
 from factory.quality.gates import raise_plan_to_floor
@@ -988,6 +989,7 @@ class Factory:
             f"# Especificación (solo hechos)\n{self._dump(evaluator_view(spec))}\n\n"
             f"# Qué tests escribes tú\n{self._dump(strat.payload.developer_view.model_dump())}\n\n"
             f"# Ficheros que puedes escribir\n{self._dump(list(self._allowed(state)))}\n"
+            + self._design_guide()
             + (f"\n{std}" if (std := developer_standards(self.workspace.repo)) else "")
             + (f"\n{les}" if (les := developer_lessons(self.workspace.repo)) else "")
             + (
@@ -1932,6 +1934,11 @@ class Factory:
             else:
                 checkpointer.delete_thread(config["configurable"]["thread_id"])
         return final
+
+    def _design_guide(self) -> str:
+        """DESIGN-1 (0.91.0): la guía de diseño adjunta a la petición llega tal cual a quien programa."""
+        guides = [text for uri, text in sorted(self.workspace.sources().items()) if is_design_guide(uri)]
+        return "".join(f"\n# Guía de diseño de la petición\n{g}\n" for g in guides)
 
     def _qe_findings(self) -> list[dict[str, Any]]:
         """Hallazgos del último informe del verificador si TODOS son de las pruebas del QE o del entorno."""

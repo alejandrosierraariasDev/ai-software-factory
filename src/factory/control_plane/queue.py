@@ -47,7 +47,7 @@ from factory.control_plane import board as tablero
 from factory.control_plane import rules
 from factory.control_plane.board import Board
 from factory.control_plane.convlog import ConversationLog
-from factory.integrations.jira import JiraGateway, adf_text, issue_sources
+from factory.integrations.jira import JiraGateway, adf_text, is_design_guide, issue_sources
 
 # Etiquetas que entiende la cola (las personas pueden poner o quitar `pausa` y `fabrica-necesita-persona`).
 PAUSED = "pausa"
@@ -480,6 +480,17 @@ class WorkQueue:
         first = built[0]
         return TickResult(first.action, first.key, first.detail or ", ".join(r.key or "" for r in built[1:]))
 
+    def _parent_guides(self, issue: dict[str, Any]) -> dict[str, str]:
+        """DESIGN-1 (0.91.0): la guía de diseño va adjunta a la petición; cada parte la recibe también."""
+        parent = next((label[len(PART_OF) :] for label in _labels(issue) if label.startswith(PART_OF)), None)
+        if not parent:
+            return {}
+        try:
+            found = issue_sources(self.jira.full_issue("po", parent), self.jira)
+        except Exception:  # noqa: BLE001 - sin la petición madre la parte sigue con lo suyo
+            return {}
+        return {uri: text for uri, text in found.items() if is_design_guide(uri)}
+
     def build(self, key: str) -> TickResult:
         issue = self.jira.full_issue("po", key)
         if _done(issue) or _labels(issue) & {NEEDS_HUMAN, PAUSED, SPLIT}:  # lectura directa, no el buscador
@@ -487,7 +498,7 @@ class WorkQueue:
         resuming = _category(issue) == "indeterminate"
         self._say(key, f"{'Retomo' if resuming else 'Empiezo'} esta entrega con la versión {self.version}.")
         self.log(f"{key}: {'retomando' if resuming else 'construyendo'}")
-        sources = issue_sources(issue, self.jira)
+        sources = {**self._parent_guides(issue), **issue_sources(issue, self.jira)}
         started = self.clock()
         try:
             outcome = self.run_item(key, sources)
