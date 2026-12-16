@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.87.0 — De quién es el fallo, antes de gastar una hora
+En FACT-16 el Arquitecto gastó 381 min y el 70 % de los tokens tomando el código, casi siempre cuando el fallo era de las pruebas del QE.
+- **TRIAGE-1** (`Factory._triage`, rol `qe_triage`, `BlameOutput`): agotado el Developer y antes de que el Arquitecto tome el código, un repaso corto y barato (Sonnet, esfuerzo bajo, 15 min como mucho) mira los fallos, las pruebas del QE y el código, y dice de quién es la culpa. Si es de las pruebas o del entorno, vuelven al QE con los fallos y el motivo; si es del código o no está claro, sigue el Arquitecto. Si el repaso falla, se sigue como antes.
+- APRENDIZAJE.md: punto 122.
+- Pruebas: `test_before_the_architect_a_quick_look_sends_test_faults_to_the_qe` (falla sin el arreglo) y `test_when_the_code_is_at_fault_the_architect_still_takes_over`.
+
 ## 0.86.0 — Vigilante de cuelgues y caídas
 En FACT-16 el agente pasó tres veces una hora sin responder y se esperó la hora entera; y el cliente se cayó con código 139 sin dejar pistas.
 - **HANG-2** (`DockerClaudeRunner`): cada vez que el agente usa una herramienta deja un latido en su contenedor (ganchos antes y después de cada herramienta). Un vigilante lo mira cada minuto y, si pasan 15 min sin ninguna herramienta, corta al agente y dice qué seguía en marcha. Antes se esperaban 60 min.

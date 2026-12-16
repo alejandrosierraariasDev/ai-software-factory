@@ -64,6 +64,8 @@ ROLES: dict[str, Role] = {
         Role("architect_gates", "architect_gates.md", outputs.GateProposalOutput, "claude-opus-5-5", "high"),
         Role("architect_stack", "architect_stack.md", outputs.StackDecisionOutput, "claude-opus-5-5", "high"),
         Role("architect_help", "architect_help.md", outputs.ArchitectHelpOutput, "claude-opus-5-5", "high"),
+        # 0.87.0 (TRIAGE-1): repaso corto y barato de quién tiene la culpa antes de una ronda del Arquitecto
+        Role("qe_triage", "qe_triage.md", outputs.BlameOutput, "claude-sonnet-5-5", "low", timeout_s=900),
         # 0.47.0: agotado el Developer, el Arquitecto programa él mismo con el modelo más potente.
         Role(
             "architect_fix",

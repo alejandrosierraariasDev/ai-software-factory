@@ -169,3 +169,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **La fábrica mira la página (0.85.0, VISUAL-1).** Mientras la app está arrancada para las pruebas, la fábrica la abre a 375 y 1280 px, hace capturas y comprueba que nada se sale por la derecha, que no hay textos largos repetidos y que ningún texto se pisa con otro. Lo que se ve mal vuelve al Developer (sin pasar por el Arquitecto) y el PO mira las capturas al aceptar. Nunca bloquea: tras 2 vueltas se entrega con aviso.
 
 **Vigilante de cuelgues (0.86.0, HANG-2 y CRASH-2).** Cada agente deja un latido cada vez que usa una herramienta. Si pasa 15 min sin ninguna, se corta (antes se esperaba la hora entera) y el motivo dice qué seguía en marcha. Si el cliente se cae, el motivo dice cuánta memoria usaba.
+
+**De quién es el fallo (0.87.0, TRIAGE-1).** Antes de que el Arquitecto tome el código (hasta 1 h), un repaso corto y barato decide de quién es la culpa. Si es de las pruebas del QE o de su entorno, vuelven al QE con los fallos; si es del código o no está claro, sigue el Arquitecto.

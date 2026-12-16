@@ -134,7 +134,10 @@ def merge_gate(
 MODEL_LADDER: tuple[str, ...] = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2")
 
 
-QE_CAUSES: frozenset[str] = frozenset({"test", "environment"})  # causas que no están en el código
+QE_CAUSES: frozenset[str] = frozenset({"test", "environment"})
+QE_CAUSES_TRIAGE: frozenset[str] = frozenset(
+    {"tests", "environment"}
+)  # TRIAGE-1: lo arregla el QE  # causas que no están en el código
 
 
 def remediation_step(

@@ -1357,6 +1357,8 @@ class Factory:
             case "escalate" if d.rule_id == "FIX-7" and self._architect_left(state):
                 # 0.47.0 (ARCH-1): agotado el Developer, el Arquitecto toma el código en la misma vuelta,
                 # con el modelo más potente; el orquestador le da los fallos y decide con sus reglas.
+                if to_qe := self._triage(state, report, behaviors):
+                    return to_qe
                 n = state.get("architect_attempts", 0) + 1
                 why = (f"intento {n} de {self.config.architect_attempts} del Arquitecto",)
                 arch = rules.Decision("allow", "architect_fix", "ARCH-1", why)
@@ -1374,6 +1376,41 @@ class Factory:
                     "best": best,
                     "resume_at": "implement" if d.rule_id == "FIX-7" else None,
                 }
+
+    def _triage(
+        self, state: SliceState, report: QualityEvidenceReport, behaviors: list[dict[str, Any]]
+    ) -> SliceState | None:
+        """TRIAGE-1 (0.87.0): antes de una ronda del Arquitecto (hasta 1 h), un repaso corto y barato de quién
+        tiene la culpa. En FACT-16 el Arquitecto gastó 381 min y el 70 % de los tokens, casi siempre sobre
+        código correcto con pruebas del QE mal hechas. Si la culpa es de las pruebas o del entorno, vuelven
+        al QE con los fallos; si es del código o no está claro, sigue el Arquitecto."""
+        if state.get("test_fixes", 0) >= MAX_TEST_FIXES:
+            return None
+        prompt = (
+            f"# Especificación (solo hechos)\n{self._dump(evaluator_view(self._spec()))}\n\n"
+            f"# Fallos\n{self._dump(behaviors)}\n\n"
+            f"# Código de las pruebas del QE\n{self.workspace.hidden_sources(40000)}"
+        )
+        try:
+            res = self._call("qe_triage", prompt, cwd=True)
+        except AgentError as exc:  # sin repaso se sigue como antes: el Arquitecto
+            self._event("triage_failed", "orchestrator", error=str(exc)[:300])
+            return None
+        assert isinstance(res.output, outputs.BlameOutput)
+        o = res.output
+        if o.blame not in rules.QE_CAUSES_TRIAGE:
+            self._event("triage", "orchestrator", rules.Decision("allow", "architect_fix", "TRIAGE-1",
+                                                                 (o.blame, o.reason)))  # fmt: skip
+            return None
+        self._event(
+            "triage", "orchestrator", rules.Decision("deny", "fix_test", "TRIAGE-1", (o.blame, o.reason))
+        )
+        found = [{"test_id": f.test_id, "causa": o.blame, **f.behavior.model_dump()}
+                 for f in report.payload.findings][:20]  # fmt: skip
+        return {
+            "next": "strategy", "fixing_tests": True, "test_fixes": state.get("test_fixes", 0) + 1,
+            "skipped_tests": [], "test_findings": found, "qe_blamed": o.reason,
+        }  # fmt: skip
 
     def _factory_evidence(self, allowed: tuple[str, ...], state: SliceState) -> dict[str, float]:
         """Métricas que mide la fábrica (negocio e integridad), recalculadas desde los contratos."""
