@@ -1837,6 +1837,20 @@ class Factory:
                 checkpointer.delete_thread(config["configurable"]["thread_id"])
         return final
 
+    def _qe_findings(self) -> list[dict[str, Any]]:
+        """Hallazgos del último informe del verificador si TODOS son de las pruebas del QE o del entorno."""
+        try:
+            report = self.registry.get_typed(QualityEvidenceReport, f"C10-{self.config.item}")
+        except Exception:  # noqa: BLE001 - sin informe no hay nada que reanudar con el QE
+            return []
+        causes = frozenset(f.root_cause_phase for f in report.payload.findings)
+        if "test" not in causes or not causes <= rules.QE_CAUSES:
+            return []
+        return [
+            {"test_id": f.test_id, "causa": f.root_cause_phase, **f.behavior.model_dump()}
+            for f in report.payload.findings
+        ][:20]
+
     def _resume_in_development(self, graph: Any, config: dict[str, Any], saved: dict[str, Any]) -> bool:
         """RESUME-1: bloqueada por agotar los intentos del Developer, con una versión nueva se sigue en
         desarrollo desde su mejor entrega, con la misma spec, stack y pruebas, y el cupo de intentos nuevo."""
@@ -1859,7 +1873,16 @@ class Factory:
         # 0.47.0 (ARCH-1): si se bloqueó por agotar al Developer, se reanuda directamente con el Arquitecto
         why = str(saved.get("escalation_reason", ""))
         by_developer = "intentos del Developer agotados" in why or why.startswith(("FIX-7", "FIX-11"))
-        if (by_developer or saved.get("architect_takeover")) and self._architect_left(
+        qe_only = self._qe_findings()
+        if qe_only:
+            # RESUME-4 (0.83.0): si lo último que vio el verificador es solo de las pruebas del QE (o del
+            # entorno), se reanuda con el QE y sus hallazgos, no con el Arquitecto (FACT-23: el Arquitecto
+            # se reanudaba una y otra vez sobre un código que estaba bien).
+            fresh = {**fresh, "next": "strategy", "fixing_tests": True, "test_fixes": 1,
+                     "skipped_tests": [], "test_findings": qe_only}  # fmt: skip
+            to_qe = ("se reanuda con el QE: el fallo está en sus pruebas",)
+            self._event("remediation", "orchestrator", rules.Decision("deny", "fix_test", "RESUME-4", to_qe))
+        elif (by_developer or saved.get("architect_takeover")) and self._architect_left(
             saved  # type: ignore[arg-type]
         ):
             fresh = {**fresh, "architect_takeover": True,

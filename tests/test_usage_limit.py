@@ -365,3 +365,35 @@ def test_every_counter_is_reset_on_resume_or_kept_on_purpose() -> None:
     counters = {k for k, t in get_type_hints(SliceState).items() if t is int}
     assert counters - set(RESUME_RESETS) - RESUME_KEEPS == set(), "contador sin decidir en la reanudación"
     assert not set(RESUME_RESETS) & RESUME_KEEPS
+
+
+def test_blocked_on_qe_test_faults_resumes_with_the_qe(repo: Path, tmp_path: Path) -> None:
+    """0.83.0 (RESUME-4): FACT-23 se bloqueó con todos los fallos en las pruebas del QE y, con cada versión
+    nueva, se reanudaba con el Arquitecto (1 h cada vez) sobre un código que estaba bien."""
+    from factory.contracts.models import Behavior, EvidenceFinding
+    from tests.conftest import BUGGY_CODE
+    from tests.test_workflow_e2e import STRATEGY, VerifierOutput
+
+    fault = VerifierOutput(
+        recommendation="FAIL",
+        findings=[EvidenceFinding(
+            id="FIND-1", test_id="TC-CALC-1", severity="high", root_cause_phase="test",
+            behavior=Behavior(requirement_id="REQ-CALC-1", input="portada", expected="4 tarjetas",
+                              actual="el localizador solo encuentra 2"),
+        )],
+    )  # fmt: skip
+    saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
+    registry = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    cfg = SliceConfig(item="CALC-1", architect_attempts=0)
+    first = FakeRunner(base_script() | {
+        "developer": [developer(BUGGY_CODE)], "qe_strategy": [STRATEGY] * 3, "qe_verifier": [fault] * 3,
+    })  # fmt: skip
+    assert Factory(first, registry, ws, cfg).run(checkpointer=saver)["status"] == "escalated"
+
+    second = FakeRunner({"qe_strategy": [STRATEGY] * 3, "qe_verifier": [PASS] * 3, "developer": [],
+                         "po_acceptance": base_script()["po_acceptance"]})  # fmt: skip
+    Factory(second, registry, ws, cfg).run(checkpointer=saver)
+    assert second.calls and second.calls[0].role == "qe_strategy"
+    assert "el localizador solo encuentra 2" in second.calls[0].prompt
+    assert "RESUME-4" in str(registry.events("CALC-1"))

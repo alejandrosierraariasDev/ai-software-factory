@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.83.0 — Reanudar con quien puede arreglarlo
+FACT-23 se reanudó con la 0.82.0 y volvió al Arquitecto (1 h cada vez), aunque los fallos eran de las pruebas del QE.
+- **RESUME-4** (`Factory._resume_in_development` y `_qe_findings`): si los hallazgos del último informe del verificador son todos de causa `QE_CAUSES` y alguno es «test», la parte se reanuda en `strategy`, en modo corrección y con esos hallazgos, no con el Arquitecto.
+- APRENDIZAJE.md: punto 117.
+- Prueba: `test_blocked_on_qe_test_faults_resumes_with_the_qe` (falla sin el arreglo).
+
 ## 0.82.0 — Los fallos ajenos al código van al QE, y el QE sabe qué falló
 FACT-23 tenía 6/6 requisitos en verde y acabó bloqueada. El verificador culpaba a las pruebas del QE, pero la parte iba al Developer, y el QE corregía sin ver los hallazgos.
 - **FIX-3** (`rules.remediation_step`): pasa al QE si las causas son «test», solas o con «environment» (`QE_CAUSES`). Si alguna es del código, se arregla primero el código.
