@@ -183,3 +183,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **La prueba previa empieza con cada entrega (0.92.0, PRE-2).** El lint y la mutación se comprueban mientras el QE verifica. El PO solo juzga código que ya los pasa.
 
 **La guía de diseño viaja siempre adjunta (0.93.0, DESIGN-2).** Con `factory pedir --archivo guia-diseno.md`, la guía queda como adjunto aunque sea corta.
+
+**Publicar no es una gate, tampoco al fusionar (0.94.0, RELEASE-12).** Un fallo al publicar en Pages no impide pasar a producción. Si el paso a producción de una historia falla, esa historia se bloquea y la fábrica sigue con las demás.

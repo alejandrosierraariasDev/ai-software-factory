@@ -272,6 +272,10 @@ class WorkQueue:
                 started = self.clock()
                 try:
                     status, reason = self.release_parent(key)
+                except (TimeBudgetReached, UsageLimitReached):
+                    raise
+                except Exception as exc:  # noqa: BLE001 - RELEASE-12: una historia no para la cola entera
+                    status, reason = "error", f"paso a producción interrumpido: {exc}"[:500]
                 finally:
                     self._count(key, started, "build")
                 if status != "released":

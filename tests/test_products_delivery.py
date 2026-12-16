@@ -803,3 +803,31 @@ def test_without_permission_to_rerun_the_pr_is_reopened() -> None:
         ["gh", "pr", "close", "12", "--repo", "me/p"],
         ["gh", "pr", "reopen", "12", "--repo", "me/p"],
     ]
+
+
+def test_every_ci_verdict_ignores_the_pages_publication() -> None:
+    """0.94.0 (RELEASE-12): FACT-25 tenía las gates de paso a pro en verde, pero el merge a main se negó por
+    un fallo pasajero de GitHub al publicar dev en Pages. RELEASE-9 ya decía que publicar no es una gate,
+    pero solo se aplicaba al esperar la CI. Se comprueban los dos jueces con el mismo rollup."""
+    from factory.control_plane.release import Releaser
+
+    pages = {"name": "publicar", "workflowName": "pages", "status": "COMPLETED", "conclusion": "FAILURE"}
+    rollup = [OK, pages]
+    merged: list[list[str]] = []
+
+    def exec(cmd: list[str]) -> str:
+        if cmd[:3] == ["gh", "pr", "view"]:
+            return json.dumps({"statusCheckRollup": rollup, "headRefOid": "abc"})
+        if cmd[:3] == ["gh", "pr", "merge"]:
+            merged.append(cmd)
+        return ""
+
+    gh = GitHubGateway("me/p", exec=exec)
+    assert gh.ci_green("36")
+    gh.merge("36", "dev", "main", head_sha="abc", gate_allows=True)
+    assert merged
+    from types import SimpleNamespace
+
+    fake = SimpleNamespace(github=gh, timeout_s=10, poll_s=1, sleep=lambda s: None)
+    waited = Releaser._wait(fake, "36")  # type: ignore[arg-type]
+    assert [c["name"] for c in waited] == ["gitflow"]
