@@ -206,8 +206,22 @@ class TestCase(Strict):
     path: str  # ruta en el repositorio oculto del QE
 
 
+class TestHook(Strict):
+    """0.84.0 (LOCATE-1): una marca de prueba que el Developer pone y las pruebas del QE usan."""
+
+    __test__ = False
+    test_id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]*$", description="valor del atributo data-testid")
+    marks: str = Field(description="qué elemento lleva la marca, en palabras de la spec")
+
+
 class DeveloperView(Strict):
     """Lo único de la estrategia que ve el Developer: ningún test del QE."""
+
+    test_hooks: list[TestHook] = Field(
+        default_factory=list,
+        description="marcas data-testid que el Developer debe poner; las pruebas del QE solo localizan "
+        "por ellas, por el papel accesible o por el texto visible",
+    )
 
     required_test_levels: list[Literal["unit", "integration"]] = Field(
         default_factory=lambda: list[Literal["unit", "integration"]](["unit", "integration"])

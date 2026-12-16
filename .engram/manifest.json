@@ -808,6 +808,14 @@
       "sessions": 1,
       "memories": 1,
       "prompts": 0
+    },
+    {
+      "id": "b63229da",
+      "created_by": "alex",
+      "created_at": "2026-12-16T09:22:19.294447262Z",
+      "sessions": 1,
+      "memories": 4,
+      "prompts": 0
     }
   ]
 }

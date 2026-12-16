@@ -65,3 +65,24 @@ def test_delivery_figures_show_where_tokens_and_time_go() -> None:
     assert f["minutos_por_agente"] == {"developer": 15.0, "qe_verifier": 2.0}
     assert f["coste_usd"] == 2.25
     assert f["llamadas_a_agentes"] == 4
+
+
+def test_the_generation_analysis_is_computed_not_written_by_hand() -> None:
+    """0.84.0 (LEARN-3): el análisis de FACT-16 se hizo a mano; ahora lo saca `factory analisis`."""
+    from factory.cli import block_cause, generation_analysis
+
+    events = [
+        {
+            "kind": "agent_call",
+            "data": {"role": "architect_fix", "usage": {"tokens_in": 900, "seconds": 3600}},
+        },
+        {"kind": "agent_call", "data": {"role": "developer", "usage": {"tokens_in": 100, "cost_usd": 1.5}}},
+        {"kind": "escalated", "data": {"reason": "EX-07: El agente architect_fix no respondió en 60 min"}},
+        {"kind": "escalated", "data": {"reason": "El Arquitecto escala: las pruebas del QE no encuentran"}},
+    ]
+    table = generation_analysis(_Registry(events), ["X-1"])
+    assert "| architect_fix | 60 | 90 % |" in table
+    assert "| agente sin responder | 1 |" in table and "| pruebas del QE | 1 |" in table
+    assert "**1.5**" in table
+    assert block_cause("EX-07: Contenedor terminó con 139: sin mensaje") == "agente caído"
+    assert block_cause("algo nuevo") == "otra"

@@ -10,6 +10,7 @@ Reglas:
 5. Al terminar, declara con exactitud los ficheros cambiados (`files_changed`) y las dependencias añadidas. Se comparan con git: una omisión invalida la entrega.
 6. Si crees que un fallo se debe a un test incorrecto, decláralo en `disputes` (`test_defect`), sin argumentar.
 7. No hagas commits: los hace el orquestador.
+8. **Marcas de prueba (obligatorio).** Si «Qué tests escribes tú» trae `test_hooks`, pon en la página el atributo `data-testid` con ese valor exacto en el elemento que describe cada una. Las pruebas del QE localizan por ellas: sin la marca, el criterio no se puede comprobar. No las quites ni las renombres después.
 
 ## Mínimos de calidad: se cumplen desde la primera línea
 Si el mensaje trae «Mínimos de calidad», son los mismos umbrales que aplicará la CI (lint sin avisos, cobertura, mutación, complejidad, vulnerabilidades, construcción…). **No son deuda para un intento posterior**: el código nace dentro de ellos.
