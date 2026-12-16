@@ -80,7 +80,8 @@ def hash_input(data: Any) -> str:
 
 class Registry:
     def __init__(self, path: Path | str = ":memory:") -> None:
-        self.db = sqlite3.connect(str(path), check_same_thread=False)
+        # PAR-1 (0.88.0): dos partes en paralelo escriben a la vez; se espera al otro en vez de fallar
+        self.db = sqlite3.connect(str(path), check_same_thread=False, timeout=60)
         self.db.executescript(_SCHEMA)
 
     # ---------------------------------------------------------------- contratos

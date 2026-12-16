@@ -114,6 +114,10 @@ class WorkQueue:
     # REL-1 (0.52.0): las partes de una historia troceada terminan en pre (dev); la historia completa pasa una
     # sola vez las pruebas completas (rendimiento, resistencia, QE de release) y sube a pro (main).
     release_parent: Callable[[str], tuple[str, str]] | None = None
+    # PAR-1 (0.88.0): cuántas partes listas (sin dependencias pendientes) se construyen a la vez, y en qué
+    # copia del producto trabaja cada una (0 = la de siempre).
+    parallel: int = 1
+    slots: dict[str, int] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.board is None:  # por defecto, el tablero de la misma pasarela de Jira (sin campo Agente)
@@ -412,11 +416,58 @@ class WorkQueue:
                     self._count(key, started, "triage")
                 if outcome is not None:
                     continue  # troceado o a la espera: se sigue con el siguiente ticket
+            partners = self._partners(frozenset(handled)) if self.parallel > 1 else []
+            if partners:
+                return self._build_together([key, *partners])
             result = self.build(key)
             if result.action == "skipped":
                 continue
             return result
         return TickResult("idle", detail="demasiados saltos en una vuelta")
+
+    def _partners(self, skip: frozenset[str]) -> list[str]:
+        """PAR-1: otras partes ya troceadas y listas (sus dependencias terminadas) para ir a la vez."""
+        if not self.has_base():  # la primera historia pone la base común: va sola
+            return []
+        found: list[str] = []
+        seen = set(skip)
+        while len(found) < self.parallel - 1:
+            issue = self.next_issue(frozenset(seen))
+            if issue is None:
+                break
+            seen.add(issue["key"])
+            if TRIAGED in _labels(issue):
+                found.append(issue["key"])
+        return found
+
+    def _build_together(self, keys: list[str]) -> TickResult:
+        """PAR-1 (0.88.0): en FACT-16, FACT-19 (12,8 h) y FACT-22 (15,7 h) no dependían una de otra y se
+        hicieron seguidas. Cada parte trabaja en su propia copia; si el cupo o el tiempo de la vuelta se
+        acaban en una, se espera a la otra (que guarda lo suyo) y se avisa igual que con una sola."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.log(f"en paralelo: {', '.join(keys)}")
+        for slot, key in enumerate(keys):
+            self.slots[key] = slot
+        try:
+            with ThreadPoolExecutor(max_workers=len(keys)) as pool:
+                futures = [pool.submit(self.build, key) for key in keys]
+            results, stops = [], []
+            for f in futures:
+                if (exc := f.exception()) is not None:
+                    stops.append(exc)
+                else:
+                    results.append(f.result())
+        finally:
+            for key in keys:
+                self.slots.pop(key, None)
+        if stops:
+            raise stops[0]
+        built = [r for r in results if r.action != "skipped"]
+        if not built:
+            return TickResult("idle", detail="nada que construir")
+        first = built[0]
+        return TickResult(first.action, first.key, first.detail or ", ".join(r.key or "" for r in built[1:]))
 
     def build(self, key: str) -> TickResult:
         issue = self.jira.full_issue("po", key)
