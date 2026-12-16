@@ -134,6 +134,9 @@ def merge_gate(
 MODEL_LADDER: tuple[str, ...] = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2")
 
 
+QE_CAUSES: frozenset[str] = frozenset({"test", "environment"})  # causas que no están en el código
+
+
 def remediation_step(
     *,
     attempt: int,
@@ -152,7 +155,9 @@ def remediation_step(
     entrega arregló requisitos que antes fallaban se da otra vuelta (FIX-8, hasta `max_extra`); si no, se
     escala. Si una entrega deja más requisitos en rojo que la mejor hasta ahora, se vuelve a la mejor y se
     sigue desde ella (FIX-9), con el mismo cupo."""
-    if "test" in root_causes and root_causes == {"test"}:
+    if "test" in root_causes and root_causes <= QE_CAUSES:
+        # FIX-3: lo arregla el QE. 0.82.0: también si se mezcla con «environment» (FACT-23: pruebas que
+        # necesitaban git en /work); ninguna de las dos cosas la puede arreglar el Developer.
         return Decision("deny", "fix_test", "FIX-3")
     if regressed and (attempt < max_attempts or extra_used < max_extra):
         return Decision("deny", "rollback", "FIX-9", ("la entrega empeora: se vuelve a la mejor",))

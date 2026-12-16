@@ -159,3 +159,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Si el agente se cae con un modelo, se repite con otro (0.80.0, CRASH-1).** Cuando el contenedor del agente termina con 139 (el cliente de Claude Code se cae sin dejar mensaje), la tarea no se reintenta con el mismo modelo, que volvería a caerse. Se repite con el siguiente: de Fable a Opus. Hasta ahora, siempre que ha pasado ha sido con Fable.
 
 **Relanzar la comprobación sin permiso de Actions (0.81.0, CI-RETRY-2).** Si el token de la fábrica no puede relanzar una ejecución de la CI (`gh run rerun`), se cierra y se reabre la PR. Así GitHub vuelve a lanzar la CI con el permiso de las PR, que la fábrica sí tiene. Antes, ese fallo bloqueaba la parte como error interno (FACT-24).
+
+**Los fallos ajenos al código van al QE, y el QE sabe qué falló (0.82.0, FIX-3 ampliado y FIX-12).** Si el verificador atribuye los fallos a las pruebas, solas o mezcladas con el entorno (`QE_CAUSES`), los corrige el QE, no el Developer. Cuando el QE corrige sus pruebas recibe los hallazgos del verificador, prueba a prueba (`test_findings`). Antes los corregía sin saber qué había fallado.
