@@ -820,3 +820,35 @@ def test_the_qe_is_told_what_failed_in_its_tests(repo: Path, tmp_path: Path) -> 
     assert remediations[0] == "FIX-3"
     fix = [c for c in runner.calls if c.role == "qe_strategy"][1]
     assert "el localizador solo encuentra 2" in fix.prompt and "/work no es un repositorio git" in fix.prompt
+
+
+def _strategy_with(locator: str, hooks: list[str]) -> StrategyOutput:
+    from factory.contracts.models import DeveloperView, TestHook
+
+    payload = strategy_payload().model_copy(update={"developer_view": DeveloperView(
+        test_hooks=[TestHook(test_id=h, marks="la tarjeta de la cifra clave") for h in hooks])})  # fmt: skip
+    ui = HiddenTestFile(path="test_ui_hidden.py", content=f"def test_tc_calc_9(page):\n    {locator}\n")
+    return StrategyOutput(strategy=payload, test_files=[*STRATEGY.test_files, ui])
+
+
+def test_qe_tests_that_locate_by_internal_details_are_sent_back(repo: Path, tmp_path: Path) -> None:
+    """0.84.0 (LOCATE-1): en FACT-16, 7 de 8 bloqueos fueron pruebas que buscaban por clase CSS o por
+    posición. Se rechazan antes de ejecutarse, y las marcas que el QE declara llegan al Developer."""
+    fragile = _strategy_with('page.locator(".card").count()', [])
+    robust = _strategy_with('page.get_by_test_id("cifra-clave")', ["cifra-clave"])
+    seen: list[str] = []
+
+    def dev(call: AgentCall) -> DeveloperOutput:
+        seen.append(call.prompt)
+        return developer(GOOD_CODE)(call)  # type: ignore[no-any-return]
+
+    script = base_script() | {
+        "qe_strategy": [fragile, fragile, robust],
+        "developer": [dev],
+        "qe_verifier": [PASS],
+    }
+    f, runner = build(repo, tmp_path, script)
+    assert f.run()["status"] == "merged"
+    prompts = [c.prompt for c in runner.calls if c.role == "qe_strategy"]
+    assert len(prompts) == 3 and "LOCATE-1" in prompts[1] and "clase CSS" in prompts[1]
+    assert "cifra-clave" in seen[0] and "test_ui_hidden" not in seen[0]

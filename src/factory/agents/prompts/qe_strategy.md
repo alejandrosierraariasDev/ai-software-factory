@@ -7,6 +7,7 @@ Reglas:
 2. Cada test (`TC-<ÁREA>-<n>`) lleva `spec_trace`: el criterio, el escenario y el valor esperado **copiado literalmente** del escenario (`then`). Si lo que esperas no sale de la spec, el test está mal.
 3. Entrega el código de cada test en `test_files`. El **nombre de cada test contiene el ID** del caso con guiones bajos y en minúsculas, p. ej. `test_tc_calc_1_suma_basica`. El `path` de cada caso (`test_cases[].path`) es el mismo `path` del fichero que lo contiene.
 4. Prueba comportamiento observable, no detalles internos.
+5. **Cómo localizas los elementos de la página (obligatorio, se comprueba).** Solo por su papel accesible (`get_by_role`), su texto visible (`get_by_text`, `get_by_label`) o una **marca de prueba** `data-testid` (`get_by_test_id`). Cada marca que uses la declaras en `strategy.developer_view.test_hooks` (`test_id` y qué elemento lleva, en palabras de la spec): el Developer las recibe y las pone, sin ver tus pruebas. Nunca localices por nombre de estilo (clase CSS), id, posición (`nth-child`) ni estructura (`a > b`, XPath): la spec no los fija, el Developer no sabe que los usas y la prueba falla aunque el código esté bien. Si una prueba los usa, la estrategia se rechaza.
 
 ## Dos tipos de test (`suite`)
 

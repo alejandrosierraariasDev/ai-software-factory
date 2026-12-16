@@ -153,6 +153,8 @@ Las mejoras aprobadas se convierten en versiones nuevas.
 | 115 | 15-12 | FACT-24, aceptada por el PO, se bloqueó con «error interno de la fábrica: gh run rerun… Resource not accessible by personal access token» | El relanzamiento de la 0.74.0 usaba `gh run rerun`, que pide un permiso de Actions que el token de la fábrica no tiene. La prueba de la 0.74.0 usaba un GitHub simulado que lo permitía todo | v0.81.0 | Una prueba con un simulado no demuestra que el sistema real lo permita. Hay que comprobar los permisos reales o tener un camino alternativo. CI-RETRY-2, si no hay permiso, se cierra y reabre la PR. Prueba: `test_without_permission_to_rerun_the_pr_is_reopened` | plataforma |
 | 116 | 16-12 | FACT-23 (retícula), con 6/6 requisitos en verde, acabó bloqueada. El verificador culpaba a las pruebas del QE (localizador que encontraba 2 tarjetas de 4; pruebas que usaban git en /work), pero todo iba al Developer | (1) FIX-3 solo mandaba al QE si TODAS las causas eran «test»: la mezcla «test» + «environment» iba al Developer. (2) Cuando el QE corregía sus pruebas, no recibía los hallazgos del verificador, así que corregía a ciegas | v0.82.0 | Es el mismo patrón de los puntos 105, 109 y 113 (el fallo vuelve a quien puede arreglarlo) y un caso nuevo: quien corrige tiene que recibir qué falló. LEARN-2: la prueba general `test_failures_outside_the_code_never_go_to_the_developer` recorre todas las combinaciones de causas ajenas al código. FIX-12: `test_the_qe_is_told_what_failed_in_its_tests` | regla |
 | 117 | 16-12 | FACT-23 se reanudó con la 0.82.0 y volvió al Arquitecto (1 h cada vez, con cortes por tiempo), aunque los fallos eran de las pruebas del QE | RESUME-1 decidía a quién va la parte por el motivo del bloqueo («intentos del Developer agotados» → Arquitecto), sin mirar qué había visto el verificador | v0.83.0 | Al reanudar hay que mirar la causa del fallo, no solo el motivo del bloqueo. Es el mismo patrón de los puntos 105, 109, 113 y 116, ahora en la reanudación. RESUME-4: si todos los hallazgos son de pruebas o entorno, se reanuda con el QE. Prueba: `test_blocked_on_qe_test_faults_resumes_with_the_qe` | regla |
+| 118 | 16-12 | En FACT-16, 6 de los 8 bloqueos fueron pruebas del QE que buscaban las tarjetas por su nombre de estilo (clase CSS), su posición o un «padre común». La spec no pedía nada de eso y el código estaba bien: el Arquitecto gastó 381 min y el 70 % de los tokens | Nada limitaba cómo localiza el QE los elementos, y el Developer no sabía qué buscaban unas pruebas que no ve | v0.84.0 | Es la causa de fondo de los puntos 105, 109, 113, 116 y 117: no basta con mandar el fallo a quien puede arreglarlo, hay que evitar que nazca. Si dos agentes no se ven, el punto de encuentro tiene que estar en el contrato. LOCATE-1: el QE localiza solo por papel accesible, texto visible o marcas `data-testid` que declara y el Developer recibe; si no, se rechaza antes de ejecutarse. Pruebas: `test_every_fragile_way_to_locate_is_rejected` (todas las formas frágiles) y `test_qe_tests_that_locate_by_internal_details_are_sent_back` | regla |
+| 119 | 16-12 | El análisis de la generación de FACT-16 había que calcularlo a mano desde el registro | `delivery_figures` daba las cifras de una historia, pero no las juntaba ni contaba los bloqueos por causa | v0.84.0 | LEARN-2 aplicado al propio análisis: lo que se hace al cerrar cada generación lo calcula la fábrica. LEARN-3: `factory analisis FACT-…` da coste, minutos y tokens por agente y bloqueos por causa, y la entrega de cada historia guarda `bloqueos_por_causa`. Prueba: `test_the_generation_analysis_is_computed_not_written_by_hand` | mejora / coste |
 
 ### Mejoras pendientes (pedidas por el usuario)
 Se van metiendo en las versiones que salgan al arreglar errores, en este orden salvo que el usuario diga otra cosa. Al entrar en una versión se marca con ella.
@@ -193,3 +195,62 @@ Se van metiendo en las versiones que salgan al arreglar errores, en este orden s
 - Trabajar dos subtareas en paralelo: decidido para después de FACT-1. Hace falta una copia por item, bloqueo del registro y vigilar el cupo de Claude.
 - **Revisión visual de la interfaz:** que el PO (o un revisor de diseño) vea capturas a 375, 768 y 1280 px y juzgue con una lista de diseño concreta, y que los criterios estéticos de las historias sean comprobables (tokens, escala tipográfica, contraste, jerarquía), no «estética editorial».
 - Medir en la próxima generación cuánto ahorra el tamaño S en el paso a producción (se espera ~1 h por release).
+
+### Análisis de FACT-16, «Interfaz elegante de panel oscuro» (2026-12-16)
+**Resultado:** FACT-16 en producción el 16-12 a las 07:03, en 8 partes (FACT-17 a FACT-24). Empezó el 14-12 a las 17:36: unas 37 h de reloj y 32 h 59 min de trabajo según la fábrica. Se publicaron 10 versiones de la metodología (v0.74.0 a v0.83.0, puntos 108 a 117).
+
+**Cifras** (sacadas con `factory analisis FACT-16 … FACT-24`)
+
+| Historia | Coste (USD) | Minutos de agentes |
+|---|---|---|
+| FACT-16 | 1.4 | 2 |
+| FACT-17 | 0.0 | 0 |
+| FACT-18 | 0.0 | 0 |
+| FACT-19 | 39.09 | 129 |
+| FACT-20 | 29.68 | 106 |
+| FACT-21 | 8.91 | 39 |
+| FACT-22 | 38.2 | 163 |
+| FACT-23 | 53.4 | 234 |
+| FACT-24 | 12.56 | 22 |
+| **Total** | **183.24** | **696** |
+
+| Agente | Minutos | Tokens |
+|---|---|---|
+| architect_fix | 381 | 70 % |
+| qe_strategy | 130 | 2 % |
+| developer | 111 | 15 % |
+| architect_help | 43 | 9 % |
+| qe_verifier | 18 | 3 % |
+| po | 4 | 0 % |
+| po_acceptance | 4 | 0 % |
+| qe_compare | 1 | 0 % |
+| qe_harness | 1 | 0 % |
+| qe_blind | 1 | 0 % |
+| developer_docs | 0 | 0 % |
+| qe_size | 0 | 0 % |
+| architect_size | 0 | 0 % |
+| qe_release | 0 | 0 % |
+
+| Causa del bloqueo | Veces |
+|---|---|
+| pruebas del QE | 6 |
+| agente caído | 1 |
+| agente sin responder | 1 |
+
+- FACT-17 y FACT-18 salen a 0 porque sus llamadas no guardaron cifras de uso.
+- El Arquitecto arreglando código se llevó el 70 % de los tokens y 381 de los 696 min de agentes, casi siempre sobre un código que estaba bien.
+
+**Patrones**
+1. **Pruebas frágiles del QE** (6 de 8 bloqueos): buscaban por nombre de estilo, posición o estructura, cosas que la spec no fija. Las versiones 0.79.0, 0.82.0 y 0.83.0 mandaron el fallo a quien podía arreglarlo; la 0.84.0 (LOCATE-1) evita que nazca.
+2. **Fallos ajenos al código que van al Developer o al Arquitecto** (puntos 105, 109, 113, 116, 117): se ha tenido que tapar en cuatro sitios (al verificar, al ayudar, al corregir y al reanudar). Cada punto de decisión nuevo debe preguntar de quién es el fallo.
+3. **Agentes que se cuelgan o se caen** (3 cuelgues de 1 h, caídas 139 con Fable): se esperaba la hora completa. Pendiente de la versión siguiente.
+4. **Pruebas con simulados que lo permiten todo** (punto 115): el relanzamiento por `gh run rerun` no tenía permiso real.
+
+**Revisión visual** (capturas a 1280 y 375 px tras la publicación): el tema oscuro se ve bien, pero la línea «Fuente: INE» sale dos veces, los años del eje del gráfico se pisan en el móvil, una nota del gráfico flota suelta con una raya azul y el gráfico no ocupa el ancho de su tarjeta en escritorio. Nadie lo comprobó porque ni el QE ni el PO ven la página.
+
+**Mejoras aprobadas por la persona** (en este orden)
+1. Pruebas robustas del QE (LOCATE-1) y análisis automático (LEARN-3): v0.84.0.
+2. Revisión visual automática: capturas en escritorio y móvil, sin textos repetidos ni que se pisen ni que se salgan; el PO ve las capturas. Y una historia nueva para los cuatro fallos visuales.
+3. Cuelgues y caídas: tope por orden dentro del contenedor, corte tras 15 min sin salida y registro de memoria y últimas líneas al caer.
+4. Ver de quién es el fallo antes de gastar una ronda del Arquitecto, con un repaso corto y barato.
+5. Dos partes a la vez cuando no dependen una de otra.

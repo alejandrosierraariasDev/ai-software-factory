@@ -315,7 +315,58 @@ def delivery_figures(registry: object, key: str) -> dict[str, object]:
         "vueltas_al_developer": sum(1 for e in events if e["kind"] == "remediation"),
         "verificaciones": calls.get("qe_verifier", 0),
         "fallos_de_agente": sum(1 for e in events if e["kind"] == "exception"),
+        "bloqueos_por_causa": dict(
+            Counter(block_cause(str(e["data"].get("reason", ""))) for e in events if e["kind"] == "escalated")
+        ),
     }
+
+
+# 0.84.0 (LEARN-3): el análisis de cada generación lo calcula la fábrica, no se hace a mano.
+BLOCK_CAUSES = (
+    ("no respondió en", "agente sin responder"),
+    ("terminó con 139", "agente caído"),
+    ("QE", "pruebas del QE"),
+    ("prueba", "pruebas del QE"),
+    ("FIX-11", "pruebas del QE"),
+    ("Sin salida estructurada", "salida no válida"),
+    ("sin evidencia", "herramienta sin medir"),
+    ("intentos del Developer agotados", "código"),
+)
+
+
+def block_cause(reason: str) -> str:
+    """Causa de un bloqueo, en palabras llanas, a partir de su motivo (la primera que encaja)."""
+    return next((cause for key, cause in BLOCK_CAUSES if key in reason), "otra")
+
+
+def generation_analysis(registry: object, keys: list[str]) -> str:
+    """Tabla en Markdown con coste, minutos, tokens por agente y bloqueos por causa de varias historias."""
+    from collections import Counter
+
+    minutes: Counter[str] = Counter()
+    tokens: Counter[str] = Counter()
+    blocks: Counter[str] = Counter()
+    rows, cost = [], 0.0
+    for key in keys:
+        f = delivery_figures(registry, key)
+        mins = cast_dict(f["minutos_por_agente"])
+        minutes.update(mins)
+        tokens.update(cast_dict(f["tokens_por_agente"]))
+        blocks.update(cast_dict(f["bloqueos_por_causa"]))
+        cost += float(f["coste_usd"])  # type: ignore[arg-type]
+        rows.append(f"| {key} | {f['coste_usd']} | {round(sum(mins.values()))} |")
+    total = sum(tokens.values()) or 1
+    out = ["| Historia | Coste (USD) | Minutos de agentes |", "|---|---|---|", *rows,
+           f"| **Total** | **{round(cost, 2)}** | **{round(sum(minutes.values()))}** |", "",
+           "| Agente | Minutos | Tokens |", "|---|---|---|"]  # fmt: skip
+    out += [f"| {r} | {round(m)} | {round(100 * tokens[r] / total)} % |" for r, m in minutes.most_common()]
+    out += ["", "| Causa del bloqueo | Veces |", "|---|---|"]
+    out += [f"| {c} | {n} |" for c, n in blocks.most_common()]
+    return "\n".join(out)
+
+
+def cast_dict(value: object) -> dict[str, float]:
+    return value if isinstance(value, dict) else {}
 
 
 BLOCK_EVENTS = ("build_escalated", "waiting_human")
@@ -340,6 +391,14 @@ def last_block_reason(registry: object, key: str) -> str:
         if e["kind"] == "exception" and d.get("reasons"):
             return str(d["reasons"][0])[:500]
     return ""
+
+
+def cmd_analisis(args: argparse.Namespace) -> int:
+    from factory.control_plane.registry import Registry
+
+    s = Settings.load()
+    print(generation_analysis(Registry(s.db_path), args.items))
+    return 0
 
 
 def cmd_conversaciones(args: argparse.Namespace) -> int:
@@ -816,6 +875,9 @@ def main(argv: list[str] | None = None) -> int:
     co.add_argument("--github-output", action="store_true", help=argparse.SUPPRESS)
     co.add_argument("--minutos", type=int, default=120, help="No empieza tickets nuevos pasado este tiempo")
     co.set_defaults(fn=cmd_cola)
+    an = sub.add_parser("analisis", help="Coste, tiempo, tokens por agente y bloqueos de varias historias")
+    an.add_argument("items", nargs="+", help="Claves de las historias, p. ej. FACT-16 FACT-17 …")
+    an.set_defaults(fn=cmd_analisis)
     cv = sub.add_parser("conversaciones", help="Lo que se han dicho los agentes en una historia")
     cv.add_argument("item")
     cv.add_argument("--lineas", type=int, default=0, help="Solo las últimas N líneas")

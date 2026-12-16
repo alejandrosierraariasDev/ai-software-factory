@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.84.0 — Pruebas que no se rompen y análisis automático
+En FACT-16, 6 de los 8 bloqueos fueron pruebas del QE que buscaban por clase CSS, posición o estructura: el Arquitecto gastó el 70 % de los tokens sobre código correcto.
+- **LOCATE-1** (`verifiers/locators.py`, `Factory._locator_problems`): las pruebas de caja negra solo localizan por papel accesible, texto visible o marcas `data-testid` declaradas en `developer_view.test_hooks` (`TestHook`). Si no, la estrategia se rechaza con el motivo; hay un tercer intento cuando solo falla eso. Al corregir pruebas no se pueden pedir marcas nuevas.
+- El Developer recibe las marcas en «Qué tests escribes tú» y debe ponerlas (regla 8 de `developer.md`); el QE tiene la regla 5 en `qe_strategy.md`.
+- **LEARN-3** (`cli.py`): `factory analisis FACT-…` saca coste, minutos y tokens por agente y bloqueos por causa; `delivery_figures` guarda `bloqueos_por_causa`.
+- APRENDIZAJE.md: puntos 118 y 119 y análisis de FACT-16.
+- Pruebas: `test_every_fragile_way_to_locate_is_rejected`, `test_role_text_and_declared_marks_are_accepted`, `test_qe_tests_that_locate_by_internal_details_are_sent_back` (falla sin el arreglo), `test_the_generation_analysis_is_computed_not_written_by_hand`.
+
 ## 0.83.0 — Reanudar con quien puede arreglarlo
 FACT-23 se reanudó con la 0.82.0 y volvió al Arquitecto (1 h cada vez), aunque los fallos eran de las pruebas del QE.
 - **RESUME-4** (`Factory._resume_in_development` y `_qe_findings`): si los hallazgos del último informe del verificador son todos de causa `QE_CAUSES` y alguno es «test», la parte se reanuda en `strategy`, en modo corrección y con esos hallazgos, no con el Arquitecto.
