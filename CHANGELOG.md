@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.92.0 — La prueba previa empieza con cada entrega
+En FACT-26, FACT-27 y FACT-28 la prueba previa a la PR (lint, mutación) se hacía después de que el PO aceptara. Al fallar (4 avisos de lint, mutación 0,66 frente al 0,9 exigido) se repetían el Developer, el QE y el PO: unos 9 minutos de prueba y una ronda entera por cada fallo.
+- **PRE-2:** en cuanto el Developer entrega, la prueba previa arranca sobre ese commit exacto en un hilo aparte, a la vez que el QE verifica. Antes de llamar al PO, el orquestador mira su resultado. Si falla, vuelve al Developer por la misma escalera que la CI y el PO no gasta una ronda. Al entregar no se repite si el código no cambió desde la entrega que la pasó; solo cambia la evidencia de la fábrica.
+- `preflight.run(..., sha=)` prueba un commit concreto aunque la rama siga avanzando.
+- APRENDIZAJE.md: punto 127.
+- Pruebas: `test_what_fails_the_pre_pr_check_goes_back_before_the_po_spends_a_round` (falla sin el arreglo) y `test_preflight_tests_the_exact_commit_even_if_the_branch_moved_on`, con git real.
+
 ## 0.91.0 — Habilidades de diseño para quien programa
 El usuario pidió que el Developer use habilidades de diseño (catálogo open-design) y que una guía de diseño con paleta y referencias guíe la próxima historia.
 - **DESIGN-1:** 8 habilidades de diseño revisadas, con commit fijo y licencia MIT o Apache-2.0, en `src/factory/agents/skills/`: frontend-design, design-tokens, color-system, dark-mode-design, data-visualization, critique-typography, critique-composition y animation-principles. Se montan de solo lectura en `~/.claude/skills` del Developer y del Arquitecto cuando programa (`runner.SKILLED_ROLES`), y su lista de herramientas incluye `Skill`. Descartadas las que ejecutan código de internet o instalan paquetes; el README dice por qué.
