@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.85.0 — La fábrica mira la página
+FACT-16 pasó todas las pruebas y en la web la fuente salía dos veces y los años del eje se pisaban en el móvil: nadie miraba la página.
+- **VISUAL-1** (`quality/visual.py`, `visual_check.js`): mientras la app está arrancada para las pruebas de caja negra, la fábrica añade su propia prueba (no del QE) que hace capturas a 375 y 1280 px y comprueba que nada se sale por la derecha, que ningún texto largo se repite y que ningún texto se pisa ni se pega con otro (también las etiquetas de los gráficos). Se probó contra la web real de FACT-16 y encuentra los dos fallos, sin falsos avisos en escritorio.
+- Lo que se ve mal vuelve al Developer, sin gastar rondas del Arquitecto. Nunca bloquea la historia: tras 2 vueltas se entrega y se avisa.
+- El PO recibe las capturas en su carpeta de trabajo y las mira al aceptar.
+- APRENDIZAJE.md: punto 120.
+- Pruebas: `test_what_looks_wrong_goes_back_to_the_developer_and_the_po_sees_the_screenshots`, `test_what_looks_wrong_never_blocks_the_story`, `test_the_harness_adds_the_check_and_keeps_the_screenshots` (fallan sin el arreglo) y `test_each_kind_of_visual_problem_is_reported_in_plain_words`.
+
 ## 0.84.0 — Pruebas que no se rompen y análisis automático
 En FACT-16, 6 de los 8 bloqueos fueron pruebas del QE que buscaban por clase CSS, posición o estructura: el Arquitecto gastó el 70 % de los tokens sobre código correcto.
 - **LOCATE-1** (`verifiers/locators.py`, `Factory._locator_problems`): las pruebas de caja negra solo localizan por papel accesible, texto visible o marcas `data-testid` declaradas en `developer_view.test_hooks` (`TestHook`). Si no, la estrategia se rechaza con el motivo; hay un tercer intento cuando solo falla eso. Al corregir pruebas no se pueden pedir marcas nuevas.
