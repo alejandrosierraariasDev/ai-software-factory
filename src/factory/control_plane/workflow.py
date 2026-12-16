@@ -1668,6 +1668,10 @@ class Factory:
         )
         shots_dir = self.workspace.hidden_dir / "visual"
         looks, shots = visual.read(shots_dir)
+        if visual.missing(shots_dir):  # VISUAL-2: que no se ejecute nunca pasa en silencio
+            gone = rules.Decision("deny", "log", "VISUAL-2", ("la comprobación visual no dio resultado",))
+            self._event("exception", "orchestrator", gone)
+            self._notify("La comprobación visual no dio resultado: se acepta sin capturas.")
         if looks:
             prompt += ("\n\n# Cómo se ve la app (comprobación automática de la fábrica, VISUAL-1)\n"
                        f"{self._dump(looks)}")  # fmt: skip

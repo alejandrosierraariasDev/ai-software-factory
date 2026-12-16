@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.89.0 — La comprobación visual se ejecuta de verdad
+En la nube, FACT-26 se verificó con la 0.85.0 y el PO no recibió ni capturas ni medidas, sin ningún aviso.
+- **Causa:** el fichero de la comprobación se llamaba `zz_factory_visual.py` y pytest solo recoge `test_*.py`, así que nunca se ejecutó. La prueba de la 0.85.0 solo miraba que el fichero estuviera en la suite.
+- **Arreglo:** ahora se llama `test_zz_factory_visual.py`. Probado con la imagen real del QE contra la web publicada: encuentra la fuente repetida y los años pegados y hace las dos capturas.
+- **VISUAL-2:** si la comprobación no deja resultado, se avisa y se apunta en vez de callar. Si la app no sirve una página, deja un resultado vacío.
+- APRENDIZAJE.md: punto 124.
+- Pruebas: `test_pytest_really_collects_the_check` (pasa la recogida de pytest de verdad; falla sin el arreglo) y `test_a_check_that_left_no_result_is_reported`.
+
 ## 0.88.0 — Dos partes a la vez
 En FACT-16, FACT-19 (12,8 h) y FACT-22 (15,7 h) no dependían una de otra y se hicieron seguidas.
 - **PAR-1** (`WorkQueue._partners`, `_build_together`): si hay otra parte ya troceada y con sus dependencias terminadas, la cola construye las dos a la vez (`FACTORY_PARALLEL`, 2 por defecto). Cada una trabaja en su propia copia del producto (`ProductStore.clone_dir(name, slot)`), con su propia sesión y sus propios agentes.

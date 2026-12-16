@@ -173,3 +173,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **De quién es el fallo (0.87.0, TRIAGE-1).** Antes de que el Arquitecto tome el código (hasta 1 h), un repaso corto y barato decide de quién es la culpa. Si es de las pruebas del QE o de su entorno, vuelven al QE con los fallos; si es del código o no está claro, sigue el Arquitecto.
 
 **Dos partes a la vez (0.88.0, PAR-1).** Si dos partes de la cola están listas y no dependen una de otra, la fábrica las construye a la vez, cada una en su propia copia del producto. Las pruebas con la app arrancada van por turnos. Si se acaba el cupo o el tiempo de la vuelta, las dos guardan lo suyo y se sigue en la siguiente vuelta.
+
+**La comprobación visual avisa si no da resultado (0.89.0, VISUAL-2).** Si la comprobación visual no deja medidas ni capturas, la fábrica lo apunta y lo avisa en vez de seguir como si todo estuviera bien.
