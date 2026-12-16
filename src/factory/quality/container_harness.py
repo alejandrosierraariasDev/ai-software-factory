@@ -20,6 +20,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import threading
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -34,6 +35,7 @@ APP_SERVICE = "app"
 # Nombre con el que los tests llegan a la app. «app» no vale: Chromium lo trata como el dominio .app,
 # que está en su lista de HTTPS obligatorio, y el navegador nunca abre http://app:8080 (FACT-2, 0.25.0).
 APP_ALIAS = "qe-app"
+HARNESS_TURN = threading.Lock()  # PAR-1: una ejecución con la app arrancada a la vez
 APP_PORT = 8080
 APP_HEALTH = "/health"
 COMPOSE_FILES = ("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml")
@@ -207,6 +209,12 @@ class ContainerHarness:
             self.log(msg)
 
     def run(self, repo: Path, hidden_dir: Path, strategy: QualityStrategy) -> list[TestResult]:
+        # PAR-1 (0.88.0): con dos partes en paralelo, las pruebas con la app arrancada van de una en una: el
+        # compose del producto publica su puerto (8080) y dos a la vez chocarían. Son minutos frente a horas.
+        with HARNESS_TURN:
+            return self._run(repo, hidden_dir, strategy)
+
+    def _run(self, repo: Path, hidden_dir: Path, strategy: QualityStrategy) -> list[TestResult]:
         cases: dict[str, str] = {}
         self._details: dict[str, str] = {}
         self._why = ""  # por qué no se pudieron ni ejecutar (p. ej. la app no arranca), con su registro

@@ -117,17 +117,18 @@ class ProductStore:
         return products[name]
 
     # ------------------------------------------------------------------ rutas gestionadas
-    def clone_dir(self, name: str) -> Path:
-        return self.home / "products" / name
+    def clone_dir(self, name: str, slot: int = 0) -> Path:
+        """Copia local del producto. PAR-1 (0.88.0): cada parte en paralelo trabaja en su propia copia."""
+        return self.home / "products" / name if slot == 0 else self.home / "parallel" / f"{name}-{slot}"
 
     def hidden_dir(self, name: str, item: str) -> Path:
         return self.home / "hidden-tests" / name / item
 
 
-def sync_clone(store: ProductStore, product: Product, exec: Exec = _run) -> Path:
+def sync_clone(store: ProductStore, product: Product, exec: Exec = _run, slot: int = 0) -> Path:
     """Deja la copia local idéntica a GitHub en `dev` (la crea si no existe). Nunca hay trabajo local
     que conservar: lo que no está en GitHub no existe para la fábrica."""
-    path = store.clone_dir(product.name)
+    path = store.clone_dir(product.name, slot)
     if not (path / ".git").is_dir():
         path.parent.mkdir(parents=True, exist_ok=True)
         exec(["gh", "repo", "clone", product.github_repo, str(path)])

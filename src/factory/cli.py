@@ -152,7 +152,8 @@ class _Session:
 
         self.convlog = getattr(args, "convlog", None) or ConversationLog(s.home)
         self.board = getattr(args, "board", None)  # el tablero de Jira (solo en la cola)
-        self.repo = sync_clone(self.store, self.product)
+        self.slot = int(getattr(args, "slot", 0) or 0)  # PAR-1: copia propia si trabaja en paralelo
+        self.repo = sync_clone(self.store, self.product, slot=self.slot)
         s.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.registry = Registry(s.db_path)
         self.github = GitHubGateway(self.product.github_repo)
@@ -169,7 +170,7 @@ class _Session:
         from factory.workspace import GitWorkspace
 
         product = self.store.get(self.product.name)  # el stack puede haberse fijado en el item anterior
-        sync_clone(self.store, product)
+        sync_clone(self.store, product, slot=self.slot)
         harness = ContainerHarness(qe_image=self.settings.qe_image)
         ws = GitWorkspace(self.repo, self.store.hidden_dir(product.name, item), sources, harness=harness)
         publisher: Publisher = LocalPublisher(ws) if self.args.local else GitHubPublisher(ws, self.github)
@@ -189,7 +190,8 @@ class _Session:
 
         from langgraph.checkpoint.sqlite import SqliteSaver
 
-        saver = SqliteSaver(sqlite3.connect(self.settings.home / "checkpoints.db", check_same_thread=False))
+        db = sqlite3.connect(self.settings.home / "checkpoints.db", check_same_thread=False, timeout=60)
+        saver = SqliteSaver(db)
         board, convlog = self.board, self.convlog
 
         def on_role(role: str) -> None:
@@ -586,7 +588,7 @@ def cmd_cola(args: argparse.Namespace) -> int:
 
     def run_item(key: str, sources: dict[str, str]) -> tuple[str, str]:
         ns = argparse.Namespace(product=product, item=key, local=False, no_release=False, sources=None,
-                                board=board, convlog=convlog)  # fmt: skip
+                                board=board, convlog=convlog, slot=queue.slots.get(key, 0))  # fmt: skip
         session = _Session(ns, need_sources=False)
         if is_part(key):  # REL-1 (0.52.0): una parte termina en pre; la historia completa sube a pro
             return session.run_slice(key, sources), session.last_reason
@@ -655,6 +657,7 @@ def cmd_cola(args: argparse.Namespace) -> int:
         auto_unblocks=lambda k, v: sum(1 for e in registry.events(k)
                                        if e["kind"] == "auto_unblock" and e["data"].get("version") == v),
         release_parent=release_parent,
+        parallel=int(os.environ.get("FACTORY_PARALLEL", "2")),  # PAR-1 (0.88.0): dos partes a la vez
     )  # fmt: skip
     # GitHub corta la vuelta con SIGTERM: se convierte en interrupción para apuntar el rato trabajado.
     signal.signal(signal.SIGTERM, _interrupt)

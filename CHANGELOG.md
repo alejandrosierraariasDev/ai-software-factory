@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.88.0 — Dos partes a la vez
+En FACT-16, FACT-19 (12,8 h) y FACT-22 (15,7 h) no dependían una de otra y se hicieron seguidas.
+- **PAR-1** (`WorkQueue._partners`, `_build_together`): si hay otra parte ya troceada y con sus dependencias terminadas, la cola construye las dos a la vez (`FACTORY_PARALLEL`, 2 por defecto). Cada una trabaja en su propia copia del producto (`ProductStore.clone_dir(name, slot)`), con su propia sesión y sus propios agentes.
+- Las pruebas con la app arrancada van de una en una (`HARNESS_TURN`): el compose del producto publica el puerto 8080 y dos a la vez chocarían. Son minutos frente a horas de agentes.
+- El registro y los puntos de reanudación esperan al otro en vez de fallar si escriben a la vez (`timeout=60`).
+- Si el cupo de Claude o el tiempo de la vuelta se acaban en una parte, se espera a que la otra guarde lo suyo y se para igual que con una sola. Sin la base común del producto en dev no hay paralelo.
+- APRENDIZAJE.md: punto 123.
+- Pruebas: `test_ready_parts_are_built_at_the_same_time_each_in_its_own_copy` (falla sin el arreglo), `test_when_the_quota_runs_out_in_one_part_the_other_still_finishes`, `test_without_common_base_nothing_goes_in_parallel` y `test_each_parallel_slot_has_its_own_copy_of_the_product`.
+
 ## 0.87.0 — De quién es el fallo, antes de gastar una hora
 En FACT-16 el Arquitecto gastó 381 min y el 70 % de los tokens tomando el código, casi siempre cuando el fallo era de las pruebas del QE.
 - **TRIAGE-1** (`Factory._triage`, rol `qe_triage`, `BlameOutput`): agotado el Developer y antes de que el Arquitecto tome el código, un repaso corto y barato (Sonnet, esfuerzo bajo, 15 min como mucho) mira los fallos, las pruebas del QE y el código, y dice de quién es la culpa. Si es de las pruebas o del entorno, vuelven al QE con los fallos y el motivo; si es del código o no está claro, sigue el Arquitecto. Si el repaso falla, se sigue como antes.
