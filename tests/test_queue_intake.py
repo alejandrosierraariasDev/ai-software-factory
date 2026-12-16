@@ -746,3 +746,26 @@ def test_a_free_slot_takes_the_next_ready_part_without_waiting_for_the_other() -
     q.run_item, q.parallel = run_item, 2
     assert q.tick().action == "built"
     assert all(jira.status(k) == "Finalizada" for k in (slow, quick, later))
+
+
+def test_each_part_gets_the_design_guide_of_its_request() -> None:
+    """0.91.0 (DESIGN-1): la guía va adjunta a la petición; antes las partes no la veían."""
+    from factory.control_plane.queue import PART_OF
+
+    jira = FakeJira()
+    parent = jira.add("Pulir el diseño", labels=(SPLIT,))
+    jira.attach("po", parent, "guia-diseno.md", "Paleta: Aqua Splash 14-4812")
+    jira.attach("po", parent, "notas.md", "otra cosa")
+    part = jira.add("Paleta", labels=(TRIAGED, f"{PART_OF}{parent}"))
+    seen: dict[str, dict[str, str]] = {}
+    q, _ = _queue(jira, [])
+
+    def run_item(key: str, sources: dict[str, str]) -> str:
+        seen[key] = sources
+        return "released"
+
+    q.run_item = run_item
+    q.build(part)
+    guide = f"jira://{parent}/adjunto/guia-diseno.md"
+    assert seen[part][guide] == "Paleta: Aqua Splash 14-4812" and f"jira://{part}" in seen[part]
+    assert f"jira://{parent}/adjunto/notas.md" not in seen[part]

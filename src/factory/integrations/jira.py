@@ -298,6 +298,13 @@ def adf_text(node: Any) -> str:
     return f"{inner}\n" if block else inner
 
 
+DESIGN_GUIDE = "guia-diseno"  # DESIGN-1 (0.91.0): adjunto con la paleta, tipografías y referencias
+
+
+def is_design_guide(uri: str) -> bool:
+    return "/adjunto/" in uri and uri.rsplit("/", 1)[-1].lower().startswith(DESIGN_GUIDE)
+
+
 def issue_sources(issue: dict[str, Any], jira: JiraGateway | None = None) -> dict[str, str]:
     """El ticket como fuente autorizada para el PO, literal: resumen, descripción, los documentos
     adjuntos y lo que hayan contestado las PERSONAS en los comentarios (lo de la fábrica no cuenta)."""
