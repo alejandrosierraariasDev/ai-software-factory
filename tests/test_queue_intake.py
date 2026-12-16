@@ -658,3 +658,65 @@ def test_the_whole_story_goes_to_production_once_all_parts_are_in_pre() -> None:
     jira.labels("po", parent, remove=(NEEDS_HUMAN,))  # versión nueva o vigilante
     assert q.tick().action == "closed_parents" and jira.status(parent) == "Finalizada"
     assert released == [parent, parent]
+
+
+def test_ready_parts_are_built_at_the_same_time_each_in_its_own_copy() -> None:
+    """0.88.0 (PAR-1): en FACT-16, FACT-19 y FACT-22 no dependían una de otra y se hicieron seguidas."""
+    import threading
+
+    jira = FakeJira()
+    a = jira.add("Sistema de diseño", labels=(TRIAGED,))
+    b = jira.add("Retícula", "Depende de: FACT-1", labels=(TRIAGED,), priority="Highest")
+    c = jira.add("Gráfico", labels=(TRIAGED,))
+    together = threading.Barrier(2, timeout=5)  # si no fueran a la vez, nunca se juntarían
+    slots: dict[str, int] = {}
+    q, _ = _queue(jira, [])
+
+    def run_item(key: str, sources: dict[str, str]) -> str:
+        slots[key] = q.slots[key]
+        together.wait()
+        return "released"
+
+    q.run_item, q.parallel = run_item, 2
+    result = q.tick()
+    assert result.action == "built" and set(slots) == {a, c} and b not in slots  # B espera a A
+    assert sorted(slots.values()) == [0, 1] and q.slots == {}  # cada una en su copia
+    assert jira.status(a) == jira.status(c) == "Finalizada"
+
+
+def test_when_the_quota_runs_out_in_one_part_the_other_still_finishes() -> None:
+    from factory.agents.runner import UsageLimitReached
+
+    jira = FakeJira()
+    a = jira.add("Sistema de diseño", labels=(TRIAGED,))
+    c = jira.add("Gráfico", labels=(TRIAGED,))
+    q, _ = _queue(jira, [])
+    finished: list[str] = []
+
+    def run_item(key: str, sources: dict[str, str]) -> str:
+        if key == a:
+            raise UsageLimitReached("cupo agotado", resets_at=None)
+        finished.append(key)
+        return "released"
+
+    q.run_item, q.parallel = run_item, 2
+    with pytest.raises(UsageLimitReached):
+        q.tick()
+    assert finished == [c] and jira.status(c) == "Finalizada"
+
+
+def test_without_common_base_nothing_goes_in_parallel() -> None:
+    jira = FakeJira()
+    jira.add("Base de la web", labels=(TRIAGED,))
+    jira.add("Fuente", labels=(TRIAGED,))
+    q, built = _queue(jira, [])
+    q.parallel, q.has_base = 2, lambda: False
+    assert q.tick().action == "built" and len(built) == 1
+
+
+def test_each_parallel_slot_has_its_own_copy_of_the_product(tmp_path: Path) -> None:
+    from factory.products import ProductStore
+
+    store = ProductStore(tmp_path)
+    assert len({store.clone_dir("p"), store.clone_dir("p", 1), store.clone_dir("p", 2)}) == 3
+    assert store.clone_dir("p", 0) == tmp_path / "products" / "p"  # la de siempre no cambia
