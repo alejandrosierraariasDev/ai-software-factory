@@ -982,3 +982,33 @@ def test_the_developer_receives_the_design_guide_of_the_request(repo: Path, tmp_
     assert Factory(runner, Registry(), ws, SliceConfig(item="CALC-1")).run()["status"] == "merged"
     dev = [c.prompt for c in runner.calls if c.role == "developer"][0]
     assert "# Guía de diseño de la petición" in dev and "Aqua Splash 14-4812" in dev
+
+
+def test_what_fails_the_pre_pr_check_goes_back_before_the_po_spends_a_round(
+    repo: Path, tmp_path: Path
+) -> None:
+    """0.92.0 (PRE-2): en FACT-26, 27 y 28 la prueba previa (lint, mutación) iba después de que el PO
+    aceptara, y al fallar se repetían el QE y el PO. Ahora empieza con cada entrega del Developer, en paralelo
+    con el QE, y el PO solo ve código que ya la pasa; al entregar no se repite si el código no cambió."""
+    checked: list[str] = []
+
+    def preflight_run(repo_: Path, item: str, sha: str | None = None) -> tuple[str, ...]:
+        checked.append(str(sha))
+        return ("lint_errors: no alcanza el umbral (valor 4.0, umbral 0.0)",) if len(checked) == 1 else ()
+
+    script = base_script() | {"developer": [developer(GOOD_CODE), _touch_up(1)], "qe_verifier": [PASS, PASS]}
+    runner = FakeRunner(script)
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    f = Factory(
+        runner, Registry(), ws, SliceConfig(item="CALC-1", preflight=True), preflight_run=preflight_run
+    )
+    assert f.run()["status"] == "merged"
+    roles = [c.role for c in runner.calls]
+    assert roles.count("po_acceptance") == 1  # el PO no juzgó la entrega que no pasaba la prueba
+    assert roles.index("po_acceptance") > [i for i, r in enumerate(roles) if r == "developer"][1]
+    dev_prompts = [c.prompt for c in runner.calls if c.role == "developer"]
+    assert "lint_errors" in dev_prompts[1]
+    assert len(checked) == 2 and checked[0] != checked[1]  # cada entrega, su commit; al entregar no se repite
+    events = [e for e in f.registry.events("CALC-1") if e["kind"] == "preflight"]
+    assert [e["data"].get("early") for e in events] == [True, True, None]
+    assert events[-1]["data"]["reused"] == checked[1]

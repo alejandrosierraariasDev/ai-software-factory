@@ -172,6 +172,10 @@ class Factory:
     on_progress: Callable[[int, str], None] | None = None  # (completitud %, nota) para el tablero (0.36.0)
     conversation: Callable[[str, str, str, Any, str | None], None] | None = None  # (rol, modelo, mensaje,
     # respuesta, error): lo que se dicen agente y orquestador, fuera de Jira
+    # PRE-2 (0.92.0): la prueba previa arranca con cada entrega del Developer, a la vez que el QE verifica
+    preflight_run: Callable[..., tuple[str, ...] | None] | None = None  # por defecto, preflight.run
+    early: dict[str, Any] = field(default_factory=dict, repr=False)  # sha → Future con su resultado
+    green_sha: str = ""  # la última entrega cuya prueba previa salió en verde
 
     @property
     def pub(self) -> Publisher:
@@ -1094,6 +1098,7 @@ class Factory:
                 + "; ".join(problems[:20]),
             }
         lesson = getattr(o, "lesson", "").strip() if takeover else ""
+        self._start_preflight(head)
         return {
             **helped, "attempt": attempt, "head_sha": head, "next": "verify", "second_opinion": None,
             "discarded": None, **({"architect_lesson": lesson} if lesson else {}),
@@ -1478,10 +1483,12 @@ class Factory:
             session_id="orchestrator",
             model=None,
         )
-        if self.config.preflight:  # PRE-1: lo que más tumba la CI, antes de abrir la PR
+        if self.config.preflight and self._code_unchanged_since_green():  # PRE-2: ya pasó con este código
+            self._event("preflight", "orchestrator", ran=False, failures=[], reused=self.green_sha)
+        elif self.config.preflight:  # PRE-1: lo que más tumba la CI, antes de abrir la PR
             from factory.control_plane import preflight
 
-            found = preflight.run(self.workspace.repo, self.config.item)
+            found = (self.preflight_run or preflight.run)(self.workspace.repo, self.config.item)
             self._event("preflight", "orchestrator", ran=found is not None, failures=list(found or ()))
             if found:
                 pre = DeliveryOutcome(
@@ -1629,10 +1636,59 @@ class Factory:
             fresh = {"resume_at": "implement", "best": {"failed": 0, "sha": head, "behaviors": behaviors}}
         return {"head_sha": head, "ci_attempt": ci_round, **nxt, **fresh}
 
+    # ================================================================== prueba previa temprana (PRE-2)
+    def _start_preflight(self, sha: str) -> None:
+        """PRE-2 (0.92.0): en FACT-26, 27 y 28 la prueba previa (lint, mutación) se hacía tras aceptar el PO;
+        al fallar se repetía la ronda del QE y del PO. Ahora arranca en cuanto el Developer entrega, en
+        paralelo con la verificación, sobre ese commit exacto."""
+        if not self.config.preflight or sha in self.early or sha == self.green_sha:
+            return
+        from concurrent.futures import ThreadPoolExecutor
+
+        from factory.control_plane import preflight
+
+        run = self.preflight_run or preflight.run
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="preflight")
+        self.early[sha] = pool.submit(run, self.workspace.repo, self.config.item, sha=sha)
+        pool.shutdown(wait=False)
+
+    def _early_failures(self, sha: str | None) -> tuple[str, ...]:
+        """Lo que falla en la prueba previa de esta entrega (espera a que acabe); vacío si pasa o no se pudo
+        hacer. Se mira una sola vez por entrega."""
+        future = self.early.pop(sha or "", None)
+        if future is None:
+            return ()
+        try:
+            found = future.result()
+        except Exception:  # noqa: BLE001 - si la prueba misma rompe, decide la CI como siempre
+            found = None
+        self._event(
+            "preflight", "orchestrator", ran=found is not None, failures=list(found or ()), early=True
+        )
+        if found == ():
+            self.green_sha = str(sha)
+        return tuple(found or ())
+
+    def _code_unchanged_since_green(self) -> bool:
+        """¿Desde la entrega que pasó la prueba previa solo cambió la evidencia de la fábrica?"""
+        if not self.green_sha:
+            return False
+        try:
+            self.workspace._git(  # noqa: SLF001
+                "diff", "--quiet", self.green_sha, "HEAD", "--", ".", ":(exclude)qa/evidence"
+            )
+        except Exception:  # noqa: BLE001 - hay cambios (o no se puede saber): se repite la prueba
+            return False
+        return True
+
     # ================================================================== aceptación a ciegas del PO
     def acceptance(self, state: SliceState) -> SliceState:
         from factory.control_plane.acceptance import app_evidence, verify_acceptance
 
+        head = state.get("head_sha")
+        if found := self._early_failures(head):  # PRE-2: el PO no gasta una ronda en código que no entra
+            pre = DeliveryOutcome("ci_failed", detail="Prueba previa (F1–F2) en rojo", failures=found)
+            return self._after_ci_failure(state, pre, str(head))
         spec, strat = self._spec(), self._strategy()
         report = self.registry.get_typed(QualityEvidenceReport, f"C10-{self.config.item}")
         evidence = app_evidence(spec, strat, report.payload.test_results, self.workspace.hidden_dir)
