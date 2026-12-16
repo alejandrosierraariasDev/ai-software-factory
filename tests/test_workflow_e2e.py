@@ -971,3 +971,14 @@ def test_when_the_code_is_at_fault_the_architect_still_takes_over(repo: Path, tm
     f, runner = build(repo, tmp_path, script)
     f.run()
     assert "architect_fix" in [c.role for c in runner.calls]
+
+
+def test_the_developer_receives_the_design_guide_of_the_request(repo: Path, tmp_path: Path) -> None:
+    """0.91.0 (DESIGN-1): la paleta y las referencias de la petición llegan a quien programa."""
+    script = base_script() | {"developer": [developer(GOOD_CODE)], "qe_verifier": [PASS]}
+    runner = FakeRunner(script)
+    guide = {"jira://CALC-1/adjunto/guia-diseno.md": "Paleta Pantone: Aqua Splash 14-4812"}
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", {**SOURCES, **guide})
+    assert Factory(runner, Registry(), ws, SliceConfig(item="CALC-1")).run()["status"] == "merged"
+    dev = [c.prompt for c in runner.calls if c.role == "developer"][0]
+    assert "# Guía de diseño de la petición" in dev and "Aqua Splash 14-4812" in dev

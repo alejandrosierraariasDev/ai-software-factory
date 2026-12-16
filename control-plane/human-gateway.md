@@ -177,3 +177,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **La comprobación visual avisa si no da resultado (0.89.0, VISUAL-2).** Si la comprobación visual no deja medidas ni capturas, la fábrica lo apunta y lo avisa en vez de seguir como si todo estuviera bien.
 
 **El hueco libre no espera (0.90.0, PAR-2).** Cuando una parte en paralelo termina, su hueco coge enseguida la siguiente parte lista, sin esperar a que acabe la otra.
+
+**Habilidades de diseño y guía de la petición (0.91.0, DESIGN-1).** Quien programa tiene habilidades de diseño revisadas. Si pides algo visual, adjunta un documento cuyo nombre empiece por `guia-diseno` con paleta, tipografías y referencias: llega tal cual al Developer de cada parte.

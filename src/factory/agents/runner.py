@@ -354,6 +354,9 @@ class FakeRunner:
         return AgentResult(output=output, session_id=call.session_id, model=call.model)
 
 
+# DESIGN-1 (0.91.0): quien programa algo que se ve tiene habilidades de diseño revisadas (ver su README)
+SKILLS_DIR = Path(__file__).parent / "skills"
+SKILLED_ROLES = frozenset({"developer", "architect_fix"})
 HEARTBEAT = "/tmp/.factory-alive"  # HANG-2: se toca cada vez que el agente usa una herramienta
 IDLE_LIMIT_S = 15 * 60  # sin usar ninguna herramienta en este tiempo, el agente está colgado
 WATCH_EVERY_S = 60
@@ -427,6 +430,8 @@ class DockerClaudeRunner(ClaudeCodeRunner):
             cmd += ["-e", "CLAUDE_CODE_OAUTH_TOKEN"]
         else:
             cmd += ["-v", f"{self.credentials}:/home/agent/.claude/.credentials.json:ro"]
+        if call.role in SKILLED_ROLES:  # DESIGN-1 (0.91.0): habilidades de diseño, de solo lectura
+            cmd += ["-v", f"{SKILLS_DIR}:/home/agent/.claude/skills:ro"]
         if call.cwd is not None:
             cmd += ["-v", f"{call.cwd}:/work:{'rw' if writable else 'ro'}", "-w", "/work"]
         return [*cmd, self.image, *self.build_command(call)]

@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.91.0 — Habilidades de diseño para quien programa
+El usuario pidió que el Developer use habilidades de diseño (catálogo open-design) y que una guía de diseño con paleta y referencias guíe la próxima historia.
+- **DESIGN-1:** 8 habilidades de diseño revisadas, con commit fijo y licencia MIT o Apache-2.0, en `src/factory/agents/skills/`: frontend-design, design-tokens, color-system, dark-mode-design, data-visualization, critique-typography, critique-composition y animation-principles. Se montan de solo lectura en `~/.claude/skills` del Developer y del Arquitecto cuando programa (`runner.SKILLED_ROLES`), y su lista de herramientas incluye `Skill`. Descartadas las que ejecutan código de internet o instalan paquetes; el README dice por qué.
+- **Guía de diseño de la petición:** un adjunto cuyo nombre empieza por `guia-diseno` llega tal cual al Developer, en la sección «Guía de diseño de la petición», y también a cada parte de la petición troceada. Antes las partes no veían los adjuntos de la petición madre.
+- `ui_design.md`, sección 6: qué habilidad usar en cada caso. La guía manda sobre gustos y habilidades; la especificación y las pruebas mandan sobre todo.
+- Comprobado con el Claude Code real del contenedor: lista las 8 habilidades.
+- APRENDIZAJE.md: punto 126.
+- Pruebas: `tests/test_design_skills.py` (cada habilidad bien formada, documentada con su licencia y sin órdenes de instalar o ejecutar nada de internet; montaje solo para quien programa), `test_each_part_gets_the_design_guide_of_its_request` y `test_the_developer_receives_the_design_guide_of_the_request`.
+
 ## 0.90.0 — El hueco libre no espera
 En FACT-25, al terminar FACT-26 su hueco se quedó parado: FACT-28 y FACT-29 no dependían de nada, pero esperaron a que el Arquitecto acabara FACT-27.
 - **PAR-2** (`WorkQueue._build_together`): las partes en paralelo ya no van por parejas cerradas. En cuanto una termina, su hueco coge la siguiente parte lista (troceada y con sus dependencias terminadas). También entra así una parte cuya dependencia acaba de terminar en la misma vuelta.
