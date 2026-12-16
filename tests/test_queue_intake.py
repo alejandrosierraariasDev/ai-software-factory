@@ -769,3 +769,17 @@ def test_each_part_gets_the_design_guide_of_its_request() -> None:
     guide = f"jira://{parent}/adjunto/guia-diseno.md"
     assert seen[part][guide] == "Paleta: Aqua Splash 14-4812" and f"jira://{part}" in seen[part]
     assert f"jira://{parent}/adjunto/notas.md" not in seen[part]
+
+
+def test_a_short_design_guide_still_travels_as_an_attachment(tmp_path: Path) -> None:
+    """0.93.0 (DESIGN-2): una guía de 10 KB se copiaba en la descripción y no llegaba a las partes."""
+    from factory.integrations.jira import is_design_guide
+
+    jira = FakeJira()
+    guide, notes = tmp_path / "guia-diseno.md", tmp_path / "notas.md"
+    guide.write_text("Paleta: Aqua Splash 14-4812")
+    notes.write_text("una nota corta")
+    key = submit(jira, text="Mejorar el diseño", documents=[guide, notes])  # type: ignore[arg-type]
+    assert [n for n, _ in jira.attachments[key]] == ["guia-diseno.md"]  # la nota corta va en el texto
+    sources = issue_sources(jira.full_issue("po", key), jira)  # type: ignore[arg-type]
+    assert [u for u in sources if is_design_guide(u)] == [f"jira://{key}/adjunto/guia-diseno.md"]

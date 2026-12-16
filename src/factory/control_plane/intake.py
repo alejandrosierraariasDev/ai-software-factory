@@ -13,8 +13,9 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
-from factory.integrations.jira import JiraGateway
+from factory.integrations.jira import DESIGN_GUIDE, JiraGateway
 
+# DESIGN-2 (0.93.0): una guía de diseño se adjunta aunque sea corta, para que llegue a cada parte
 INLINE_LIMIT = 20_000  # por encima, la petición viaja como adjunto (la descripción de Jira tiene límite)
 TEXT_SUFFIXES = (".txt", ".md", ".markdown", ".vtt", ".srt", ".csv", ".json", ".html")
 
@@ -73,7 +74,8 @@ def submit(
     inline = [text.strip()] if text.strip() else []
     attachments: list[tuple[str, str]] = []
     for name, body in docs:
-        if len(body) <= INLINE_LIMIT and sum(map(len, inline)) + len(body) <= INLINE_LIMIT:
+        guide = Path(name).name.lower().startswith(DESIGN_GUIDE)  # DESIGN-2: la guía viaja siempre adjunta
+        if not guide and len(body) <= INLINE_LIMIT and sum(map(len, inline)) + len(body) <= INLINE_LIMIT:
             inline.append(f"Documento «{name}»:\n\n{body.strip()}")
         else:
             attachments.append((f"{Path(name).stem}.md", body))
