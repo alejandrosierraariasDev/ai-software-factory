@@ -181,3 +181,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Habilidades de diseño y guía de la petición (0.91.0, DESIGN-1).** Quien programa tiene habilidades de diseño revisadas. Si pides algo visual, adjunta un documento cuyo nombre empiece por `guia-diseno` con paleta, tipografías y referencias: llega tal cual al Developer de cada parte.
 
 **La prueba previa empieza con cada entrega (0.92.0, PRE-2).** El lint y la mutación se comprueban mientras el QE verifica. El PO solo juzga código que ya los pasa.
+
+**La guía de diseño viaja siempre adjunta (0.93.0, DESIGN-2).** Con `factory pedir --archivo guia-diseno.md`, la guía queda como adjunto aunque sea corta.
