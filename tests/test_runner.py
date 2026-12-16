@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from factory.agents.runner import AgentCall
+
 
 def test_schema_sent_to_claude_code_has_only_standard_keywords() -> None:
     """Claude Code valida el esquema en modo estricto: una palabra propia de la fábrica lo rompe todo."""
@@ -94,3 +96,81 @@ def test_a_crashing_client_is_retried_with_the_next_model(monkeypatch) -> None: 
     call = AgentCall(role=role.name, model="claude-fable-5-2", prompt="p", output_model=role.output_model)
     res = DockerClaudeRunner().run(call)
     assert models == ["claude-fable-5-2", "claude-opus-5-5"] and res.model == "claude-opus-5-5"
+
+
+def _docker_call(role: str = "developer", model: str = "m") -> AgentCall:
+    from factory.agents.roles import ROLES
+
+    r = ROLES[role]
+    return AgentCall(role=r.name, model=model, prompt="p", output_model=r.output_model, timeout_s=r.timeout_s)
+
+
+def test_every_tool_use_leaves_a_heartbeat_and_the_guard_stays() -> None:
+    """0.86.0 (HANG-2): el latido es lo que permite saber que el agente sigue trabajando."""
+    from dataclasses import replace
+
+    from factory.agents.runner import HEARTBEAT, DockerClaudeRunner
+
+    call = replace(_docker_call(), write_allowed_paths=("src/*",))
+    cmd = DockerClaudeRunner().build_command(call)
+    hooks = json.loads(cmd[cmd.index("--settings") + 1])["hooks"]
+    assert "factory.agents.guard" in hooks["PreToolUse"][0]["hooks"][0]["command"]
+    for event in ("PreToolUse", "PostToolUse"):
+        assert any(h["hooks"][0]["command"] == f"touch {HEARTBEAT}" for h in hooks[event])
+
+
+def test_an_agent_that_stops_using_tools_is_cut_long_before_the_hour(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """HANG-2: en FACT-23 y FACT-24 se esperó la hora entera; ahora se corta a los 15 min sin herramientas."""
+    import subprocess
+    import threading
+
+    import pytest
+
+    from factory.agents.runner import AgentError, DockerClaudeRunner
+
+    killed = threading.Event()
+
+    def fake_run(cmd: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
+        if cmd[1] == "run":
+            assert killed.wait(5), "el vigilante no lo paró"
+            return subprocess.CompletedProcess(cmd, 137, "", "")
+        if cmd[1] == "exec":
+            return subprocess.CompletedProcess(cmd, 0, "960\n", "")  # 16 min desde la última herramienta
+        if cmd[1] == "top":
+            return subprocess.CompletedProcess(cmd, 0, "ELAPSED COMMAND\n16:02 npx vite preview\n", "")
+        if cmd[1] == "kill":
+            killed.set()
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    runner = DockerClaudeRunner()
+    runner.watch_every_s = 0.01
+    with pytest.raises(AgentError) as err:
+        runner.run(_docker_call())
+    assert str(err.value).startswith("HANG-2: el agente developer lleva 16 min sin usar ninguna herramienta")
+    assert "npx vite preview" in str(err.value) and err.value.kind == "infra"
+
+
+def test_a_crash_says_how_much_memory_the_agent_was_using(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """CRASH-2 (0.86.0): para averiguar por qué se cae el cliente con código 139."""
+    import subprocess
+    import time
+
+    import pytest
+
+    from factory.agents.runner import AgentError, DockerClaudeRunner
+
+    def fake_run(cmd: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
+        if cmd[1] == "run":
+            time.sleep(0.2)
+            return subprocess.CompletedProcess(cmd, 139, "", "")
+        if cmd[1] == "stats":
+            return subprocess.CompletedProcess(cmd, 0, "3.9GiB / 4GiB\n", "")
+        return subprocess.CompletedProcess(cmd, 0, "5\n", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    runner = DockerClaudeRunner()
+    runner.watch_every_s = 0.01
+    with pytest.raises(AgentError) as err:
+        runner.run(_docker_call(model="sin-repuesto"))
+    assert "memoria del contenedor: 3.9GiB / 4GiB, límite 4g" in str(err.value)

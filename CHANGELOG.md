@@ -13,6 +13,19 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.87.0 — De quién es el fallo, antes de gastar una hora
+En FACT-16 el Arquitecto gastó 381 min y el 70 % de los tokens tomando el código, casi siempre cuando el fallo era de las pruebas del QE.
+- **TRIAGE-1** (`Factory._triage`, rol `qe_triage`, `BlameOutput`): agotado el Developer y antes de que el Arquitecto tome el código, un repaso corto y barato (Sonnet, esfuerzo bajo, 15 min como mucho) mira los fallos, las pruebas del QE y el código, y dice de quién es la culpa. Si es de las pruebas o del entorno, vuelven al QE con los fallos y el motivo; si es del código o no está claro, sigue el Arquitecto. Si el repaso falla, se sigue como antes.
+- APRENDIZAJE.md: punto 122.
+- Pruebas: `test_before_the_architect_a_quick_look_sends_test_faults_to_the_qe` (falla sin el arreglo) y `test_when_the_code_is_at_fault_the_architect_still_takes_over`.
+
+## 0.86.0 — Vigilante de cuelgues y caídas
+En FACT-16 el agente pasó tres veces una hora sin responder y se esperó la hora entera; y el cliente se cayó con código 139 sin dejar pistas.
+- **HANG-2** (`DockerClaudeRunner`): cada vez que el agente usa una herramienta deja un latido en su contenedor (ganchos antes y después de cada herramienta). Un vigilante lo mira cada minuto y, si pasan 15 min sin ninguna herramienta, corta al agente y dice qué seguía en marcha. Antes se esperaban 60 min.
+- **CRASH-2**: el vigilante apunta también la memoria que usa el contenedor; si el cliente se cae, el motivo dice con cuánta memoria se cayó y queda en el registro de la vuelta, para encontrar la causa de las caídas 139.
+- APRENDIZAJE.md: punto 121.
+- Pruebas: `test_every_tool_use_leaves_a_heartbeat_and_the_guard_stays`, `test_an_agent_that_stops_using_tools_is_cut_long_before_the_hour` y `test_a_crash_says_how_much_memory_the_agent_was_using` (fallan sin el arreglo).
+
 ## 0.85.0 — La fábrica mira la página
 FACT-16 pasó todas las pruebas y en la web la fuente salía dos veces y los años del eje se pisaban en el móvil: nadie miraba la página.
 - **VISUAL-1** (`quality/visual.py`, `visual_check.js`): mientras la app está arrancada para las pruebas de caja negra, la fábrica añade su propia prueba (no del QE) que hace capturas a 375 y 1280 px y comprueba que nada se sale por la derecha, que ningún texto largo se repite y que ningún texto se pisa ni se pega con otro (también las etiquetas de los gráficos). Se probó contra la web real de FACT-16 y encuentra los dos fallos, sin falsos avisos en escritorio.

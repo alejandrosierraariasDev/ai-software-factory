@@ -58,6 +58,7 @@ ROLE_STATE: dict[str, tuple[str, str]] = {
     "qe_verifier": (VERIFICATION, "QE verificador"),
     "po_acceptance": (VERIFICATION, "PO (aceptación)"),
     "architect_help": (DEVELOPMENT, "Arquitecto (ayuda al Developer)"),
+    "qe_triage": (VERIFICATION, "QE (de quién es el fallo)"),
     "architect_fix": (DEVELOPMENT, "Arquitecto (toma el código)"),
     "developer_docs": (RELEASE, "Developer (documentación)"),
     "architect_size": (RELEASE, "Arquitecto (tamaño del producto)"),

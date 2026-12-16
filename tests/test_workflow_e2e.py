@@ -854,12 +854,12 @@ def test_qe_tests_that_locate_by_internal_details_are_sent_back(repo: Path, tmp_
     assert "cifra-clave" in seen[0] and "test_ui_hidden" not in seen[0]
 
 
-def _touch_up(n: int) -> Any:
+def _touch_up(n: int, code: str = GOOD_CODE) -> Any:
     """Un arreglo que solo cambia src/calc.py (y lo declara así)."""
 
     def write(call: AgentCall) -> DeveloperOutput:
         assert call.cwd is not None
-        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE + "\n" * n)
+        (call.cwd / "src" / "calc.py").write_text(code + "\n" * n)
         return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
 
     return write
@@ -931,3 +931,43 @@ def test_what_looks_wrong_never_blocks_the_story(repo: Path, tmp_path: Path) -> 
     final = f.run()
     assert final["status"] == "merged", final.get("escalation_reason")
     assert sum(c.role == "developer" for c in runner.calls) == n
+
+
+def _blame(who: str) -> Any:
+    from factory.agents.outputs import BlameOutput
+
+    return BlameOutput(blame=who, reason="TC-CALC-2 busca la tarjeta por su clase CSS; la app la muestra")
+
+
+def test_before_the_architect_a_quick_look_sends_test_faults_to_the_qe(repo: Path, tmp_path: Path) -> None:
+    """0.87.0 (TRIAGE-1): en FACT-16 el Arquitecto gastó 381 min sobre código correcto. Antes de su ronda,
+    un repaso corto decide de quién es el fallo; si es de las pruebas, vuelven al QE con los fallos."""
+    from tests.conftest import BUGGY_CODE
+
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE), _touch_up(1, BUGGY_CODE)],
+        "qe_verifier": [FAIL, FAIL, PASS],
+        "qe_triage": [_blame("tests")],
+        "qe_strategy": [STRATEGY, STRATEGY],
+    }
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    roles = [c.role for c in runner.calls]
+    assert "architect_fix" not in roles and roles.count("qe_triage") == 1
+    qe = [c.prompt for c in runner.calls if c.role == "qe_strategy"]
+    assert len(qe) == 2 and "busca la tarjeta por su clase CSS" in qe[1] and "devuelve 3.5" in qe[1]
+    assert "TRIAGE-1" in str(f.registry.events("CALC-1"))
+    assert final["status"] != "escalated" or "architect" not in final.get("escalation_reason", "")
+
+
+def test_when_the_code_is_at_fault_the_architect_still_takes_over(repo: Path, tmp_path: Path) -> None:
+    from tests.conftest import BUGGY_CODE
+
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE), _touch_up(1, BUGGY_CODE)],
+        "qe_verifier": [FAIL, FAIL],
+        "qe_triage": [_blame("code")],
+    }
+    f, runner = build(repo, tmp_path, script)
+    f.run()
+    assert "architect_fix" in [c.role for c in runner.calls]
