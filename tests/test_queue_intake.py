@@ -670,18 +670,21 @@ def test_ready_parts_are_built_at_the_same_time_each_in_its_own_copy() -> None:
     c = jira.add("Gráfico", labels=(TRIAGED,))
     together = threading.Barrier(2, timeout=5)  # si no fueran a la vez, nunca se juntarían
     slots: dict[str, int] = {}
+    order: list[str] = []
     q, _ = _queue(jira, [])
 
     def run_item(key: str, sources: dict[str, str]) -> str:
         slots[key] = q.slots[key]
-        together.wait()
+        if key != b:
+            together.wait()
+        order.append(key)
         return "released"
 
     q.run_item, q.parallel = run_item, 2
     result = q.tick()
-    assert result.action == "built" and set(slots) == {a, c} and b not in slots  # B espera a A
-    assert sorted(slots.values()) == [0, 1] and q.slots == {}  # cada una en su copia
-    assert jira.status(a) == jira.status(c) == "Finalizada"
+    assert result.action == "built" and {slots[a], slots[c]} == {0, 1}  # cada una en su copia
+    assert order.index(b) > order.index(a)  # B esperó a que terminara A, de la que depende
+    assert q.slots == {} and jira.status(a) == jira.status(c) == jira.status(b) == "Finalizada"
 
 
 def test_when_the_quota_runs_out_in_one_part_the_other_still_finishes() -> None:
@@ -720,3 +723,26 @@ def test_each_parallel_slot_has_its_own_copy_of_the_product(tmp_path: Path) -> N
     store = ProductStore(tmp_path)
     assert len({store.clone_dir("p"), store.clone_dir("p", 1), store.clone_dir("p", 2)}) == 3
     assert store.clone_dir("p", 0) == tmp_path / "products" / "p"  # la de siempre no cambia
+
+
+def test_a_free_slot_takes_the_next_ready_part_without_waiting_for_the_other() -> None:
+    """0.90.0 (PAR-2): en FACT-25, FACT-28 y FACT-29 esperaron mientras el Arquitecto seguía con FACT-27."""
+    import threading
+
+    jira = FakeJira()
+    slow = jira.add("Gráfico (lento)", labels=(TRIAGED,), priority="Highest")
+    quick = jira.add("Fuente (rápida)", labels=(TRIAGED,), priority="High")
+    later = jira.add("Nota del gráfico", labels=(TRIAGED,))
+    started_later = threading.Event()
+    q, _ = _queue(jira, [])
+
+    def run_item(key: str, sources: dict[str, str]) -> str:
+        if key == slow:  # sigue trabajando hasta que la tercera parte haya empezado
+            assert started_later.wait(5), "la tercera parte esperó a la lenta"
+        if key == later:
+            started_later.set()
+        return "released"
+
+    q.run_item, q.parallel = run_item, 2
+    assert q.tick().action == "built"
+    assert all(jira.status(k) == "Finalizada" for k in (slow, quick, later))

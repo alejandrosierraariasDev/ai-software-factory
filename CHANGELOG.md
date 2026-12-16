@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.90.0 — El hueco libre no espera
+En FACT-25, al terminar FACT-26 su hueco se quedó parado: FACT-28 y FACT-29 no dependían de nada, pero esperaron a que el Arquitecto acabara FACT-27.
+- **PAR-2** (`WorkQueue._build_together`): las partes en paralelo ya no van por parejas cerradas. En cuanto una termina, su hueco coge la siguiente parte lista (troceada y con sus dependencias terminadas). También entra así una parte cuya dependencia acaba de terminar en la misma vuelta.
+- APRENDIZAJE.md: punto 125.
+- Pruebas: `test_a_free_slot_takes_the_next_ready_part_without_waiting_for_the_other` (falla sin el arreglo) y `test_ready_parts_are_built_at_the_same_time_each_in_its_own_copy`, ajustada: la parte dependiente entra cuando termina su dependencia.
+
 ## 0.89.0 — La comprobación visual se ejecuta de verdad
 En la nube, FACT-26 se verificó con la 0.85.0 y el PO no recibió ni capturas ni medidas, sin ningún aviso.
 - **Causa:** el fichero de la comprobación se llamaba `zz_factory_visual.py` y pytest solo recoge `test_*.py`, así que nunca se ejecutó. La prueba de la 0.85.0 solo miraba que el fichero estuviera en la suite.
