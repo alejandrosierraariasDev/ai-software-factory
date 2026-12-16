@@ -219,3 +219,21 @@ def test_worse_delivery_goes_back_to_the_best_one() -> None:
     assert step(attempt=2, model_tier=0, root_causes=none, regressed=True).rule_id == "FIX-9"
     assert step(attempt=4, model_tier=1, root_causes=none, regressed=True, extra_used=1).rule_id == "FIX-9"
     assert step(attempt=5, model_tier=1, root_causes=none, regressed=True, extra_used=2).rule_id == "FIX-7"
+
+
+def test_failures_outside_the_code_never_go_to_the_developer() -> None:
+    """0.82.0 (LEARN-2, puntos 105, 109, 113 y 116): un fallo de las pruebas del QE, solo o mezclado con el
+    entorno, lo arregla el QE. En FACT-23 la mezcla «test» + «environment» iba al Developer y se bloqueó."""
+    from itertools import combinations
+
+    from factory.control_plane.rules import QE_CAUSES, remediation_step
+
+    for n in range(1, len(QE_CAUSES) + 1):
+        for causes in combinations(sorted(QE_CAUSES), n):
+            if "test" not in causes:
+                continue
+            for attempt in range(4):
+                d = remediation_step(attempt=attempt, model_tier=0, root_causes=frozenset(causes))  # type: ignore[arg-type]
+                assert d.action == "fix_test", (causes, attempt)
+    code = remediation_step(attempt=0, model_tier=0, root_causes=frozenset({"test", "implementation"}))
+    assert code.action != "fix_test"  # si algo es del código, primero el código

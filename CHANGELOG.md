@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.82.0 — Los fallos ajenos al código van al QE, y el QE sabe qué falló
+FACT-23 tenía 6/6 requisitos en verde y acabó bloqueada. El verificador culpaba a las pruebas del QE, pero la parte iba al Developer, y el QE corregía sin ver los hallazgos.
+- **FIX-3** (`rules.remediation_step`): pasa al QE si las causas son «test», solas o con «environment» (`QE_CAUSES`). Si alguna es del código, se arregla primero el código.
+- **FIX-12** (`Factory.remediate` y `strategy`): al corregir sus pruebas, el QE recibe los hallazgos del verificador (`test_findings`: prueba, causa, entrada, qué se esperaba y qué pasó), con la advertencia de no usar git en `/work`.
+- APRENDIZAJE.md: punto 116.
+- Pruebas (fallan sin el arreglo): `test_failures_outside_the_code_never_go_to_the_developer` (LEARN-2, todas las combinaciones) y `test_the_qe_is_told_what_failed_in_its_tests`.
+
 ## 0.81.0 — Relanzar la comprobación sin permiso de Actions
 FACT-24 (aceptada por el PO) se bloqueó por un error interno: el relanzamiento de la 0.74.0 (`gh run rerun`) pide un permiso que el token de la fábrica no tiene.
 - **CI-RETRY-2** (`GitHubGateway.rerun_failed(pr, failed)`): si `gh run rerun` falla, se cierra y se reabre la PR, y la CI vuelve a lanzarse (evento `reopened`).
