@@ -83,6 +83,7 @@ class SliceState(TypedDict, total=False):
     spec_ok: bool
     spec_violations: list[list[str]]
     fixing_tests: bool
+    test_findings: list[dict[str, Any]]  # FIX-12 (0.82.0): lo que el verificador vio en las pruebas del QE
     qe_blamed: str  # HELP-4 (0.79.0): el Arquitecto dice que el fallo está en las pruebas del QE
     skipped_tests: list[
         dict[str, Any]
@@ -796,6 +797,15 @@ class Factory:
                 "prueba omitida.\n"
                 f"{self._dump(skipped)}"
             )
+        if state.get("fixing_tests") and (found := state.get("test_findings")):  # FIX-12 (0.82.0)
+            prompt += (
+                "\n\n# Lo que el verificador encontró al ejecutar TUS pruebas contra la app (corrígelo)\n"
+                "Cada fallo dice qué prueba, qué esperaba y qué pasó. «test»: la prueba no refleja la "
+                "spec o no encuentra lo que busca; «environment»: la prueba necesita algo que su entorno "
+                "no tiene (p. ej. /work no es un repositorio git: no uses git en las pruebas). No relajes "
+                "lo que la spec pide.\n"
+                f"{self._dump(found)}"
+            )
         if blamed := state.get("qe_blamed"):  # HELP-4 (0.79.0)
             prompt += (
                 "\n\n# El Arquitecto ha revisado el código y dice que el fallo está en TUS pruebas, no en el "
@@ -845,7 +855,7 @@ class Factory:
         self.workspace.write_hidden_tests(res.output.test_files)
         if state.get("fixing_tests"):  # se corrigió un test: el código no cambia, se vuelve a verificar
             return {"strategy_attempts": 0, "strategy_problems": [], "fixing_tests": False, "next": "verify",
-                    "app_tests_needed": [], "skipped_tests": [], "qe_blamed": "",
+                    "app_tests_needed": [], "skipped_tests": [], "qe_blamed": "", "test_findings": [],
                     "contracts_hash": self._contracts_hash()}  # fmt: skip
         return {
             "contracts_hash": self._contracts_hash(),
@@ -1299,6 +1309,12 @@ class Factory:
                     "fixing_tests": True,
                     "test_fixes": fixes,
                     "skipped_tests": skipped,
+                    # FIX-12 (0.82.0): qué encontró el verificador en cada prueba. Antes el QE corregía a
+                    # ciegas (FACT-23: dos correcciones sin tocar el localizador que fallaba).
+                    "test_findings": [
+                        {"test_id": f.test_id, "causa": f.root_cause_phase, **f.behavior.model_dump()}
+                        for f in report.payload.findings
+                    ][:20],
                 }
             case "fix_test":
                 # FIX-11 (0.60.0): el QE ya rehízo sus pruebas MAX_TEST_FIXES veces y el verificador sigue

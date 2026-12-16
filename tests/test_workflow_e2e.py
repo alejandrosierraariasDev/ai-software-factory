@@ -784,3 +784,39 @@ def test_when_the_architect_blames_the_qe_tests_they_go_back_to_the_qe(repo: Pat
     assert "La detección del conftest del QE mira el nodo equivocado" in fix.prompt
     assert "HELP-4" in str(f.registry.events("CALC-1"))
     assert final["status"] != "escalated" or "HELP" not in str(final.get("escalation_reason"))
+
+
+def test_the_qe_is_told_what_failed_in_its_tests(repo: Path, tmp_path: Path) -> None:
+    """0.82.0 (FIX-12): en FACT-23 el QE corregía sus pruebas sin saber qué había fallado; además, la mezcla
+    «test» + «environment» iba al Developer (FIX-3)."""
+    mixed = VerifierOutput(
+        recommendation="FAIL",
+        findings=[
+            EvidenceFinding(
+                id="FIND-1", test_id="TC-CALC-1", severity="high", root_cause_phase="test",
+                behavior=Behavior(requirement_id="REQ-CALC-1", input="portada", expected="4 tarjetas",
+                                  actual="el localizador solo encuentra 2"),
+            ),
+            EvidenceFinding(
+                id="FIND-2", test_id="TC-CALC-2", severity="high", root_cause_phase="environment",
+                behavior=Behavior(requirement_id="REQ-CALC-2", input="git diff", expected="0 cambios",
+                                  actual="/work no es un repositorio git"),
+            ),
+        ],
+    )  # fmt: skip
+    from tests.conftest import BUGGY_CODE
+
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE), developer(GOOD_CODE)],
+        "qe_strategy": [STRATEGY] * 3,
+        "qe_verifier": [mixed, PASS, PASS],
+    }
+    f, runner = build(repo, tmp_path, script)
+    f.run()
+    roles = [c.role for c in runner.calls]
+    first_fix = roles.index("qe_verifier") + 1
+    assert roles[first_fix] == "qe_strategy"  # la mezcla «test» + «environment» va al QE, no al Developer
+    remediations = [e.get("rule_id") for e in f.registry.events("CALC-1") if e["kind"] == "remediation"]
+    assert remediations[0] == "FIX-3"
+    fix = [c for c in runner.calls if c.role == "qe_strategy"][1]
+    assert "el localizador solo encuentra 2" in fix.prompt and "/work no es un repositorio git" in fix.prompt
