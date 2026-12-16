@@ -192,6 +192,16 @@ class TriageOutput(Strict):
     reasoning: str = argument("")
 
 
+class BlameOutput(Strict):
+    """TRIAGE-1 (0.87.0): de quién es el fallo, antes de gastar una ronda del Arquitecto."""
+
+    blame: Literal["code", "tests", "environment", "unclear"] = Field(
+        description="code: la app no hace lo que dice la spec; tests: la prueba del QE no refleja la spec "
+        "o no encuentra lo que busca; environment: a la prueba le falta algo del entorno; unclear: no se sabe"
+    )
+    reason: str = Field(description="Por qué, en 1-3 frases, citando la prueba y el código")
+
+
 class ArchitectHelpOutput(Strict):
     """El Architect ayuda al Developer tras cada fallo (HELP-1, 0.36.0)."""
 

@@ -13,6 +13,8 @@ import json
 import re
 import subprocess
 import sys
+import threading
+import time
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
@@ -220,9 +222,13 @@ class ClaudeCodeRunner:
             cmd += ["--allowedTools", ",".join(call.allowed_tools)]
         if call.disallowed_tools:
             cmd += ["--disallowedTools", ",".join(call.disallowed_tools)]
-        if call.write_allowed_paths:
-            cmd += ["--settings", json.dumps(self.guard_settings(call.write_allowed_paths))]
+        if settings := self.settings(call):
+            cmd += ["--settings", json.dumps(settings)]
         return cmd
+
+    def settings(self, call: AgentCall) -> dict[str, Any] | None:
+        """Ajustes de Claude Code para esta llamada: el guardián de escrituras si el rol escribe."""
+        return self.guard_settings(call.write_allowed_paths) if call.write_allowed_paths else None
 
     def guard_settings(self, allowed: Sequence[str]) -> dict[str, Any]:
         """Hook PreToolUse que bloquea escrituras fuera de los ficheros permitidos (P0)."""
@@ -348,6 +354,11 @@ class FakeRunner:
         return AgentResult(output=output, session_id=call.session_id, model=call.model)
 
 
+HEARTBEAT = "/tmp/.factory-alive"  # HANG-2: se toca cada vez que el agente usa una herramienta
+IDLE_LIMIT_S = 15 * 60  # sin usar ninguna herramienta en este tiempo, el agente está colgado
+WATCH_EVERY_S = 60
+
+
 class DockerClaudeRunner(ClaudeCodeRunner):
     """Ejecuta cada agente en un contenedor desechable.
 
@@ -368,6 +379,7 @@ class DockerClaudeRunner(ClaudeCodeRunner):
         network: str = "bridge",
     ) -> None:
         super().__init__(executable="claude", python="python")
+        self.idle_limit_s, self.watch_every_s = float(IDLE_LIMIT_S), float(WATCH_EVERY_S)
         self.image = image
         self.docker = docker
         self.credentials = credentials or Path.home() / ".claude" / ".credentials.json"
@@ -419,7 +431,53 @@ class DockerClaudeRunner(ClaudeCodeRunner):
             cmd += ["-v", f"{call.cwd}:/work:{'rw' if writable else 'ro'}", "-w", "/work"]
         return [*cmd, self.image, *self.build_command(call)]
 
+    def settings(self, call: AgentCall) -> dict[str, Any] | None:
+        """HANG-2 (0.86.0): además del guardián, un latido antes y después de cada herramienta."""
+        base = super().settings(call) or {"hooks": {}}
+        beat = {"matcher": "*", "hooks": [{"type": "command", "command": f"touch {HEARTBEAT}"}]}
+        for event in ("PreToolUse", "PostToolUse"):
+            base["hooks"][event] = [*base["hooks"].get(event, []), beat]
+        return base
+
+    def _docker_out(self, *args: str) -> str:
+        res = subprocess.run([self.docker, *args], capture_output=True, text=True, errors="replace",
+                             check=False, timeout=60)  # fmt: skip
+        return res.stdout.strip() if res.returncode == 0 else ""
+
+    def _running(self, call: AgentCall) -> str:
+        top = self._docker_out("top", container_name(call), "-o", "etime,args")
+        return " | ".join(line.strip() for line in top.splitlines()[1:] if line.strip())[-1500:]
+
+    def _watch(self, call: AgentCall, stop: threading.Event, seen: dict[str, str]) -> None:
+        """HANG-2 (0.86.0): en FACT-23 y FACT-24 el agente pasó 60 min sin responder y se esperó la hora
+        entera. Si en `idle_limit_s` no usa ninguna herramienta, se corta y se dice qué seguía en marcha.
+        De paso se apunta la memoria que usa, para saber por qué se cae cuando se cae (CRASH-2)."""
+        started, name = time.monotonic(), container_name(call)
+        while not stop.wait(self.watch_every_s):
+            if mem := self._docker_out("stats", "--no-stream", "--format", "{{.MemUsage}}", name):
+                seen["memory"] = mem
+            ago = self._docker_out(
+                "exec", name, "sh", "-c", f"echo $(( $(date +%s) - $(stat -c %Y {HEARTBEAT}) ))"
+            )
+            idle = int(ago) if ago.isdigit() else time.monotonic() - started
+            if idle >= self.idle_limit_s:
+                running = self._running(call)
+                why = (
+                    f"HANG-2: el agente {call.role} lleva {int(idle) // 60} min sin usar ninguna herramienta"
+                )
+                seen["stalled"] = why + (f"; seguía en marcha: {running}" if running else "")
+                subprocess.run([self.docker, "kill", name], capture_output=True, check=False)
+                return
+
     def run(self, call: AgentCall) -> AgentResult:
+        stop, seen = threading.Event(), dict[str, str]()
+        threading.Thread(target=self._watch, args=(call, stop, seen), daemon=True).start()
+        try:
+            return self._run(call, seen)
+        finally:
+            stop.set()
+
+    def _run(self, call: AgentCall, seen: dict[str, str]) -> AgentResult:
         try:
             proc = subprocess.run(
                 self.docker_command(call),
@@ -445,10 +503,16 @@ class DockerClaudeRunner(ClaudeCodeRunner):
             raise AgentError(
                 f"No se pudo ejecutar el contenedor del agente: {exc.strerror or exc}", kind="infra"
             ) from exc
+        if stalled := seen.get("stalled"):
+            raise AgentError(stalled, kind="infra")
         if proc.returncode != 0:
             if limit := detect_limit(f"{proc.stdout}\n{proc.stderr}"):
                 raise limit
             reason = exit_reason(proc.stdout, proc.stderr)
+            if mem := seen.get("memory"):  # CRASH-2 (0.86.0): con cuánta memoria se cayó
+                reason += f" (memoria del contenedor: {mem}, límite {self.memory})"
+            if proc.returncode == CRASH_CODE:
+                print(f"CRASH-2 {call.role} con {call.model}: {reason}", file=sys.stderr)
             if proc.returncode == CRASH_CODE and (fallback := CRASH_FALLBACK.get(call.model)):
                 # CRASH-1 (0.80.0): el cliente se cae (139) con este modelo; se repite con el siguiente
                 # en vez de bloquear la parte (FACT-19, FACT-22 y FACT-23: siempre con Fable).
