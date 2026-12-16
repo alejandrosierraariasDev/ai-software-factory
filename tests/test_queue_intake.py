@@ -783,3 +783,22 @@ def test_a_short_design_guide_still_travels_as_an_attachment(tmp_path: Path) -> 
     assert [n for n, _ in jira.attachments[key]] == ["guia-diseno.md"]  # la nota corta va en el texto
     sources = issue_sources(jira.full_issue("po", key), jira)  # type: ignore[arg-type]
     assert [u for u in sources if is_design_guide(u)] == [f"jira://{key}/adjunto/guia-diseno.md"]
+
+
+def test_an_error_releasing_one_story_does_not_stop_the_queue() -> None:
+    """0.94.0 (RELEASE-12): el merge de FACT-25 a main lanzó una excepción y tumbó dos vueltas enteras;
+    FACT-30, recién pedida, ni se troceó. Ahora esa historia se bloquea y la cola sigue."""
+    jira = FakeJira()
+    parent = jira.add("Web de datos del INE", "Quiero dos cruces…")
+    out = TriageOutput(single=False, slices=[_slice("Cruce IPC"), _slice("Cruce paro")])
+    q, _ = _queue(jira, [out])
+
+    def release_parent(key: str) -> tuple[str, str]:
+        raise RuntimeError("GIT-3: CI no está en verde")
+
+    q.release_parent = release_parent
+    q.tick()
+    q.tick()
+    q.tick()  # las dos partes en pre: el paso a producción rompe, pero la vuelta termina
+    assert NEEDS_HUMAN in jira.labels_of(parent) and jira.status(parent) != "Finalizada"
+    assert "GIT-3" in jira.comments[parent][-1]

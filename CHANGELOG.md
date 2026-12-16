@@ -13,6 +13,18 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.94.0 — Publicar no es una gate, tampoco al fusionar
+FACT-25 pasó sus gates de paso a pro (54 min en verde), pero el merge de dev a main se negó con «GIT-3: CI no está en verde». La razón: un fallo pasajero de GitHub al publicar dev en Pages («Fetching artifact metadata failed»). La excepción tumbó dos vueltas seguidas de la fábrica, y FACT-30, recién pedida, no llegó a trocearse.
+- **RELEASE-12:**
+  - `GitHubGateway.ci_green` deja fuera la publicación en Pages, como ya hacía la espera de la CI (RELEASE-9, 0.42.x). Antes un juez la ignoraba y el otro no.
+  - `WorkQueue.close_parents`: si el paso a producción de una historia lanza un error, esa historia se bloquea con el motivo y la cola sigue con lo demás. El cupo y el tiempo de vuelta siguen parando la vuelta, como antes.
+- APRENDIZAJE.md: punto 129.
+- Pruebas:
+  - `test_every_ci_verdict_ignores_the_pages_publication` pasa el mismo rollup por los dos jueces de la CI;
+  - `test_an_error_releasing_one_story_does_not_stop_the_queue`.
+  
+  Las dos fallan sin el arreglo.
+
 ## 0.93.0 — La guía de diseño viaja siempre adjunta
 Al preparar la petición de diseño se vio que `factory pedir` copia en la descripción los documentos de menos de 20 000 caracteres. La guía de diseño (10 KB) no habría quedado adjunta, así que no se habría reconocido como guía ni habría llegado a las partes (DESIGN-1, 0.91.0).
 - **DESIGN-2** (`intake.submit`): un documento cuyo nombre empieza por `guia-diseno` se adjunta siempre, sea cual sea su tamaño.

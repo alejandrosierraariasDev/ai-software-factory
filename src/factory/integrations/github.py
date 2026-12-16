@@ -127,7 +127,10 @@ class GitHubGateway:
         return [_bucket(c) for c in rollup]
 
     def ci_green(self, pr: str) -> bool:
-        buckets = [c["bucket"] for c in self.checks(pr)]
+        """RELEASE-12 (0.94.0): la publicación en Pages tampoco cuenta aquí, igual que al esperar la CI
+        (RELEASE-9). FACT-25 tenía todas sus gates en verde y no pasaba a producción por un fallo pasajero de
+        GitHub al publicar dev."""
+        buckets = [c["bucket"] for c in self.checks(pr) if not is_publication(c)]
         return bool(buckets) and all(b in ("pass", "skipping") for b in buckets)
 
     def _download(self, checks: list[dict[str, str]]) -> list[Path]:
