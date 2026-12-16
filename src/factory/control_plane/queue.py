@@ -425,13 +425,13 @@ class WorkQueue:
             return result
         return TickResult("idle", detail="demasiados saltos en una vuelta")
 
-    def _partners(self, skip: frozenset[str]) -> list[str]:
+    def _partners(self, skip: frozenset[str], room: int | None = None) -> list[str]:
         """PAR-1: otras partes ya troceadas y listas (sus dependencias terminadas) para ir a la vez."""
         if not self.has_base():  # la primera historia pone la base común: va sola
             return []
         found: list[str] = []
         seen = set(skip)
-        while len(found) < self.parallel - 1:
+        while len(found) < (self.parallel - 1 if room is None else room):
             issue = self.next_issue(frozenset(seen))
             if issue is None:
                 break
@@ -443,24 +443,35 @@ class WorkQueue:
     def _build_together(self, keys: list[str]) -> TickResult:
         """PAR-1 (0.88.0): en FACT-16, FACT-19 (12,8 h) y FACT-22 (15,7 h) no dependían una de otra y se
         hicieron seguidas. Cada parte trabaja en su propia copia; si el cupo o el tiempo de la vuelta se
-        acaban en una, se espera a la otra (que guarda lo suyo) y se avisa igual que con una sola."""
-        from concurrent.futures import ThreadPoolExecutor
+        acaban en una, se espera a la otra (que guarda lo suyo) y se avisa igual que con una sola.
+        PAR-2 (0.90.0): cuando una parte termina, su hueco coge enseguida la siguiente parte lista, sin
+        esperar a la otra (FACT-25: FACT-28 y FACT-29 esperaban mientras el Arquitecto seguía con FACT-27)."""
+        from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
         self.log(f"en paralelo: {', '.join(keys)}")
-        for slot, key in enumerate(keys):
-            self.slots[key] = slot
-        try:
-            with ThreadPoolExecutor(max_workers=len(keys)) as pool:
-                futures = [pool.submit(self.build, key) for key in keys]
-            results, stops = [], []
-            for f in futures:
-                if (exc := f.exception()) is not None:
-                    stops.append(exc)
-                else:
-                    results.append(f.result())
-        finally:
+        seen, results, stops = set(keys), list[TickResult](), list[BaseException]()
+        running: dict[Future[TickResult], str] = {}
+        with ThreadPoolExecutor(max_workers=self.parallel) as pool:
+
+            def start(key: str) -> None:
+                self.slots[key] = min(set(range(self.parallel)) - set(self.slots.values()))
+                running[pool.submit(self.build, key)] = key
+
             for key in keys:
-                self.slots.pop(key, None)
+                start(key)
+            while running:
+                done, _ = wait(running, return_when=FIRST_COMPLETED)
+                for f in done:
+                    self.slots.pop(running.pop(f), None)
+                    if (exc := f.exception()) is not None:
+                        stops.append(exc)
+                    else:
+                        results.append(f.result())
+                if not stops:  # PAR-2: el hueco libre coge la siguiente parte lista
+                    for key in self._partners(frozenset(seen), self.parallel - len(running)):
+                        seen.add(key)
+                        self.log(f"en paralelo, se suma: {key}")
+                        start(key)
         if stops:
             raise stops[0]
         built = [r for r in results if r.action != "skipped"]
