@@ -21,14 +21,17 @@ PHASES = ("F1", "F2")
 TIMEOUT_S = 1500
 
 
-def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S) -> tuple[str, ...] | None:
-    """None: no se pudo hacer (decide la CI). (): en verde. Si no, las gates que fallan."""
+def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = None) -> tuple[str, ...] | None:
+    """None: no se pudo hacer (decide la CI). (): en verde. Si no, las gates que fallan.
+    Con `sha` (PRE-2), se prueba ese commit aunque la rama siga avanzando mientras tanto."""
     if not all((repo / p).is_file() for p in ("qa/stack.json", "qa/gates.json")):
         return None
     with tempfile.TemporaryDirectory(prefix="preflight-") as tmp:
         work = Path(tmp) / "repo"
         try:
             subprocess.run(["git", "clone", "-q", str(repo), str(work)], check=True, timeout=300)
+            if sha:
+                subprocess.run(["git", "-C", str(work), "checkout", "-q", sha], check=True, timeout=60)
             stacks = json.loads((work / "qa" / "stack.json").read_text(encoding="utf-8"))["stacks"]
             env = {**os.environ, "STAGE": "dev", "ITEM": item, "QA_PERF_AT_RELEASE": "1"}
             (work / "metrics").mkdir(exist_ok=True)

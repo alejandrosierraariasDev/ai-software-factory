@@ -55,3 +55,32 @@ def test_preflight_judges_only_what_it_measured() -> None:
 
 def test_preflight_without_a_quality_plan_leaves_it_to_ci(tmp_path: Path) -> None:
     assert preflight.run(tmp_path, "X-1") is None
+
+
+def test_preflight_tests_the_exact_commit_even_if_the_branch_moved_on(tmp_path: Path) -> None:
+    """0.92.0 (PRE-2): la prueba previa corre mientras el QE verifica; se hace sobre el commit entregado."""
+    import subprocess
+
+    repo = tmp_path / "repo"
+    (repo / "qa" / "phases" / "py").mkdir(parents=True)
+    (repo / "qa" / "stack.json").write_text(json.dumps({"stacks": ["py"]}))
+    (repo / "qa" / "gates.json").write_text(json.dumps(PLAN))
+    write = 'echo "{\\"mutation_score_new_code\\": $(cat score)}" > metrics/m.json\n'
+    (repo / "qa" / "phases" / "py" / "F1.sh").write_text("true\n")
+    (repo / "qa" / "phases" / "py" / "F2.sh").write_text(write)
+
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
+                              check=True).stdout.strip()  # fmt: skip
+
+    git("init", "-q")
+    shas = []
+    for score in ("0.5", "0.95"):
+        (repo / "score").write_text(score)
+        git("add", "-A")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", score)
+        shas.append(git("rev-parse", "HEAD"))
+    assert preflight.run(repo, "X-1", sha=shas[0]) == (
+        "mutation_score_new_code: no alcanza el umbral (valor 0.5, umbral 0.9)",
+    )
+    assert preflight.run(repo, "X-1", sha=shas[1]) == preflight.run(repo, "X-1") == ()

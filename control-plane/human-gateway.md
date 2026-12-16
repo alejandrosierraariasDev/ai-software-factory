@@ -179,3 +179,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **El hueco libre no espera (0.90.0, PAR-2).** Cuando una parte en paralelo termina, su hueco coge enseguida la siguiente parte lista, sin esperar a que acabe la otra.
 
 **Habilidades de diseño y guía de la petición (0.91.0, DESIGN-1).** Quien programa tiene habilidades de diseño revisadas. Si pides algo visual, adjunta un documento cuyo nombre empiece por `guia-diseno` con paleta, tipografías y referencias: llega tal cual al Developer de cada parte.
+
+**La prueba previa empieza con cada entrega (0.92.0, PRE-2).** El lint y la mutación se comprueban mientras el QE verifica. El PO solo juzga código que ya los pasa.
