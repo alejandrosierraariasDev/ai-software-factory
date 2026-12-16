@@ -852,3 +852,82 @@ def test_qe_tests_that_locate_by_internal_details_are_sent_back(repo: Path, tmp_
     prompts = [c.prompt for c in runner.calls if c.role == "qe_strategy"]
     assert len(prompts) == 3 and "LOCATE-1" in prompts[1] and "clase CSS" in prompts[1]
     assert "cifra-clave" in seen[0] and "test_ui_hidden" not in seen[0]
+
+
+def _touch_up(n: int) -> Any:
+    """Un arreglo que solo cambia src/calc.py (y lo declara así)."""
+
+    def write(call: AgentCall) -> DeveloperOutput:
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE + "\n" * n)
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    return write
+
+
+def test_what_looks_wrong_goes_back_to_the_developer_and_the_po_sees_the_screenshots(
+    repo: Path, tmp_path: Path
+) -> None:
+    """0.85.0 (VISUAL-1): FACT-16 pasó todo y en la web la fuente salía dos veces y los años del eje se
+    pisaban en el móvil. La comprobación visual lo devuelve al Developer y el PO ve las capturas."""
+    import json
+
+    shots = tmp_path / "qe-hidden" / "visual"
+    measured = {"375": {"overflow": 0, "repeated": ["Fuente: Instituto Nacional de Estadística (INE)"],
+                        "overlaps": ["«2018» / «2019»"]}, "1280": {"overflow": 0}}  # fmt: skip
+
+    def looks_wrong(call: AgentCall) -> VerifierOutput:
+        shots.mkdir(parents=True, exist_ok=True)
+        (shots / "visual.json").write_text(json.dumps(measured))
+        (shots / "visual-375.png").write_bytes(b"png")
+        return PASS
+
+    def looks_fine(call: AgentCall) -> VerifierOutput:
+        (shots / "visual.json").write_text(json.dumps({"375": {"overflow": 0}}))
+        return PASS
+
+    seen: list[AgentCall] = []
+
+    def po(call: AgentCall) -> Any:
+        seen.append(call)
+        return po_accepts(call)
+
+    fix = _touch_up(1)
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE), fix],
+        "qe_verifier": [looks_wrong, looks_fine],
+        "po_acceptance": [po] * 2,
+    }
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    dev = [c.prompt for c in runner.calls if c.role == "developer"]
+    assert len(dev) == 2 and "aparece repetido" in dev[1] and "«2018» / «2019»" in dev[1]
+    assert "visual-375.png" in seen[0].prompt and seen[0].cwd == shots.resolve()
+    assert "VISUAL-1" in str(f.registry.events("CALC-1"))
+
+
+def test_what_looks_wrong_never_blocks_the_story(repo: Path, tmp_path: Path) -> None:
+    """VISUAL-1: tras MAX_VISUAL_REJECTIONS vueltas por lo visual, se entrega y se avisa."""
+    import json
+
+    from factory.quality.visual import MAX_VISUAL_REJECTIONS
+
+    shots = tmp_path / "qe-hidden" / "visual"
+
+    def looks_wrong(call: AgentCall) -> VerifierOutput:
+        shots.mkdir(parents=True, exist_ok=True)
+        (shots / "visual.json").write_text(json.dumps({"375": {"overflow": 40}}))
+        return PASS
+
+    n = MAX_VISUAL_REJECTIONS + 1
+    devs = [developer(GOOD_CODE), *(_touch_up(i) for i in range(1, n))]
+    script = base_script() | {
+        "developer": devs,
+        "qe_verifier": [looks_wrong] * n,
+        "po_acceptance": [po_accepts] * n,
+    }
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert sum(c.role == "developer" for c in runner.calls) == n
