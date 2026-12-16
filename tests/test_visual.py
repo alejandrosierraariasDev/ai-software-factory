@@ -57,6 +57,22 @@ def test_the_harness_adds_the_check_and_keeps_the_screenshots(tmp_path: Path) ->
     assert shots == ["visual-375.png"] and any("repetido" in p for p in looks)
 
 
-def test_without_a_page_there_is_nothing_to_report(tmp_path: Path) -> None:
+def test_pytest_really_collects_the_check(tmp_path: Path) -> None:
+    """0.89.0 (VISUAL-2): se llamaba zz_factory_visual.py y pytest no la recogía: en la nube no se ejecutó
+    nunca y la prueba anterior solo miraba que el fichero estuviera. Ahora la recoge el pytest de verdad."""
+    import subprocess
+    import sys
+
+    (tmp_path / visual.TEST_FILE).write_text(visual.TEST_SOURCE)
+    cmd = [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"]
+    out = subprocess.run([*cmd, "--rootdir", str(tmp_path), str(tmp_path)], capture_output=True, text=True)
+    assert "test_factory_visual" in out.stdout, out.stdout + out.stderr
+
+
+def test_a_check_that_left_no_result_is_reported(tmp_path: Path) -> None:
+    (tmp_path / "out").mkdir()
     visual.collect(tmp_path / "out", tmp_path / "visual")
-    assert visual.read(tmp_path / "visual") == ([], [])
+    assert visual.missing(tmp_path / "visual") and visual.read(tmp_path / "visual") == ([], [])
+    (tmp_path / "out" / "visual.json").write_text("{}")  # sin página: hay resultado, vacío
+    visual.collect(tmp_path / "out", tmp_path / "visual")
+    assert not visual.missing(tmp_path / "visual")
