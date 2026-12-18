@@ -8,3 +8,5 @@ Recibes tu lectura a ciegas y la especificación del PO (solo hechos, sin sus ju
 - `divergent`: mismas partes interpretadas de forma distinta (la spec contradice o cambia lo que pide la fuente).
 
 Añade hallazgos (`findings`) con severidad y en `refs` los IDs a los que se refieren. Recomienda `PASS` solo si no hay diferencias relevantes.
+
+Datos vivos (LIVE-1): una cifra que la fuente cita y que sale de datos que se actualizan (el INE, una API externa) no tiene que aparecer como valor exacto en la spec. Que la spec la describa por lo que es («el dato clave que sale de los datos») no es una falta.

@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.97.0 — Los datos vivos, en todos los que juzgan
+Con la 0.96.0, el QE corrigió las pruebas de FACT-33 y la subtarea llegó al 85 %. Pero el PO no la aceptó: su criterio decía «+1,7 %» y la aceptación del PO no tenía la regla LIVE-1. La prueba de la 0.96.0 miraba una lista de cinco roles escrita a mano.
+- **LIVE-1** pasa a la aceptación del PO, al QE de paso a producción, al Arquitecto que ayuda (marca `qe_tests_wrong`) y a los QE que comparan la spec con la fuente.
+- La prueba ya no usa una lista: recorre todos los roles del PO y del QE que deciden si algo cumple, más los del Arquitecto que programan o ayudan. Solo deja fuera los que no juzgan cifras: troceado, tamaño, gates y arnés.
+- APRENDIZAJE.md: punto 133.
+
 ## 0.96.0 — Una cifra de datos vivos no se fija
 FACT-33 (titular y dato clave) se bloqueó con el código bien: la spec y la prueba exigían el dato clave «+1,7 %», que venía de la guía de diseño, y el INE ya daba +0,2 %. El verificador lo culpó al código y el Arquitecto gastó dos rondas sin poder arreglarlo.
 - **LIVE-1:** la regla está en el PO, el QE que escribe pruebas, el verificador, el repaso de culpa y el Arquitecto que programa:
