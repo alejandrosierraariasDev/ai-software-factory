@@ -20,3 +20,6 @@ Si hay fallos, el encargo trae el **código de los tests y de sus dobles**. Ante
 - **Lo esperado no sale de la spec.**
 
 Si el fallo está en el test, clasifícalo como `test`, explica la causa concreta (la línea y por qué) y el QE lo corregirá. El Developer no puede arreglar un test que no ve. Si varios intentos distintos fallan siempre en el mismo test, sospecha primero del test.
+
+## Datos vivos (LIVE-1)
+Si un fallo es solo que una cifra de datos vivos (el INE, una API externa) no coincide con un número fijo del test o de la spec, y la app muestra la cifra que sale de sus datos actuales, el código está bien: clasifícalo como `test` y explica que el valor esperado está fijado y la fuente ha cambiado.

@@ -860,7 +860,7 @@ def cmd_product_init(args: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="factory", description="Fábrica de software con agentes")
     # `run`, `release` y `cola` son internas (las usa la fábrica en la nube): no salen en la ayuda.
     public = "version,doctor,demo,pedir,nube,product,audit,gates,presets,product-init"
@@ -921,7 +921,7 @@ def main(argv: list[str] | None = None) -> int:
     dp.add_argument("--arranque", help="Cómo se arranca el servicio real")
     dp.add_argument("--salida", required=True, help="Fichero de salida (qa/dependencies/<nombre>.json)")
     dp.set_defaults(fn=cmd_dependencia)
-    pg = sub.add_parser("progreso", help="Completitud de cada subtarea (100 % = desplegada) y bloqueos")
+    pg = sub.add_parser("progreso", help="Completitud de cada subtarea (100 %% = desplegada) y bloqueos")
     pg.add_argument("--product")
     pg.set_defaults(fn=cmd_progreso)
     ji = sub.add_parser("jira", help="Prepara el tablero de Jira (estados, transiciones y campo Agente)")
@@ -956,7 +956,11 @@ def main(argv: list[str] | None = None) -> int:
     pi.add_argument("path")
     pi.add_argument("--name")
     pi.set_defaults(fn=cmd_product_init)
-    args = p.parse_args(argv)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     return int(args.fn(args))
 
 
