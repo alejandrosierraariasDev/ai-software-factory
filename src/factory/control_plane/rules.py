@@ -131,7 +131,10 @@ def merge_gate(
 
 
 # ------------------------------------------------------------------ arreglos
-MODEL_LADDER: tuple[str, ...] = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2")
+# COST-1 (0.95.0): sin Fable. Fable solo en usos excepcionales: el segundo QE que desempata (FABLE_EXCEPTIONS)
+MODEL_LADDER: tuple[str, ...] = ("claude-sonnet-5-5", "claude-opus-5-5")
+FABLE = "claude-fable-5-2"
+FABLE_EXCEPTIONS = frozenset({"qe_verifier_2", "qe_release_2"})  # segunda opinión cuando el primero duda
 
 
 QE_CAUSES: frozenset[str] = frozenset({"test", "environment"})
@@ -150,7 +153,7 @@ def remediation_step(
     repeated_finding: bool = False,
     improved: bool = False,
     extra_used: int = 0,
-    max_extra: int = 2,
+    max_extra: int = 1,  # COST-1 (0.95.0): era 2
     regressed: bool = False,
 ) -> Decision:
     """Lo que falla vuelve al Developer con los motivos hasta `max_attempts` veces (el último intento con

@@ -86,3 +86,45 @@ def test_the_generation_analysis_is_computed_not_written_by_hand() -> None:
     assert "**1.5**" in table
     assert block_cause("EX-07: Contenedor terminó con 139: sin mensaje") == "agente caído"
     assert block_cause("algo nuevo") == "otra"
+
+
+def test_each_block_is_counted_by_its_real_cause() -> None:
+    """0.95.0 (BLOCK-1): «el QE pide escalar» contaba como prueba del QE cuando es el código que no pasa la
+    verificación; así salían 45 bloqueos «del QE» de 85 cuando fueron 5. Cada forma de motivo que ha
+    escrito la fábrica cae en su causa, y lo que añade el Arquitecto al escalar no cambia la de la fábrica."""
+    from factory.cli import block_cause
+
+    cases = {
+        "el QE pide escalar; requisito:REQ-A11Y-1=VERIFIED_FAILED": "código",
+        "2 intentos del Developer agotados · El Arquitecto escala: The QE's tests": "código",
+        "Estrategia del QE inválida dos veces: LOCATE-1": "pruebas del QE",
+        "Harness del QE: fuera de qa/phases: .scratch/bl.json": "pruebas del QE",
+        "FIX-11: 2 correcciones del QE sin acabar con el fallo": "pruebas del QE",
+        "QE1=PASS QE2=ESCALATE reglas=FAIL": "segunda opinión del QE en desacuerdo",
+        "falta:BD-2: la spec no exige que el servidor MCP sea el oficial": "especificación incompleta",
+        "quote_not_found:REQ-FUENTE-6.source_ref": "especificación incompleta",
+        "Entregas del Developer que no pasan la verificación: false_claim": "entrega mal declarada",
+        "FIX-7: el PO no acepta · El Arquitecto escala: la caché del servidor": "rechazo del PO",
+        "FIX-7: CI en rojo: gates de entrada en pre (dev)": "CI",
+        "EX-07: Contenedor terminó con 1: api_error_status=429": "cupo de Claude",
+        "EX-07: Contenedor terminó con 1: ": "agente caído",
+        "EX-09: Sin salida estructurada · El Arquitecto escala: el QE": "salida no válida",
+    }
+    assert {r: block_cause(r) for r in cases} == cases
+
+
+def test_fable_is_only_for_the_second_opinion() -> None:
+    """0.95.0 (COST-1): Fable se usó en el 5 % de las llamadas y se llevó el 51 % del coste (el Arquitecto que
+    programa, 127 $ de 271 $). Ningún rol lo usa de entrada ni la escalera de modelos sube hasta él; solo
+    el segundo QE que desempata. Se recorre todo el código, no solo los roles que había."""
+    from pathlib import Path
+
+    from factory.agents.roles import ROLES
+    from factory.control_plane import rules
+
+    assert rules.FABLE not in rules.MODEL_LADDER
+    assert not [r.name for r in ROLES.values() if r.model == rules.FABLE]
+    src = Path(__file__).parents[1] / "src" / "factory"
+    literal = [p.name for p in src.rglob("*.py") if rules.FABLE in p.read_text() and p.name != "rules.py"]
+    assert literal == [], "el nombre de Fable solo vive en rules.FABLE"
+    assert ROLES["architect_fix"].model == "claude-opus-5-5"
