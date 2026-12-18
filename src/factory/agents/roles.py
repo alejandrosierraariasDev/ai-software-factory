@@ -63,18 +63,20 @@ ROLES: dict[str, Role] = {
         Role("qe_gates", "qe_gates.md", outputs.GateProposalOutput, "claude-opus-5-5", "high"),
         Role("architect_gates", "architect_gates.md", outputs.GateProposalOutput, "claude-opus-5-5", "high"),
         Role("architect_stack", "architect_stack.md", outputs.StackDecisionOutput, "claude-opus-5-5", "high"),
-        Role("architect_help", "architect_help.md", outputs.ArchitectHelpOutput, "claude-opus-5-5", "high"),
+        # COST-1 (0.95.0): esfuerzo medio; ayuda corta, no un diseño nuevo
+        Role("architect_help", "architect_help.md", outputs.ArchitectHelpOutput, "claude-opus-5-5", "medium"),
         # 0.87.0 (TRIAGE-1): repaso corto y barato de quién tiene la culpa antes de una ronda del Arquitecto
         Role("qe_triage", "qe_triage.md", outputs.BlameOutput, "claude-sonnet-5-5", "low", timeout_s=900),
-        # 0.47.0: agotado el Developer, el Arquitecto programa él mismo con el modelo más potente.
+        # 0.47.0: agotado el Developer, el Arquitecto programa él mismo. COST-1 (0.95.0): con Opus y esfuerzo
+        # medio (con Fable se llevaba el 47 % del coste de la fábrica) y como mucho 40 min.
         Role(
             "architect_fix",
             "architect_fix.md",
             outputs.ArchitectFixOutput,
-            "claude-fable-5-2",
-            "high",
+            "claude-opus-5-5",
+            "medium",
             allowed_tools=DEVELOPER_TOOLS,
-            timeout_s=3600,
+            timeout_s=2400,
             extra_prompts=UI_DESIGN,
         ),
         Role(

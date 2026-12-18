@@ -144,9 +144,8 @@ def test_progress_earns_extra_rounds_up_to_a_cap() -> None:
     none: frozenset = frozenset()  # type: ignore[type-arg]
     # intentos agotados pero la última entrega arregló requisitos: otra vuelta (FIX-8)
     assert step(attempt=3, model_tier=1, root_causes=none, improved=True).rule_id == "FIX-8"
-    assert step(attempt=4, model_tier=1, root_causes=none, improved=True, extra_used=1).rule_id == "FIX-8"
-    # con el tope gastado o sin progreso, se escala
-    assert step(attempt=5, model_tier=1, root_causes=none, improved=True, extra_used=2).rule_id == "FIX-7"
+    # COST-1 (0.95.0): una sola vuelta extra; con el tope gastado o sin progreso, se escala
+    assert step(attempt=4, model_tier=1, root_causes=none, improved=True, extra_used=1).rule_id == "FIX-7"
     assert step(attempt=3, model_tier=1, root_causes=none, improved=False).rule_id == "FIX-7"
 
 
@@ -217,8 +216,8 @@ def test_worse_delivery_goes_back_to_the_best_one() -> None:
     step = rules.remediation_step
     none: frozenset = frozenset()  # type: ignore[type-arg]
     assert step(attempt=2, model_tier=0, root_causes=none, regressed=True).rule_id == "FIX-9"
-    assert step(attempt=4, model_tier=1, root_causes=none, regressed=True, extra_used=1).rule_id == "FIX-9"
-    assert step(attempt=5, model_tier=1, root_causes=none, regressed=True, extra_used=2).rule_id == "FIX-7"
+    assert step(attempt=3, model_tier=1, root_causes=none, regressed=True, extra_used=0).rule_id == "FIX-9"
+    assert step(attempt=4, model_tier=1, root_causes=none, regressed=True, extra_used=1).rule_id == "FIX-7"
 
 
 def test_failures_outside_the_code_never_go_to_the_developer() -> None:

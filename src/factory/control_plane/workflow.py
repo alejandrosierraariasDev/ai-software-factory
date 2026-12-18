@@ -152,7 +152,7 @@ class SliceConfig:
     allowed_paths: tuple[str, ...] = ("src/*", "tests/*")
     max_rounds: int = 2  # el QE revisa una vez y el PO corrige una vez (SPEC-10)
     max_attempts: int = 2  # intentos del Developer antes del Arquitecto (0.56.0: eran 3)
-    architect_attempts: int = 2  # 0.47.0 (ARCH-1): después, intentos del Arquitecto en la misma vuelta
+    architect_attempts: int = 1  # 0.47.0 (ARCH-1): después, intentos del Arquitecto; COST-1 (0.95.0): era 2
     has_design: bool = False
     needs_stack: bool = False  # primer item del producto: el Architect fija el stack y el QE el harness
     preflight: bool = False  # PRE-1 (0.56.0): F1–F2 y sus gates antes de abrir la PR (en la nube, sí)
@@ -1252,7 +1252,7 @@ class Factory:
     def second_verification(self, state: SliceState) -> SliceState:
         # Otro QE: sesión nueva y otro modelo, sin ver el primer informe.
         report, _, failure = self._evidence(
-            state, "claude-fable-5-2", "qe_verifier_2", f"C10-{self.config.item}-second"
+            state, rules.FABLE, "qe_verifier_2", f"C10-{self.config.item}-second"
         )
         if report is None:
             return failure
