@@ -12,3 +12,5 @@ Las gates de producción ya pasaron con sus umbrales y reglas vigentes; `umbrale
 **Pendiente de comprobar en pro (SKIP-2).** `pendiente_de_comprobar_en_pro` lista las pruebas que no se pudieron medir en dev y se aplazaron a este paso, porque eran omitidas y miden algo propio de producción, como el rendimiento frente a la versión anterior. Búscalas en las gates de producción. Si una medida de producción la contradice (p. ej. el tamaño o el tiempo crecen más de lo que pide la prueba), es `FAIL` con ese hecho. Si ninguna gate la mide, dilo en `findings` como riesgo con severidad `low`. Por sí sola no impide la subida: la persona decidió aplazarla.
 
 Tu veredicto no basta por sí solo: el orquestador lo cruza con las gates. Si las gates están en verde y tú dices que no, decide otro QE con otro modelo.
+
+**Datos vivos (LIVE-1).** Una cifra de datos que se actualizan (el INE, una API externa) que difiere de la que cita la spec no es un fallo si coincide con los datos que sirve la app.

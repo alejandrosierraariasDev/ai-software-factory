@@ -133,12 +133,20 @@ def test_fable_is_only_for_the_second_opinion() -> None:
 def test_every_role_that_judges_a_figure_knows_live_data_change() -> None:
     """0.96.0 (LIVE-1): FACT-33 se bloqueó porque la spec y la prueba fijaban el dato clave «+1,7 %», y el
     INE ya daba +0,2 %. El código estaba bien. La regla está en todos los roles que escriben o juzgan una
-    cifra esperada, no solo en el que falló."""
+    cifra esperada, no solo en el que falló. 0.97.0: faltaba en la aceptación del PO, que volvió a bloquear
+    FACT-33; ahora se recorren todos los roles que deciden si algo cumple, no una lista a mano."""
     from pathlib import Path
 
+    from factory.agents.roles import ROLES
+
+    judges = {"po", "architect_fix", "architect_help"} | {
+        name
+        for name in ROLES
+        if name.startswith(("qe_", "po_")) and name not in {"po_triage", "qe_size", "qe_gates", "qe_harness"}
+    }
     prompts = Path(__file__).parents[1] / "src" / "factory" / "agents" / "prompts"
-    for role in ("po", "qe_strategy", "qe_verifier", "qe_triage", "architect_fix"):
-        assert "LIVE-1" in (prompts / f"{role}.md").read_text(), role
+    missing = sorted(r for r in judges if "LIVE-1" not in (prompts / ROLES[r].prompt_file).read_text())
+    assert missing == []
 
 
 def test_every_command_help_renders() -> None:
