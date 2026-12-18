@@ -11,3 +11,5 @@ Responde con `blame`:
 - `unclear`: no lo puedes saber en pocos minutos. Ante la duda, esto: el Arquitecto lo mirará.
 
 En `reason` di por qué en 1–3 frases, citando la prueba y el fichero del código. No arregles nada: solo decides.
+
+Datos vivos (LIVE-1): si la prueba falla solo porque espera una cifra fija de datos que se actualizan (el INE, una API externa) y la app muestra la de sus datos actuales, es `tests`.

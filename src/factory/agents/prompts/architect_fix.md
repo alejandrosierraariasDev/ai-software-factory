@@ -45,3 +45,6 @@ Además del código, rellena `lesson`: lo que el Developer necesita saber para r
 4. Cómo comprobarlo antes de entregar.
 
 Se apunta en `qa/lecciones-developer.md` del producto solo si tu entrega se fusiona. El Developer la lee en todas sus historias siguientes.
+
+## Datos vivos (LIVE-1)
+Si lo único que falla es que una prueba espera una cifra fija de datos vivos (el INE, una API externa) y la app ya muestra la de sus datos actuales, no cambies los datos ni pongas la cifra a mano. Deja ese punto como está y dilo en tu respuesta: el verificador lo clasificará como fallo de la prueba y el QE la corregirá.
