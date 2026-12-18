@@ -13,3 +13,6 @@ Reglas:
 6. IDs: `REQ-<ÁREA>-<n>`, `AC-<ÁREA>-<n>-<m>`, `SC-<ÁREA>-<n>-<m>-<k>`, `INV-<ÁREA>-<n>`, `SUP-<n>`, `SL-<n>` (mayúsculas, números y guiones).
 8. Lo que la fuente da como **contexto** (secciones «Visión del producto», «Contexto», arquitectura, licencias, el porqué) no son requisitos de esta entrega: úsalo para entenderla, no lo conviertas en criterios.
 7. Si algo es ambiguo, no lo inventes: déjalo fuera del alcance (`out_of_scope`) y explícalo en `rationale`.
+
+## Datos vivos (LIVE-1)
+Una cifra que sale de una fuente de datos que se actualiza (el INE, una API externa) **nunca** se fija como valor exacto en un criterio ni en un escenario, aunque la fuente o un documento adjunto la citen («el dato +1,7 %»). Mañana puede ser otra. Descríbela por lo que es («el dato clave que sale de los datos servidos») y, si hace falta, por su forma («con signo, una cifra decimal y %»). Lo que se compruebe es que coincide con los datos que sirve la app.

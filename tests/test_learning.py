@@ -128,3 +128,30 @@ def test_fable_is_only_for_the_second_opinion() -> None:
     literal = [p.name for p in src.rglob("*.py") if rules.FABLE in p.read_text() and p.name != "rules.py"]
     assert literal == [], "el nombre de Fable solo vive en rules.FABLE"
     assert ROLES["architect_fix"].model == "claude-opus-5-5"
+
+
+def test_every_role_that_judges_a_figure_knows_live_data_change() -> None:
+    """0.96.0 (LIVE-1): FACT-33 se bloqueó porque la spec y la prueba fijaban el dato clave «+1,7 %», y el
+    INE ya daba +0,2 %. El código estaba bien. La regla está en todos los roles que escriben o juzgan una
+    cifra esperada, no solo en el que falló."""
+    from pathlib import Path
+
+    prompts = Path(__file__).parents[1] / "src" / "factory" / "agents" / "prompts"
+    for role in ("po", "qe_strategy", "qe_verifier", "qe_triage", "architect_fix"):
+        assert "LIVE-1" in (prompts / f"{role}.md").read_text(), role
+
+
+def test_every_command_help_renders() -> None:
+    """0.96.0: `factory --help` se rompía por un «%» sin escapar en la ayuda de `progreso`. Se recorren
+    la ayuda general y la de cada orden."""
+    import argparse
+    import contextlib
+    import io
+
+    from factory import cli
+
+    parser = cli.build_parser()
+    subs = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    for p in [parser, *subs.choices.values()]:
+        with contextlib.redirect_stdout(io.StringIO()):
+            p.format_help()

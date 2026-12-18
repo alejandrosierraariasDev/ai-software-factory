@@ -13,6 +13,17 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.96.0 — Una cifra de datos vivos no se fija
+FACT-33 (titular y dato clave) se bloqueó con el código bien: la spec y la prueba exigían el dato clave «+1,7 %», que venía de la guía de diseño, y el INE ya daba +0,2 %. El verificador lo culpó al código y el Arquitecto gastó dos rondas sin poder arreglarlo.
+- **LIVE-1:** la regla está en el PO, el QE que escribe pruebas, el verificador, el repaso de culpa y el Arquitecto que programa:
+  - Una cifra de una fuente que se actualiza no se fija como valor exacto. Se describe por lo que es y se comprueba contra los datos que sirve la app.
+  - Si solo falla eso, la culpa es de la prueba.
+- `factory --help` se rompía por un «%» sin escapar en la ayuda de `progreso`. La construcción de la línea de órdenes pasa a `build_parser()`.
+- APRENDIZAJE.md: punto 132.
+- Pruebas:
+  - `test_every_role_that_judges_a_figure_knows_live_data_change` recorre los cinco roles;
+  - `test_every_command_help_renders` recorre la ayuda de cada orden.
+
 ## 0.95.0 — Menos Fable, menos intentos, bloqueos bien contados
 Del 9 al 18-12, 1.391 llamadas costaron 271 $. Fable hizo el 5 % de las llamadas y se llevó el 51 % del coste. Casi todo fue el Arquitecto que programa: 52 llamadas, 127 $ y 144 M de tokens de caché releídos. La persona pide dejar Fable para casos excepcionales, bajar los intentos por vuelta y ahorrar más de un 10 % de tokens y coste. Además, el análisis contaba 45 de 85 bloqueos como «pruebas del QE», cuando fueron 5. La clave «QE» también atrapaba «el QE pide escalar», que significa que el código no pasa.
 - **COST-1:**

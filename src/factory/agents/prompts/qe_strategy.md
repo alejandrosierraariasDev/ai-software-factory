@@ -30,3 +30,6 @@ Si un criterio exige que una dependencia externa falle (apagada, con error, lent
 El doble no es un test: no lleva ID de caso ni aparece en `test_cases`.
 
 Si el mensaje trae `contratos_reales_grabados`, tu doble reproduce ese contrato: mismas herramientas, mismos argumentos y respuestas con la misma forma que las llamadas grabadas. Solo cambias los datos que tu test necesite controlar. Un doble con otra forma no prueba la app real.
+
+## Datos vivos (LIVE-1)
+Una cifra que sale de una fuente que se actualiza (el INE, una API externa) no se compara con un literal, aunque la spec lo cite: tómalo como ejemplo. La prueba la calcula o la lee de los datos que sirve la app (su tabla, su JSON o el doble de la dependencia) y comprueba que coinciden, o comprueba su forma. Contra la app desplegada, un número fijo deja de valer en cuanto la fuente publica un dato nuevo.

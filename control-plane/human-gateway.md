@@ -187,3 +187,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Publicar no es una gate, tampoco al fusionar (0.94.0, RELEASE-12).** Un fallo al publicar en Pages no impide pasar a producción. Si el paso a producción de una historia falla, esa historia se bloquea y la fábrica sigue con las demás.
 
 **Menos Fable, menos intentos (0.95.0, COST-1 y BLOCK-1).** El Arquitecto que programa usa Opus y hace un intento por vuelta. Fable solo da la segunda opinión cuando el QE duda. `factory analisis` cuenta cada bloqueo por su causa real.
+
+**Una cifra de datos vivos no se fija (0.96.0, LIVE-1).** Si citas un dato en una petición o guía, la fábrica lo toma como ejemplo. Las pruebas lo comparan con los datos que sirve la app, porque el INE lo actualiza.
