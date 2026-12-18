@@ -544,7 +544,9 @@ class Releaser:
             findings = list(first.findings)
             if d.action == "second_verification":
                 self._event(item, "release_gate", d)
-                second = self._qe(item, facts, "claude-fable-5-2")  # otro modelo, sin ver al primero
+                second = self._qe(
+                    item, facts, rules.FABLE
+                )  # FABLE_EXCEPTIONS: qe_release_2  # otro modelo, sin ver al primero
                 findings += second.findings
                 if second.recommendation == "PASS":
                     d = rules.Decision("allow", "release", "RELEASE-6", ("segundo QE a favor",))

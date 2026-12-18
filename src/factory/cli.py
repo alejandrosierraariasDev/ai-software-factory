@@ -324,21 +324,43 @@ def delivery_figures(registry: object, key: str) -> dict[str, object]:
 
 
 # 0.84.0 (LEARN-3): el análisis de cada generación lo calcula la fábrica, no se hace a mano.
+# BLOCK-1 (0.95.0): la clave «QE» contaba como «pruebas del QE» todo motivo que nombrara al QE, también
+# «el QE pide escalar» (el código no pasa la verificación): 45 de 85 bloqueos mal contados. Ahora se mira
+# solo el motivo de la fábrica (no lo que añade el Arquitecto al escalar) y con claves precisas.
 BLOCK_CAUSES = (
     ("no respondió en", "agente sin responder"),
     ("terminó con 139", "agente caído"),
-    ("QE", "pruebas del QE"),
-    ("prueba", "pruebas del QE"),
-    ("FIX-11", "pruebas del QE"),
+    ("api_error_status=429", "cupo de Claude"),
+    ("terminó con", "agente caído"),
     ("Sin salida estructurada", "salida no válida"),
+    ("Estrategia del QE inválida", "pruebas del QE"),
+    ("Harness del QE", "pruebas del QE"),
+    ("FIX-11", "pruebas del QE"),
+    ("QE1=", "segunda opinión del QE en desacuerdo"),
+    ("falta:", "especificación incompleta"),
+    ("sin_fuente:", "especificación incompleta"),
+    ("quote_not_found", "especificación incompleta"),
+    ("la spec no es válida", "especificación incompleta"),
+    ("no pasan la verificación", "entrega mal declarada"),
+    ("Afirmaciones falsas", "entrega mal declarada"),
+    ("el PO no acepta", "rechazo del PO"),
+    ("CI en rojo", "CI"),
     ("sin evidencia", "herramienta sin medir"),
     ("intentos del Developer agotados", "código"),
+    ("el QE pide escalar", "código"),
 )
+ARCHITECT_NOTE = " · El Arquitecto escala:"
 
 
 def block_cause(reason: str) -> str:
     """Causa de un bloqueo, en palabras llanas, a partir de su motivo (la primera que encaja)."""
-    return next((cause for key, cause in BLOCK_CAUSES if key in reason), "otra")
+    own, _, note = reason.partition(ARCHITECT_NOTE.strip(" ·"))
+    cause = next((cause for key, cause in BLOCK_CAUSES if key in own), "otra")
+    if cause == "otra" and (
+        "pruebas del QE" in note or "QE's" in note
+    ):  # lo que dice el Arquitecto, si nada más
+        return "pruebas del QE"
+    return cause
 
 
 def generation_analysis(registry: object, keys: list[str]) -> str:

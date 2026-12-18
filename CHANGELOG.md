@@ -13,6 +13,25 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.95.0 — Menos Fable, menos intentos, bloqueos bien contados
+Del 9 al 18-12, 1.391 llamadas costaron 271 $. Fable hizo el 5 % de las llamadas y se llevó el 51 % del coste. Casi todo fue el Arquitecto que programa: 52 llamadas, 127 $ y 144 M de tokens de caché releídos. La persona pide dejar Fable para casos excepcionales, bajar los intentos por vuelta y ahorrar más de un 10 % de tokens y coste. Además, el análisis contaba 45 de 85 bloqueos como «pruebas del QE», cuando fueron 5. La clave «QE» también atrapaba «el QE pide escalar», que significa que el código no pasa.
+- **COST-1:**
+  - El Arquitecto que programa usa Opus con esfuerzo medio en vez de Fable con esfuerzo alto, y tiene un tope de 40 min en vez de 60.
+  - El Arquitecto que ayuda baja a esfuerzo medio.
+  - La escalera de modelos del Developer termina en Opus (`MODEL_LADDER` sin Fable).
+  - Fable solo queda para el segundo QE que desempata (`rules.FABLE`, `FABLE_EXCEPTIONS`).
+  - Intentos por vuelta:
+    - el Arquitecto, 1 en vez de 2;
+    - las vueltas extra por progreso (FIX-8), 1 en vez de 2;
+    - los rechazos visuales, 1 en vez de 2.
+  - Las correcciones del QE no se recortan, porque recortarlas daría más bloqueos por pruebas.
+- **BLOCK-1:** `block_cause` mira solo el motivo de la fábrica, con claves precisas, y añade estas causas: especificación incompleta, entrega mal declarada, rechazo del PO, CI, cupo de Claude y segunda opinión del QE. Lo que el Arquitecto añade al escalar solo cuenta si nada más encaja.
+- APRENDIZAJE.md: puntos 130 y 131.
+- Pruebas:
+  - `test_fable_is_only_for_the_second_opinion` recorre todo el código y todos los roles;
+  - `test_each_block_is_counted_by_its_real_cause` cubre cada forma de motivo que ha escrito la fábrica;
+  - se ajustan las pruebas de la escalera de arreglos.
+
 ## 0.94.0 — Publicar no es una gate, tampoco al fusionar
 FACT-25 pasó sus gates de paso a pro (54 min en verde), pero el merge de dev a main se negó con «GIT-3: CI no está en verde». La razón: un fallo pasajero de GitHub al publicar dev en Pages («Fetching artifact metadata failed»). La excepción tumbó dos vueltas seguidas de la fábrica, y FACT-30, recién pedida, no llegó a trocearse.
 - **RELEASE-12:**

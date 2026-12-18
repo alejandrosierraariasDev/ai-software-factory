@@ -23,6 +23,8 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, ValidationError
 
+from factory.control_plane import rules
+
 
 @dataclass(frozen=True)
 class AgentCall:
@@ -269,7 +271,7 @@ class ClaudeCodeRunner:
 
 
 CRASH_CODE = 139  # el cliente de Claude Code se cae (SIGSEGV) sin dejar mensaje
-CRASH_FALLBACK = {"claude-fable-5-2": "claude-opus-5-5"}  # CRASH-1: modelo con el que se repite
+CRASH_FALLBACK = {rules.FABLE: "claude-opus-5-5"}  # CRASH-1: modelo con el que se repite
 
 
 def timeout_text(call: AgentCall) -> str:

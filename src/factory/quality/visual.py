@@ -17,7 +17,9 @@ from typing import Any
 WIDTHS = (375, 1280)
 TEST_FILE = "test_zz_factory_visual.py"  # pytest solo recoge test_*.py; sin ID de caso: no es del QE
 MISSING = "missing.txt"
-MAX_VISUAL_REJECTIONS = 2  # lo visual nunca bloquea una historia: tras 2 vueltas, solo se avisa
+MAX_VISUAL_REJECTIONS = (
+    1  # COST-1 (0.95.0): era 2  # lo visual nunca bloquea una historia: tras 2 vueltas, solo se avisa
+)
 
 CHECK_JS = Path(__file__).with_name("visual_check.js").read_text(encoding="utf-8")
 
