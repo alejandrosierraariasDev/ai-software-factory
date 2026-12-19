@@ -194,8 +194,12 @@ class ReviewReport(Contract):
 # ---------------------------------------------------------------- C08 Estrategia de calidad
 class SpecTrace(Strict):
     acceptance_criterion: str
-    scenario: str
-    expected_from_spec: str  # debe aparecer literalmente en el escenario citado
+    scenario: str  # uno o varios del mismo criterio, separados por comas (TRACE-2, 0.102.0)
+    expected_from_spec: str  # debe aparecer literalmente en uno de los escenarios citados
+
+    def scenarios(self) -> list[str]:
+        """TRACE-2 (0.102.0): una prueba puede cubrir varios escenarios del mismo criterio (FACT-40)."""
+        return [s for s in (part.strip() for part in self.scenario.replace(";", ",").split(",")) if s]
 
 
 class TestCase(Strict):

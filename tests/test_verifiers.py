@@ -206,3 +206,36 @@ def test_files_that_are_not_utf8_do_not_break_the_check(repo: Path) -> None:
     files = [FileChange(path="src/datos.csv", change="add"), FileChange(path="src/otro.py", change="add")]
     r = verify_submission(_sub(base, head, files), repo, allowed_paths=["src/*"])
     assert r.ok
+
+
+def test_one_test_may_cover_several_scenarios_of_the_same_criterion(spec: RequirementsSpecification) -> None:
+    """0.102.0 (TRACE-2): en FACT-40 el QE citó «SC-RESP-1-1-1, SC-RESP-1-1-2, SC-RESP-1-1-3» en una prueba
+    y la estrategia se rechazó dos veces («no pertenece a AC-RESP-1-1»), bloqueando la parte. Varios
+    escenarios del mismo criterio valen; uno ajeno, no; y lo esperado sale de alguno de ellos."""
+    from factory.contracts.models import Scenario
+    from factory.control_plane import rules
+
+    ac = spec.payload.requirements[0].acceptance_criteria[0]
+    ac.scenarios.append(
+        Scenario(id="SC-CALC-1-1-2", given="a=0 y b=0", when="se llama a add(a, b)", then="devuelve 0")
+    )
+    tcs = strategy_payload().test_cases
+
+    def with_trace(scenario: str, expected: str) -> QualityStrategy:
+        tc = tcs[0].model_copy(update={"spec_trace": SpecTrace(
+            acceptance_criterion="AC-CALC-1-1", scenario=scenario, expected_from_spec=expected)})  # fmt: skip
+        return QualityStrategy(
+            envelope=env("C08", "C08-X"), payload=QualityStrategyPayload(test_cases=[tc, tcs[1]])
+        )
+
+    assert verify_strategy(with_trace("SC-CALC-1-1-1, SC-CALC-1-1-2", "devuelve 0"), spec).ok
+    assert (
+        "trace_unknown_scenario"
+        in verify_strategy(with_trace("SC-CALC-1-1-1, SC-CALC-2-1-1", "devuelve 5"), spec).codes()
+    )
+    assert (
+        "trace_not_in_spec"
+        in verify_strategy(with_trace("SC-CALC-1-1-1, SC-CALC-1-1-2", "devuelve 7"), spec).codes()
+    )
+    several = with_trace("SC-CALC-1-1-1, SC-CALC-1-1-2", "devuelve 0").payload.test_cases[0]
+    assert rules.resolve_dispute(several, spec).rule_id == "DISPUTE-2"

@@ -180,10 +180,11 @@ def remediation_step(
 def resolve_dispute(test: TestCase, spec: RequirementsSpecification) -> Decision:
     """La spec manda: si lo que espera el test sale literalmente de la spec, el código está mal."""
     ac = spec.acceptance_criteria().get(test.spec_trace.acceptance_criterion)
-    sc = next((s for s in ac.scenarios if s.id == test.spec_trace.scenario), None) if ac else None
-    if sc is None:
+    cited = [s for s in ac.scenarios if s.id in test.spec_trace.scenarios()] if ac else []
+    if not cited:
         return Decision("deny", "back_to_spec", "DISPUTE-1", ("la spec no tiene el escenario citado",))
-    if contains_literally(f"{sc.given} {sc.when} {sc.then}", test.spec_trace.expected_from_spec):
+    expected = test.spec_trace.expected_from_spec
+    if any(contains_literally(f"{sc.given} {sc.when} {sc.then}", expected) for sc in cited):
         return Decision("deny", "code_must_change", "DISPUTE-2")
     return Decision("deny", "fix_test", "DISPUTE-3", ("lo esperado por el test no sale de la spec",))
 
