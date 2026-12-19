@@ -13,6 +13,16 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.98.0 — Si dev avanza durante la CI, se trae y se entrega otra vez
+FACT-35 tenía el visto bueno del PO y la CI en verde, pero FACT-36 entró en dev mientras esperaba. Su rama quedó atrás y GitHub no la fusionó («GraphQL: 5 of 5 required status checks are expected»). La parte se bloqueó por un «error interno». Es una carrera que trajeron las dos partes a la vez (PAR-1/PAR-2).
+- **PAR-3:**
+  - Antes de fusionar, `GitHubPublisher.deliver` mira si la PR va atrás (`GitHubGateway.behind`, mergeStateStatus BEHIND).
+  - También reconoce la negativa de GitHub por ese motivo (`BEHIND_MESSAGES`).
+  - En los dos casos devuelve `behind`. La fábrica trae dev, vuelve a pasar la prueba previa y entrega otra vez, como mucho `MAX_DEV_MOVED` = 3 veces.
+  - El contador nuevo `dev_moved` vuelve a cero al reanudar. Lo exigió la prueba general de LEARN-2.
+- APRENDIZAJE.md: punto 134.
+- Prueba: `test_another_part_entering_dev_during_the_ci_brings_dev_and_delivers_again`, con las dos formas: la PR va atrás o GitHub niega la fusión.
+
 ## 0.97.0 — Los datos vivos, en todos los que juzgan
 Con la 0.96.0, el QE corrigió las pruebas de FACT-33 y la subtarea llegó al 85 %. Pero el PO no la aceptó: su criterio decía «+1,7 %» y la aceptación del PO no tenía la regla LIVE-1. La prueba de la 0.96.0 miraba una lista de cinco roles escrita a mano.
 - **LIVE-1** pasa a la aceptación del PO, al QE de paso a producción, al Arquitecto que ayuda (marca `qe_tests_wrong`) y a los QE que comparan la spec con la fuente.

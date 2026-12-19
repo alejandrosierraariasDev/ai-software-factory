@@ -399,6 +399,9 @@ class FakeGitHub:
     def gate_metrics(self, checks: list[dict[str, str]]) -> dict[str, float]:
         return {"mutation_score_global": 0.91, "load_p95_ms": 900.0}
 
+    def behind(self, pr: str) -> bool:
+        return False
+
     def merge(self, pr: str, head: str, base: str, *, head_sha: str, gate_allows: bool) -> None:
         assert self.ws.head() == head_sha  # --match-head-commit
         self.ws.merge(head, "dev", item="X-1")  # firmado por el orquestador, como en GitHub
@@ -831,3 +834,48 @@ def test_every_ci_verdict_ignores_the_pages_publication() -> None:
     fake = SimpleNamespace(github=gh, timeout_s=10, poll_s=1, sleep=lambda s: None)
     waited = Releaser._wait(fake, "36")  # type: ignore[arg-type]
     assert [c["name"] for c in waited] == ["gitflow"]
+
+
+def test_another_part_entering_dev_during_the_ci_brings_dev_and_delivers_again(
+    repo: Path, tmp_path: Path
+) -> None:
+    """0.98.0 (PAR-3): FACT-35 tenía el visto bueno del PO y la CI en verde, pero FACT-36 entró en dev
+    mientras esperaba. Su rama quedó atrás y GitHub no la fusionó («5 of 5 required status checks are
+    expected»): la parte se bloqueó por un error interno. Ahora se trae dev y se entrega otra vez."""
+    from factory.control_plane.publisher import GitHubPublisher
+
+    behind = DeliveryOutcome("behind", detail="dev avanzó", pr="PR-1")
+    script = base_script() | {"developer": [developer(GOOD_CODE)], "qe_verifier": [PASS]}
+    f, pub, _ = _factory(repo, tmp_path, script, [behind, behind, DeliveryOutcome("merged")])
+    assert f.run()["status"] == "merged"
+    assert len(pub.delivered) == 3
+    assert [e["data"]["n"] for e in f.registry.events("CALC-1") if e["kind"] == "dev_moved"] == [1, 2]
+
+    class Behind(FakeGitHub):
+        def behind(self, pr: str) -> bool:
+            return True
+
+    class Refused(FakeGitHub):
+        def merge(self, pr: str, head: str, base: str, *, head_sha: str, gate_allows: bool) -> None:
+            from factory.integrations.github import GitHubError
+
+            raise GitHubError("GraphQL: 5 of 5 required status checks are expected. (mergePullRequest)")
+
+    green = [{"name": "gates de entrada en pre (dev)", "bucket": "pass", "link": ""}]
+    for n, gh_class in enumerate((Behind, Refused)):
+        origin = tmp_path / f"origin{n}.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+        clone = tmp_path / f"clone{n}"
+        subprocess.run(["git", "clone", "-q", str(origin), str(clone)], check=True, capture_output=True)
+        (clone / "README.md").write_text("hola\n")
+        git(clone, "add", "-A")
+        git(clone, "-c", "user.name=t", "-c", "user.email=t@x", "commit", "-q", "-m", "init")
+        git(clone, "push", "-q", "origin", "HEAD:main", "HEAD:dev")
+        ws = GitWorkspace(clone, tmp_path / f"h{n}", {})
+        gh = gh_class(ws, [green, green])
+        publisher = GitHubPublisher(ws, gh, sleep=lambda _: None)  # type: ignore[arg-type]
+        publisher.prepare("X-1")
+        (clone / "a.txt").write_text("1\n")
+        head = ws.commit_all(role="developer", item="X-1", message="a", session_id="s", model=None)
+        out = publisher.deliver("X-1", head_sha=head, events=[])
+        assert out.status == "behind" and gh.merged == []
