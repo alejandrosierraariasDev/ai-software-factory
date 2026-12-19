@@ -72,9 +72,10 @@ class AgentResult:
 class AgentError(RuntimeError):
     """Fallo de infraestructura o salida no válida (lo trata el Exception Handler)."""
 
-    def __init__(self, message: str, *, kind: str) -> None:
+    def __init__(self, message: str, *, kind: str, timed_out: bool = False) -> None:
         super().__init__(message)
         self.kind = kind  # "infra" | "invalid_output"
+        self.timed_out = timed_out  # TIME-1 (0.104.0): agotó su tiempo; no se repite más de una vez
 
 
 class UsageLimitReached(Exception):  # noqa: N818 - no es un fallo del agente: es una pausa
@@ -260,7 +261,7 @@ class ClaudeCodeRunner:
                 check=False,
             )
         except subprocess.TimeoutExpired as exc:
-            raise AgentError(timeout_text(call), kind="infra") from exc
+            raise AgentError(timeout_text(call), kind="infra", timed_out=True) from exc
         except OSError as exc:
             raise AgentError(f"No se pudo ejecutar Claude Code: {exc}", kind="infra") from exc
         if proc.returncode != 0:
@@ -524,7 +525,7 @@ class DockerClaudeRunner(ClaudeCodeRunner):
             # Matar el cliente no para el contenedor: se para por su nombre para que no siga escribiendo.
             subprocess.run([self.docker, "kill", container_name(call)], capture_output=True, check=False)
             why = timeout_text(call) + (f"; seguía en marcha: {running[-1500:]}" if running else "")
-            raise AgentError(why, kind="infra") from exc
+            raise AgentError(why, kind="infra", timed_out=True) from exc
         except OSError as exc:
             raise AgentError(
                 f"No se pudo ejecutar el contenedor del agente: {exc.strerror or exc}", kind="infra"

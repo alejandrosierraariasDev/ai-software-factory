@@ -50,10 +50,10 @@ def test_timeout_stops_the_container_and_says_why(monkeypatch) -> None:  # type:
     with pytest.raises(AgentError) as err:
         DockerClaudeRunner().run(call)
     assert str(err.value) == (
-        "El agente qe_harness no respondió en 60 min; "
+        "El agente qe_harness no respondió en 30 min; "
         "seguía en marcha: 59:58 node /work/node_modules/.bin/vite"
     )
-    assert err.value.kind == "infra"
+    assert err.value.kind == "infra" and err.value.timed_out
     name = container_name(call)
     assert calls[0][calls[0].index("--name") + 1] == name
     assert calls[2] == ["docker", "kill", name]

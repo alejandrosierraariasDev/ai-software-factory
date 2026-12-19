@@ -34,6 +34,12 @@ TABLE: tuple[Row, ...] = (
         "Afirmación falsa: repetir en sesión nueva",
     ),
     Row("EX-05", lambda f: f.get("cost_ratio", 0.0) >= 0.8, "escalate", "Presupuesto del item al 80 %"),
+    Row(  # TIME-1 (0.104.0): un agente que agota sus 30 min se repite una vez, no tres (eran hasta 2 h)
+        "EX-10",
+        lambda f: f.get("timed_out", False) and f.get("infra_retries", 0) >= 1,
+        "escalate",
+        "El agente agotó su tiempo dos veces: la tarea es demasiado grande",
+    ),
     Row(
         "EX-06",
         lambda f: f.get("infra_error", False) and f.get("infra_retries", 0) < 3,
