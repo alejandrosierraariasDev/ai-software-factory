@@ -199,3 +199,22 @@ def test_every_role_knows_slices_do_not_cut_the_delivery() -> None:
 
     missing = sorted(name for name, role in ROLES.items() if "SCOPE-1" not in role.system_prompt())
     assert missing == []
+
+
+def test_no_agent_works_more_than_30_minutes_and_parts_are_small() -> None:
+    """0.104.0 (TIME-1 y SMALL-1, decisión de la persona): en FACT-42 el Arquitecto pasó de 60 min en una
+    parte de 7 criterios. Ningún rol tiene más de 30 min por llamada, un corte por tiempo se repite una vez
+    (no tres) y el PO trocea en partes de 4 criterios como mucho."""
+    from factory.agents.roles import MAX_CALL_S, ROLES
+    from factory.control_plane import exception_handler, rules
+
+    assert MAX_CALL_S <= 30 * 60
+    assert {n: r.timeout_s for n, r in ROLES.items() if r.timeout_s > MAX_CALL_S} == {}
+    assert rules.MAX_CRITERIA <= 4
+    big = rules.triage_gate(single=True, slices=[("parte", 5, [])], open_questions=0)
+    assert big.outcome == "deny" and big.rule_id == "SLICE-5"
+    first = exception_handler.handle({"infra_error": True, "infra_retries": 0, "timed_out": True})
+    second = exception_handler.handle({"infra_error": True, "infra_retries": 1, "timed_out": True})
+    assert first.action == "retry_backoff" and (second.action, second.row_id) == ("escalate", "EX-10")
+    crash = exception_handler.handle({"infra_error": True, "infra_retries": 1})  # una caída sí se repite
+    assert crash.action == "retry_backoff"

@@ -17,6 +17,11 @@ DEVELOPER_TOOLS = ("Read", "Glob", "Grep", "Edit", "Write", "MultiEdit", "Bash",
 NEVER = ("WebFetch", "WebSearch", "Task", "Agent")
 
 
+# TIME-1 (0.104.0, decisión de la persona): ningún rol trabaja más de 30 min en una llamada. Si no le
+# basta, la tarea es demasiado grande: las partes son más pequeñas (rules.MAX_CRITERIA).
+MAX_CALL_S = 1800
+
+
 @dataclass(frozen=True)
 class Role:
     name: str
@@ -26,7 +31,7 @@ class Role:
     effort: str
     allowed_tools: tuple[str, ...] = READ_ONLY_TOOLS
     disallowed_tools: tuple[str, ...] = NEVER
-    timeout_s: int = 1800  # tiempo máximo de una llamada; los que escriben mucho código tienen más
+    timeout_s: int = MAX_CALL_S  # TIME-1 (0.104.0): ninguna llamada pasa de 30 min, tampoco las que programan
     extra_prompts: tuple[str, ...] = ()  # conocimientos añadidos (p. ej. diseño UX/UI, 0.69.0)
 
     def system_prompt(self) -> str:
@@ -56,7 +61,7 @@ ROLES: dict[str, Role] = {
             "claude-sonnet-5-5",
             "medium",
             allowed_tools=DEVELOPER_TOOLS,
-            timeout_s=3600,
+            timeout_s=MAX_CALL_S,
             extra_prompts=UI_DESIGN,
         ),
         Role("qe_verifier", "qe_verifier.md", outputs.VerifierOutput, "claude-opus-5-5", "medium"),
@@ -68,7 +73,7 @@ ROLES: dict[str, Role] = {
         # 0.87.0 (TRIAGE-1): repaso corto y barato de quién tiene la culpa antes de una ronda del Arquitecto
         Role("qe_triage", "qe_triage.md", outputs.BlameOutput, "claude-sonnet-5-5", "low", timeout_s=900),
         # 0.47.0: agotado el Developer, el Arquitecto programa él mismo. COST-1 (0.95.0): con Opus y esfuerzo
-        # medio (con Fable se llevaba el 47 % del coste de la fábrica) y como mucho 40 min.
+        # medio (con Fable se llevaba el 47 % del coste de la fábrica). TIME-1 (0.104.0): como mucho 30 min.
         Role(
             "architect_fix",
             "architect_fix.md",
@@ -76,7 +81,7 @@ ROLES: dict[str, Role] = {
             "claude-opus-5-5",
             "medium",
             allowed_tools=DEVELOPER_TOOLS,
-            timeout_s=2400,
+            timeout_s=MAX_CALL_S,
             extra_prompts=UI_DESIGN,
         ),
         Role(
@@ -86,7 +91,7 @@ ROLES: dict[str, Role] = {
             "claude-opus-5-5",
             "high",
             allowed_tools=DEVELOPER_TOOLS,
-            timeout_s=3600,
+            timeout_s=MAX_CALL_S,
         ),
         # 0.59.0 (DOCS-1): en el paso de la historia completa a pro, el Developer documenta el producto.
         Role(
@@ -96,7 +101,7 @@ ROLES: dict[str, Role] = {
             "claude-sonnet-5-5",
             "medium",
             allowed_tools=DEVELOPER_TOOLS,
-            timeout_s=1800,
+            timeout_s=MAX_CALL_S,
         ),
         # 0.68.0 (SIZE-1): tamaño del producto para dimensionar las pruebas de rendimiento.
         Role("architect_size", "architect_size.md", outputs.SizeOutput, "claude-opus-5-5", "high"),

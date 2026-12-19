@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.104.0 — Ningún agente pasa de 30 minutos y las partes son más pequeñas
+Decisión de la persona tras FACT-42: el Arquitecto pasó más de 60 minutos con una parte de 7 criterios. Ningún rol puede pasar de 30 minutos, y las tareas tienen que ser más pequeñas para que no haga falta.
+- **TIME-1:**
+  - `roles.MAX_CALL_S = 1800`: el tiempo máximo de cada llamada. Baja el Developer y el arnés del QE (antes 60 min) y el Arquitecto que programa (antes 40 min).
+  - Un corte por tiempo (`AgentError.timed_out`) se repite una vez, no tres. EX-10 bloquea la parte al segundo corte («la tarea es demasiado grande»). Una caída sigue repitiéndose hasta tres veces (EX-06).
+- **SMALL-1:** el PO trocea en partes de **4 criterios como mucho** (antes 8; mejor 2 o 3) y hasta **20 partes** (antes 12). El encargo del PO lo dice y la regla SLICE-5 lo comprueba.
+- APRENDIZAJE.md: punto 140.
+- Prueba: `test_no_agent_works_more_than_30_minutes_and_parts_are_small`, que recorre todos los roles.
+
 ## 0.103.0 — Las rebanadas no recortan la entrega
 FACT-42 se bloqueó con 3 de 7 requisitos en verde. Su spec venía en cuatro rebanadas y el sobre decía `slice_id: SL-1`. El Developer entregó solo SL-1 («el enlace y el gráfico son de SL-2 y SL-3»). El Arquitecto y el QE de triaje culparon a las pruebas por verificar «criterios de otras rebanadas» y mandaron rehacerlas. El QE de estrategia sí sabía que la entrega se verifica entera; los demás roles no. Se gastaron dos intentos del Developer, una vuelta del QE y la toma del Arquitecto.
 - **SCOPE-1:** la regla está en las reglas comunes (`_common.md`), que reciben todos los roles. Las rebanadas solo ordenan el trabajo: cada entrega se construye y se verifica con la spec entera. Nadie da por bueno un criterio, ni culpa a las pruebas, porque sea «de otra rebanada».

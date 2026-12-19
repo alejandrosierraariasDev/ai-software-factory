@@ -235,8 +235,8 @@ def ratchet_gate(results: list[RatchetResult]) -> Decision:
 
 
 # ---------------------------------------------------------------------------- triaje de peticiones
-MAX_SLICES = 12
-MAX_CRITERIA = 8
+MAX_SLICES = 20  # SMALL-1 (0.104.0): más partes y más pequeñas
+MAX_CRITERIA = 4  # SMALL-1 (0.104.0): con 6-8 criterios el Arquitecto pasaba de 60 min (FACT-42)
 
 
 def triage_gate(
