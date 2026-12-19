@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.103.0 — Las rebanadas no recortan la entrega
+FACT-42 se bloqueó con 3 de 7 requisitos en verde. Su spec venía en cuatro rebanadas y el sobre decía `slice_id: SL-1`. El Developer entregó solo SL-1 («el enlace y el gráfico son de SL-2 y SL-3»). El Arquitecto y el QE de triaje culparon a las pruebas por verificar «criterios de otras rebanadas» y mandaron rehacerlas. El QE de estrategia sí sabía que la entrega se verifica entera; los demás roles no. Se gastaron dos intentos del Developer, una vuelta del QE y la toma del Arquitecto.
+- **SCOPE-1:** la regla está en las reglas comunes (`_common.md`), que reciben todos los roles. Las rebanadas solo ordenan el trabajo: cada entrega se construye y se verifica con la spec entera. Nadie da por bueno un criterio, ni culpa a las pruebas, porque sea «de otra rebanada».
+- APRENDIZAJE.md: punto 139.
+- Prueba: `test_every_role_knows_slices_do_not_cut_the_delivery`, que recorre el encargo real de todos los roles.
+
 ## 0.102.0 — Una prueba puede cubrir varios escenarios del mismo criterio
 Con la 0.101.0, FACT-40 volvió al QE para arreglar la prueba que no se ejecutaba. Al rehacer la estrategia, el QE citó «SC-RESP-1-1-1, SC-RESP-1-1-2, SC-RESP-1-1-3» en una prueba. La fábrica solo aceptaba un escenario por prueba, rechazó la estrategia dos veces («no pertenece a AC-RESP-1-1») y bloqueó la parte. Cubrir varios escenarios del mismo criterio con una prueba es legítimo.
 - **TRACE-2:**

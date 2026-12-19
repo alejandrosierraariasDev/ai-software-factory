@@ -188,3 +188,14 @@ def test_nothing_in_the_queue_resets_a_copy_where_a_part_may_be_working() -> Non
 
     assert GitHubGateway("o/r", exec=gh).has_file("qa/stack.json", ref="dev")
     assert not GitHubGateway("o/r", exec=gh).has_file("qa/gates.json", ref="dev")
+
+
+def test_every_role_knows_slices_do_not_cut_the_delivery() -> None:
+    """0.103.0 (SCOPE-1): en FACT-42 el sobre decía `slice_id: SL-1` y la spec venía en cuatro rebanadas.
+    El Developer entregó solo SL-1, el Arquitecto y el QE de triaje culparon a las pruebas «por verificar
+    otras rebanadas», y la parte se bloqueó al agotar los intentos. La regla va en lo común a todos los
+    roles, y se comprueba en el encargo real de cada uno."""
+    from factory.agents.roles import ROLES
+
+    missing = sorted(name for name, role in ROLES.items() if "SCOPE-1" not in role.system_prompt())
+    assert missing == []
