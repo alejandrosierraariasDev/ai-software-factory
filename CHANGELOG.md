@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.105.0 — Una parte sin empezar que es demasiado grande se vuelve a trocear
+Decisión de la persona: las partes FACT-44 a FACT-53 se trocearon con la regla vieja (de 5 a 7 criterios) y se vuelven a trocear con la nueva (4 como mucho, 0.104.0).
+- **RESPLIT-1:** una parte troceada que nadie ha empezado (sin tiempo de trabajo, en «por hacer») y que tiene más de `rules.MAX_CRITERIA` criterios se vuelve a trocear.
+  - El PO la reparte en partes nuevas bajo la misma historia. Los trozos sin dependencia interna heredan las dependencias de la vieja.
+  - La vieja queda `sustituida`: no se construye y se cierra sola cuando terminan sus trozos. Quien dependía de ella sigue esperando hasta entonces, sin tocar su descripción.
+  - Si el PO no consigue trocearla en dos intentos, la parte se construye tal cual (`troceo-intentado`).
+- APRENDIZAJE.md: punto 141.
+- Prueba: `test_an_unstarted_part_bigger_than_the_limit_is_split_again`.
+
 ## 0.104.0 — Ningún agente pasa de 30 minutos y las partes son más pequeñas
 Decisión de la persona tras FACT-42: el Arquitecto pasó más de 60 minutos con una parte de 7 criterios. Ningún rol puede pasar de 30 minutos, y las tareas tienen que ser más pequeñas para que no haga falta.
 - **TIME-1:**
