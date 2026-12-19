@@ -659,10 +659,13 @@ def cmd_cola(args: argparse.Namespace) -> int:
         return str(last["version"]) if last and last.get("version") else None
 
     def has_base() -> bool:  # la base común está en dev cuando dev trae el stack del producto
-        from factory.products import ProductStore, sync_clone
+        # COPY-1 (0.99.0): se pregunta a GitHub. Antes se ponía al día la copia 0 (sync_clone: reset y
+        # clean) y, con dos partes a la vez, se borraba el trabajo de la que estaba en esa copia (FACT-39).
+        from factory.integrations.github import GitHubGateway
+        from factory.products import ProductStore
 
-        store = ProductStore(s.home)
-        return (sync_clone(store, store.get(product)) / "qa" / "stack.json").is_file()
+        repo = ProductStore(s.home).get(product).github_repo
+        return GitHubGateway(repo).has_file("qa/stack.json", ref="dev")
 
     def publish(key: str) -> str:
         from factory.integrations.github import GitHubGateway

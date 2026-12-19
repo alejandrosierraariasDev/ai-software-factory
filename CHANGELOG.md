@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.99.0 — La cola no reinicia la copia de una parte que trabaja
+FACT-39 tenía 8 de 8 requisitos en verde y el visto bueno del PO, pero al abrir su PR GitHub dijo «No commits between dev and feature/FACT-39». Su commit nunca llegó a GitHub. Al reintentarse empezó desde el análisis y perdió todo el trabajo. La causa: al llenar el hueco que deja una parte terminada (PAR-2), la cola miraba si dev tenía la base común con `sync_clone`, sin número de copia. Eso hace checkout, reset --hard y clean -fdx en la copia 0, aunque otra parte estuviera trabajando en ella. Lo mismo explica que FACT-26 empezara de cero.
+- **COPY-1:**
+  - `has_base` pregunta a GitHub con `GitHubGateway.has_file("qa/stack.json", ref="dev")` y no toca ninguna copia local.
+  - Solo la sesión de cada parte pone al día su copia, con su número.
+- APRENDIZAJE.md: punto 135.
+- Prueba: `test_nothing_in_the_queue_resets_a_copy_where_a_part_may_be_working` recorre el código de la cola y falla si llama a `sync_clone`.
+
 ## 0.98.0 — Si dev avanza durante la CI, se trae y se entrega otra vez
 FACT-35 tenía el visto bueno del PO y la CI en verde, pero FACT-36 entró en dev mientras esperaba. Su rama quedó atrás y GitHub no la fusionó («GraphQL: 5 of 5 required status checks are expected»). La parte se bloqueó por un «error interno». Es una carrera que trajeron las dos partes a la vez (PAR-1/PAR-2).
 - **PAR-3:**

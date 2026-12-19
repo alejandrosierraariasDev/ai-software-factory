@@ -163,3 +163,28 @@ def test_every_command_help_renders() -> None:
     for p in [parser, *subs.choices.values()]:
         with contextlib.redirect_stdout(io.StringIO()):
             p.format_help()
+
+
+def test_nothing_in_the_queue_resets_a_copy_where_a_part_may_be_working() -> None:
+    """0.99.0 (COPY-1): al llenar un hueco libre, la cola miraba si dev tenía la base común poniendo al día la
+    copia 0 (sync_clone hace reset y clean). Con dos partes a la vez, borró el trabajo de FACT-39, que se
+    subió vacía y empezó de cero. La cola solo pone al día la copia de la parte que va a trabajar (su
+    sesión, con su número de copia); todo lo demás se pregunta a GitHub."""
+    import ast
+    import inspect
+
+    from factory import cli
+    from factory.integrations.github import GitHubError, GitHubGateway
+
+    tree = ast.parse(inspect.getsource(cli.cmd_cola))
+    nested = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
+    resets = [n for n in nested if getattr(n.func, "id", getattr(n.func, "attr", "")) == "sync_clone"]
+    assert resets == [], "la cola no pone al día copias: lo hace la sesión de cada parte"
+
+    def gh(cmd: list[str]) -> str:
+        if "qa/stack.json?ref=dev" in cmd[2]:
+            return "qa/stack.json"
+        raise GitHubError("404")
+
+    assert GitHubGateway("o/r", exec=gh).has_file("qa/stack.json", ref="dev")
+    assert not GitHubGateway("o/r", exec=gh).has_file("qa/gates.json", ref="dev")
