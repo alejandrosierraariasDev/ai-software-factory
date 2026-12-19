@@ -360,6 +360,18 @@ class FakeRunner:
 SKILLS_DIR = Path(__file__).parent / "skills"
 SKILLED_ROLES = frozenset({"developer", "architect_fix"})
 HEARTBEAT = "/tmp/.factory-alive"  # HANG-2: se toca cada vez que el agente usa una herramienta
+
+
+def crash_clues(seen: dict[str, str]) -> str:
+    """CRASH-3 (0.100.0): lo último que vio el vigilante antes de que el contenedor se cayera."""
+    parts = []
+    if running := seen.get("running"):
+        parts.append(f"en marcha: {running}")
+    if disk := seen.get("disk"):
+        parts.append(f"disco temporal: {disk}")
+    return "; ".join(parts)
+
+
 IDLE_LIMIT_S = 15 * 60  # sin usar ninguna herramienta en este tiempo, el agente está colgado
 WATCH_EVERY_S = 60
 
@@ -398,6 +410,7 @@ class DockerClaudeRunner(ClaudeCodeRunner):
             self.docker,
             "run",
             "--rm",
+            "--init",  # CRASH-3 (0.100.0): un init recoge los procesos hijos; el cliente no es el PID 1
             "-i",
             "--network",
             self.network,
@@ -463,6 +476,12 @@ class DockerClaudeRunner(ClaudeCodeRunner):
         while not stop.wait(self.watch_every_s):
             if mem := self._docker_out("stats", "--no-stream", "--format", "{{.MemUsage}}", name):
                 seen["memory"] = mem
+            # CRASH-3 (0.100.0): FACT-40 se cayó 4 veces (139) sin mensaje. Qué corría y cuánto disco
+            # temporal quedaba en la última mirada, para que la próxima caída diga por qué.
+            if running := self._running(call):
+                seen["running"] = running[-600:]
+            if disk := self._docker_out("exec", name, "sh", "-c", "df -h /home/agent /tmp | tail -n 2"):
+                seen["disk"] = " | ".join(" ".join(line.split()) for line in disk.splitlines())
             ago = self._docker_out(
                 "exec", name, "sh", "-c", f"echo $(( $(date +%s) - $(stat -c %Y {HEARTBEAT}) ))"
             )
@@ -518,6 +537,8 @@ class DockerClaudeRunner(ClaudeCodeRunner):
             reason = exit_reason(proc.stdout, proc.stderr)
             if mem := seen.get("memory"):  # CRASH-2 (0.86.0): con cuánta memoria se cayó
                 reason += f" (memoria del contenedor: {mem}, límite {self.memory})"
+            if clues := crash_clues(seen):  # CRASH-3 (0.100.0)
+                reason += f"; {clues}"
             if proc.returncode == CRASH_CODE:
                 print(f"CRASH-2 {call.role} con {call.model}: {reason}", file=sys.stderr)
             if proc.returncode == CRASH_CODE and (fallback := CRASH_FALLBACK.get(call.model)):

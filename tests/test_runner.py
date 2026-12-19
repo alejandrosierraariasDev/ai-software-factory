@@ -174,3 +174,35 @@ def test_a_crash_says_how_much_memory_the_agent_was_using(monkeypatch) -> None: 
     with pytest.raises(AgentError) as err:
         runner.run(_docker_call(model="sin-repuesto"))
     assert "memoria del contenedor: 3.9GiB / 4GiB, límite 4g" in str(err.value)
+
+
+def test_a_crash_says_what_was_running_and_how_much_temporary_disk_was_left(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """CRASH-3 (0.100.0): FACT-40 se cayó 4 veces seguidas con 139 «sin mensaje del agente» y ~500 MB de
+    memoria: no había por dónde empezar. Ahora la caída dice qué corría y cuánto disco temporal quedaba, y el
+    contenedor arranca con un init que recoge los procesos hijos."""
+    import subprocess
+    import time
+
+    import pytest
+
+    from factory.agents.runner import AgentError, DockerClaudeRunner
+
+    def fake_run(cmd: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
+        if cmd[1] == "run":
+            assert "--init" in cmd
+            time.sleep(0.2)
+            return subprocess.CompletedProcess(cmd, 139, "", "")
+        if cmd[1] == "top":
+            return subprocess.CompletedProcess(cmd, 0, "ELAPSED COMMAND\n02:10 npx playwright test\n", "")
+        if cmd[1] == "exec" and "df" in cmd[-1]:
+            disk = "tmpfs 256M 250M 6M 98% /home/agent\ntmpfs 512M 1M 511M 1% /tmp\n"
+            return subprocess.CompletedProcess(cmd, 0, disk, "")
+        return subprocess.CompletedProcess(cmd, 0, "5\n", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    runner = DockerClaudeRunner()
+    runner.watch_every_s = 0.01
+    with pytest.raises(AgentError) as err:
+        runner.run(_docker_call(model="sin-repuesto"))
+    assert "en marcha: 02:10 npx playwright test" in str(err.value)
+    assert "disco temporal: tmpfs 256M 250M 6M 98% /home/agent" in str(err.value)
