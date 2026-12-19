@@ -199,3 +199,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Una prueba del QE que no se ejecuta vuelve al QE (0.101.0, RUN-1).** Si una prueba declarada no aparece en los resultados, la corrige quien la escribió.
 
 **Una prueba puede cubrir varios escenarios (0.102.0, TRACE-2).** Si todos son del mismo criterio, la estrategia del QE es válida.
+
+**Las rebanadas no recortan la entrega (0.103.0, SCOPE-1).** Cada parte se construye y se verifica con todos sus criterios, aunque la spec venga en rebanadas.
