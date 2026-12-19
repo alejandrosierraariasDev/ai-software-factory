@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.102.0 — Una prueba puede cubrir varios escenarios del mismo criterio
+Con la 0.101.0, FACT-40 volvió al QE para arreglar la prueba que no se ejecutaba. Al rehacer la estrategia, el QE citó «SC-RESP-1-1-1, SC-RESP-1-1-2, SC-RESP-1-1-3» en una prueba. La fábrica solo aceptaba un escenario por prueba, rechazó la estrategia dos veces («no pertenece a AC-RESP-1-1») y bloqueó la parte. Cubrir varios escenarios del mismo criterio con una prueba es legítimo.
+- **TRACE-2:**
+  - `SpecTrace.scenarios()` separa los escenarios citados.
+  - `verify_strategy` acepta varios si todos son del criterio citado, y lo esperado tiene que salir literalmente de alguno de ellos.
+  - `resolve_dispute` mira todos los escenarios citados.
+- APRENDIZAJE.md: punto 138.
+- Prueba: `test_one_test_may_cover_several_scenarios_of_the_same_criterion`, con varios escenarios válidos, uno ajeno y uno esperado que no sale de ninguno.
+
 ## 0.101.0 — Una prueba del QE que no se ejecuta vuelve al QE
 FACT-40 pasó 9 de 9 pruebas, pero REQ-RESP-5 quedó sin verificar: su prueba TC-REGR-1 (`tests/_qe_hidden/regresion_suite.spec.ts`) no salió en los resultados, ni pasada ni fallada, porque la suite no recoge ese fichero. El segundo QE pidió escalar (MERGE-8), la parte volvió al Developer y se bloqueó al agotar sus intentos, con «Último fallo:» vacío. El Developer no ve esa prueba.
 - **RUN-1:**

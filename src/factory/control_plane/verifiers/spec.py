@@ -180,12 +180,21 @@ def verify_strategy(strategy: QualityStrategy, spec: RequirementsSpecification) 
             v.append(Violation("trace_unknown_ac", tc.id, f"AC inexistente: {tr.acceptance_criterion}"))
             continue
         covered.add(ac.id)
-        sc = next((s for s in ac.scenarios if s.id == tr.scenario), None)
-        if sc is None:
+        own = {s.id: s for s in ac.scenarios}
+        if unknown := [s for s in tr.scenarios() if s not in own] or (
+            [] if tr.scenarios() else [tr.scenario]
+        ):
             v.append(
-                Violation("trace_unknown_scenario", tc.id, f"Escenario {tr.scenario} no pertenece a {ac.id}")
+                Violation(
+                    "trace_unknown_scenario", tc.id, f"Escenario {', '.join(unknown)} no pertenece a {ac.id}"
+                )
             )
             continue
+        cited = [own[s] for s in tr.scenarios()]
+        sc = next(
+            (s for s in cited if contains_literally(f"{s.given} {s.when} {s.then}", tr.expected_from_spec)),
+            cited[0],
+        )
         if not contains_literally(f"{sc.given} {sc.when} {sc.then}", tr.expected_from_spec):
             v.append(
                 Violation(
