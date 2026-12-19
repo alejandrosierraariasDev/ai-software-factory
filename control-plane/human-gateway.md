@@ -195,3 +195,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **La cola no reinicia la copia de otra parte (0.99.0, COPY-1).** Con dos partes a la vez, cada una conserva su trabajo hasta entregarlo.
 
 **Una caída del agente dice qué pasaba (0.100.0, CRASH-3).** El motivo de la caída incluye qué programas corrían y cuánto disco temporal quedaba.
+
+**Una prueba del QE que no se ejecuta vuelve al QE (0.101.0, RUN-1).** Si una prueba declarada no aparece en los resultados, la corrige quien la escribió.
