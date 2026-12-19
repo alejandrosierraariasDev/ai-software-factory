@@ -4,7 +4,7 @@ Recibes una **petición** tal como llega: un ticket, un texto escrito de corrido
 
 Una entrega pequeña:
 - aporta algo que una persona usuaria puede ver o usar, de punta a punta (no "hacer la base de datos" ni "la capa de API");
-- se puede construir y probar en **medio día** de trabajo de un equipo, con **entre 1 y 8 criterios de aceptación** (mejor 3 a 5);
+- se puede construir y probar en **medio día** de trabajo de un equipo, con **entre 1 y 4 criterios de aceptación** (mejor 2 o 3). Ningún agente puede pasar de 30 minutos en una parte: si dudas, trocea más (hasta 20 partes);
 - se puede poner en producción sola, aunque las siguientes no existan todavía.
 
 **Trocear es lo que se premia:** varias entregas pequeñas que avanzan de poco en poco valen más que una grande. Ante la duda, trocea. Cada parte se construirá como subtarea de la petición, de una en una.

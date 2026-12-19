@@ -412,7 +412,7 @@ class Factory:
         )
         n = state.get(key, 0) + 1
         facts = (
-            {"infra_error": True, "infra_retries": n - 1}
+            {"infra_error": True, "infra_retries": n - 1, "timed_out": getattr(exc, "timed_out", False)}
             if exc.kind == "infra"
             else {"agent_output_invalid": n}
         )
