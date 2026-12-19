@@ -1012,3 +1012,31 @@ def test_what_fails_the_pre_pr_check_goes_back_before_the_po_spends_a_round(
     events = [e for e in f.registry.events("CALC-1") if e["kind"] == "preflight"]
     assert [e["data"].get("early") for e in events] == [True, True, None]
     assert events[-1]["data"]["reused"] == checked[1]
+
+
+def test_a_qe_test_that_never_ran_goes_back_to_the_qe_not_the_developer(repo: Path, tmp_path: Path) -> None:
+    """0.101.0 (RUN-1): en FACT-40 la prueba TC-REGR-1 (un `.spec.ts` que la suite no recoge) no salió en
+    los resultados, ni pasada ni fallada. Su requisito quedó sin verificar, el segundo QE pidió escalar y la
+    parte volvió al Developer hasta agotar sus intentos. El Developer no ve esa prueba: la arregla el QE."""
+    lost = HIDDEN_TESTS.split("def test_tc_calc_2_tipo")[0]  # TC-CALC-2 declarada, pero no se ejecuta
+    unrun = STRATEGY.model_copy(
+        update={"test_files": [HiddenTestFile(path="test_calc_hidden.py", content=lost)]}
+    )
+    seen: list[str] = []
+
+    def qe_fixes(call: AgentCall) -> StrategyOutput:
+        seen.append(call.prompt)
+        return STRATEGY
+
+    escalate = VerifierOutput(recommendation="ESCALATE", reasoning="TC-CALC-2 no aparece en los resultados")
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE)],
+        "qe_strategy": [unrun, qe_fixes],
+        "qe_verifier": [escalate, PASS],
+        "qe_verifier_2": [escalate],
+    }
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert [c.role for c in runner.calls].count("developer") == 1
+    assert "NO SE EJECUTARON" in seen[0] and "TC-CALC-2" in seen[0]

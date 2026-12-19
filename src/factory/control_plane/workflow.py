@@ -141,6 +141,7 @@ class SliceState(TypedDict, total=False):
 
 MAX_DEV_MOVED = 3  # PAR-3: veces que se trae dev y se entrega otra vez porque otra parte entró antes
 MAX_SYNC_ATTEMPTS = 2  # SYNC-1: veces que el Arquitecto resuelve conflictos con dev en un item
+NOT_COLLECTED = "no llegó a ejecutarse: el ejecutor de pruebas no la recogió"  # RUN-1 (0.101.0)
 SUITE_NOT_RUN = "los tests no llegaron a ejecutarse"  # lo escribe el arnés de caja negra (SUITE-1)
 MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas porque el verificador culpa al test
 APP_TESTS_REQUESTS = 2  # ACCEPT-5: veces que el QE puede añadir pruebas en la app por un rechazo del PO
@@ -796,6 +797,17 @@ class Factory:
                 "límite.\n"
                 f"{self._dump(skipped[:3])}"
             )
+        elif (skipped := state.get("skipped_tests")) and any(
+            str(t.get("detail") or "").startswith(NOT_COLLECTED) for t in skipped
+        ):  # RUN-1 (0.101.0)
+            prompt += (
+                "\n\n# Estas pruebas tuyas NO SE EJECUTARON: no salen en los resultados, ni pasadas ni "
+                "falladas. El ejecutor de pruebas no recoge su fichero. Comprueba qué nombres y carpetas "
+                "busca (por ejemplo `*.test.ts` en la configuración de vitest, o `test_*.py` en pytest) y "
+                "pon la prueba donde y como se recoja. No es fallo del código: el Developer no ve tus "
+                "pruebas.\n"
+                f"{self._dump(skipped)}"
+            )
         elif skipped := state.get("skipped_tests"):  # SKIP-1 (0.71.0)
             prompt += (
                 "\n\n# Estas pruebas tuyas se OMITEN (skipped) y dejan su requisito sin verificar. "
@@ -1239,17 +1251,30 @@ class Factory:
             return []
         return [{"test_id": t.test_id, "detail": t.detail} for t in errors]
 
-    @staticmethod
-    def _skipped_only(report: QualityEvidenceReport) -> list[dict[str, Any]]:
-        """Pruebas omitidas cuando son lo único que impide verificar (sin fallos ni errores). SKIP-1."""
+    def _skipped_only(self, report: QualityEvidenceReport) -> list[dict[str, Any]]:
+        """Pruebas omitidas cuando son lo único que impide verificar (sin fallos ni errores). SKIP-1.
+        RUN-1 (0.101.0): también las que la estrategia declara y no salen en los resultados, ni pasadas ni
+        falladas: el ejecutor no las recogió (FACT-40: un `.spec.ts` que la suite no busca). Las arregla el
+        QE; el Developer no las ve y gastó sus intentos en balde."""
         p = report.payload
         if any(r.status == "VERIFIED_FAILED" for r in p.requirement_results):
             return []
-        if not any(r.status == "NOT_VERIFIED" for r in p.requirement_results):
+        unverified = {r.requirement_id for r in p.requirement_results if r.status == "NOT_VERIFIED"}
+        if not unverified:
             return []
         if any(t.outcome in ("failed", "error") for t in p.test_results):
             return []
-        return [{"test_id": t.test_id, "detail": t.detail} for t in p.test_results if t.outcome == "skipped"]
+        found = [{"test_id": t.test_id, "detail": t.detail} for t in p.test_results if t.outcome == "skipped"]
+        ran = {t.test_id for t in p.test_results}
+        try:
+            cases = self._strategy().payload.test_cases
+        except Exception:  # noqa: BLE001 - sin estrategia guardada no hay nada que comparar
+            cases = []
+        return found + [
+            {"test_id": c.id, "detail": f"{NOT_COLLECTED} ({c.path})"}
+            for c in cases
+            if c.id not in ran and unverified & set(c.requirement_ids)
+        ]
 
     def second_verification(self, state: SliceState) -> SliceState:
         # Otro QE: sesión nueva y otro modelo, sin ver el primer informe.
