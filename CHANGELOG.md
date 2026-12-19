@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.100.0 — Una caída del agente dice qué pasaba
+FACT-40 se cayó 4 veces seguidas en 7 minutos. El Developer, con Opus, terminaba con código 139, «sin mensaje del agente» y unos 500 MB de memoria. Después el Arquitecto terminó con 143. Antes de esto, las caídas 139 se achacaban a Fable (CRASH-1), pero ahora pasan también con Opus. No había ninguna pista de por dónde empezar.
+- **CRASH-3:**
+  - El vigilante apunta cada minuto qué corre en el contenedor (`docker top`) y cuánto disco temporal queda en /home/agent y /tmp. Si el contenedor se cae, el motivo lo incluye (`crash_clues`).
+  - El contenedor arranca con `--init`, que recoge los procesos hijos; el cliente de Claude Code deja de ser el PID 1.
+- APRENDIZAJE.md: punto 136.
+- Prueba: `test_a_crash_says_what_was_running_and_how_much_temporary_disk_was_left`.
+
 ## 0.99.0 — La cola no reinicia la copia de una parte que trabaja
 FACT-39 tenía 8 de 8 requisitos en verde y el visto bueno del PO, pero al abrir su PR GitHub dijo «No commits between dev and feature/FACT-39». Su commit nunca llegó a GitHub. Al reintentarse empezó desde el análisis y perdió todo el trabajo. La causa: al llenar el hueco que deja una parte terminada (PAR-2), la cola miraba si dev tenía la base común con `sync_clone`, sin número de copia. Eso hace checkout, reset --hard y clean -fdx en la copia 0, aunque otra parte estuviera trabajando en ella. Lo mismo explica que FACT-26 empezara de cero.
 - **COPY-1:**
