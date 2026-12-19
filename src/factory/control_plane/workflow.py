@@ -95,6 +95,7 @@ class SliceState(TypedDict, total=False):
     app_tests_requests: int
     test_fixes: int  # FIX-11 (0.60.0)
     sync_attempts: int  # SYNC-1 (0.63.0)
+    dev_moved: int  # PAR-3 (0.98.0)
     blind: list[dict[str, Any]]
     blind_at: str
     next: str
@@ -138,6 +139,7 @@ class SliceState(TypedDict, total=False):
     architect_escalation: str  # lo último que el Architect pasó al orquestador (HELP-2, 0.36.0)
 
 
+MAX_DEV_MOVED = 3  # PAR-3: veces que se trae dev y se entrega otra vez porque otra parte entró antes
 MAX_SYNC_ATTEMPTS = 2  # SYNC-1: veces que el Arquitecto resuelve conflictos con dev en un item
 SUITE_NOT_RUN = "los tests no llegaron a ejecutarse"  # lo escribe el arnés de caja negra (SUITE-1)
 MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas porque el verificador culpa al test
@@ -1496,6 +1498,17 @@ class Factory:
                 )
                 return self._after_ci_failure(state, pre, head)
         out = self.pub.deliver(self.config.item, head_sha=head, events=self.registry.events(self.config.item))
+        if (
+            out.status == "behind"
+        ):  # PAR-3 (0.98.0): otra parte entró en dev; se trae dev y se entrega otra vez
+            n = state.get("dev_moved", 0) + 1
+            self._event("dev_moved", "orchestrator", n=n, pr=out.pr)
+            if n > MAX_DEV_MOVED:
+                return {
+                    "next": "escalate",
+                    "escalation_reason": f"PAR-3: dev avanzó {n} veces durante la entrega",
+                }
+            return self.merge({**state, "dev_moved": n})
         if out.status == "merged":
             self._event("merged", "orchestrator", sha=out.sha, pr=out.pr)
             if out.metrics:
@@ -2061,6 +2074,7 @@ RESUME_RESETS: dict[str, int] = {
     "app_tests_requests": 0, "test_fixes": 0,  # 0.62.0 (RESUME-3): cupo nuevo también al QE
     "invalid_outputs": 0, "infra_failures": 0,  # 0.76.0 (COUNT-1)
     "sync_attempts": 0, "strategy_attempts": 0,  # 0.77.0 (LEARN-2): los encontró la prueba
+    "dev_moved": 0,  # 0.98.0 (PAR-3)
 }  # fmt: skip
 # Se conservan a propósito: fases que no se repiten al reanudar (round, stack_attempts marca que ya hay
 # base), la cuenta del Arquitecto (ARCH-1 suma una por reanudación), la versión del flujo y el resultado

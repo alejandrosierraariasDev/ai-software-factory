@@ -189,3 +189,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Menos Fable, menos intentos (0.95.0, COST-1 y BLOCK-1).** El Arquitecto que programa usa Opus y hace un intento por vuelta. Fable solo da la segunda opinión cuando el QE duda. `factory analisis` cuenta cada bloqueo por su causa real.
 
 **Una cifra de datos vivos no se fija (0.96.0, LIVE-1).** Si citas un dato en una petición o guía, la fábrica lo toma como ejemplo. Las pruebas lo comparan con los datos que sirve la app, porque el INE lo actualiza.
+
+**Si dev avanza durante la CI, se entrega otra vez (0.98.0, PAR-3).** Cuando otra parte entra antes, la fábrica trae los cambios y vuelve a entregar sola.
