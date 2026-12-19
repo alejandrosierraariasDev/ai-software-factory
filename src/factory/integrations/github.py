@@ -126,6 +126,14 @@ class GitHubGateway:
         rollup = (json.loads(raw or "{}") or {}).get("statusCheckRollup") or []
         return [_bucket(c) for c in rollup]
 
+    def has_file(self, path: str, *, ref: str) -> bool:
+        """COPY-1 (0.99.0): si el fichero está en la rama, sin tocar ninguna copia local."""
+        try:
+            self.exec(["gh", "api", f"repos/{self.repo}/contents/{path}?ref={ref}", "--jq", ".path"])
+        except GitHubError:
+            return False
+        return True
+
     def behind(self, pr: str) -> bool:
         """PAR-3 (0.98.0): dev tiene commits que la rama de la PR no tiene."""
         state = self.exec(
