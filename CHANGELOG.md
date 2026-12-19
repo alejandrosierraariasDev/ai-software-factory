@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.101.0 — Una prueba del QE que no se ejecuta vuelve al QE
+FACT-40 pasó 9 de 9 pruebas, pero REQ-RESP-5 quedó sin verificar: su prueba TC-REGR-1 (`tests/_qe_hidden/regresion_suite.spec.ts`) no salió en los resultados, ni pasada ni fallada, porque la suite no recoge ese fichero. El segundo QE pidió escalar (MERGE-8), la parte volvió al Developer y se bloqueó al agotar sus intentos, con «Último fallo:» vacío. El Developer no ve esa prueba.
+- **RUN-1:**
+  - `_skipped_only` cuenta también las pruebas que la estrategia declara y que no salen en los resultados, cuando su requisito queda sin verificar y no falla nada más.
+  - Esas pruebas van al QE con su fichero (`NOT_COLLECTED`).
+  - El encargo del QE le dice que el ejecutor no recoge el fichero y que revise qué nombres y carpetas busca.
+- APRENDIZAJE.md: punto 137.
+- Prueba: `test_a_qe_test_that_never_ran_goes_back_to_the_qe_not_the_developer`.
+
 ## 0.100.0 — Una caída del agente dice qué pasaba
 FACT-40 se cayó 4 veces seguidas en 7 minutos. El Developer, con Opus, terminaba con código 139, «sin mensaje del agente» y unos 500 MB de memoria. Después el Arquitecto terminó con 143. Antes de esto, las caídas 139 se achacaban a Fable (CRASH-1), pero ahora pasan también con Opus. No había ninguna pista de por dónde empezar.
 - **CRASH-3:**
