@@ -203,3 +203,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Las rebanadas no recortan la entrega (0.103.0, SCOPE-1).** Cada parte se construye y se verifica con todos sus criterios, aunque la spec venga en rebanadas.
 
 **Ningún agente pasa de 30 minutos y las partes son más pequeñas (0.104.0, TIME-1 y SMALL-1).** Decisión de la persona: cada llamada dura como mucho 30 minutos y cada parte tiene 4 criterios como mucho.
+
+**Una parte pendiente demasiado grande se vuelve a trocear (0.105.0, RESPLIT-1).** La parte vieja queda sustituida y se cierra sola cuando terminan sus trozos.

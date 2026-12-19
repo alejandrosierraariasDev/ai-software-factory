@@ -802,3 +802,27 @@ def test_an_error_releasing_one_story_does_not_stop_the_queue() -> None:
     q.tick()  # las dos partes en pre: el paso a producción rompe, pero la vuelta termina
     assert NEEDS_HUMAN in jira.labels_of(parent) and jira.status(parent) != "Finalizada"
     assert "GIT-3" in jira.comments[parent][-1]
+
+
+def test_an_unstarted_part_bigger_than_the_limit_is_split_again() -> None:
+    """0.105.0 (RESPLIT-1, decisión de la persona): FACT-44..53 se trocearon con la regla vieja (5-7
+    criterios). Una parte sin empezar que pasa de MAX_CRITERIA se vuelve a trocear; la vieja no se construye
+    y se cierra sola cuando acaban sus trozos, y quien dependía de ella sigue esperando hasta entonces."""
+    from factory.control_plane.queue import REPLACED
+
+    jira = FakeJira()
+    parent = jira.add("Web de datos", labels=(SPLIT,))
+    seven = "Criterios de aceptación:\n" + "\n".join(f"{n}. c{n}" for n in range(1, 8))
+    big = jira.add("Parte grande", seven, labels=(TRIAGED, f"parte-de-{parent}"))
+    after = jira.add(
+        "Depende de la grande", f"1. c1\n\nDepende de: {big}", labels=(TRIAGED, f"parte-de-{parent}")
+    )
+    out = TriageOutput(single=False, slices=[_slice("Trozo A", 4), _slice("Trozo B", 3, deps=[0])])
+    q, built = _queue(jira, [out])
+    q.tick()
+    assert REPLACED in jira.labels_of(big)
+    assert built == ["FACT-4"] and depends_on(jira.issues["FACT-5"]) == ["FACT-4"]
+    q.tick()
+    assert built == ["FACT-4", "FACT-5"] and jira.status(big) != "Finalizada"
+    q.tick()  # acabados sus trozos, la vieja se cierra y lo que dependía de ella ya se construye
+    assert jira.status(big) == "Finalizada" and built == ["FACT-4", "FACT-5", after]

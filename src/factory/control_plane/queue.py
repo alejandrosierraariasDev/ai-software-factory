@@ -56,6 +56,13 @@ TRIAGED = "fabrica-triada"
 SPLIT = "fabrica-troceada"
 REQUEST = "fabrica-peticion"
 PART_OF = "parte-de-"
+# RESPLIT-1 (0.105.0): una parte sin empezar más grande que rules.MAX_CRITERIA se vuelve a trocear. La vieja
+# queda «sustituida»: no se construye y se cierra sola cuando terminan sus trozos (quien dependía de ella
+# sigue esperando a que acaben, sin tocar su descripción).
+REPLACED = "sustituida"
+RESPLIT_OF = "troceo-de-"
+RESPLIT_TRIED = "troceo-intentado"
+_CRITERION = re.compile(r"^\d+\. ", re.M)
 _DEPENDS = re.compile(r"^Depende de: (.+)$", re.M)
 
 Event = Callable[[str, str, dict[str, Any]], None]
@@ -171,7 +178,7 @@ class WorkQueue:
             if not base and TRIAGED in _labels(issue):
                 # Sin base común solo vale la primera historia lista; si espera a alguien, no hay otra.
                 return None if NEEDS_HUMAN in _labels(issue) or issue["key"] in skip else issue
-            if issue["key"] in skip or NEEDS_HUMAN in _labels(issue):
+            if issue["key"] in skip or NEEDS_HUMAN in _labels(issue) or REPLACED in _labels(issue):
                 continue
             deps = depends_on(issue)
             done = self._status(deps)
@@ -367,6 +374,82 @@ class WorkQueue:
             key, "El troceado no cumple las reglas tras dos intentos:\n- " + "\n- ".join(feedback)
         )
 
+    # ------------------------------------------------------------------ RESPLIT-1: partes demasiado grandes
+    def _too_big(self, issue: dict[str, Any]) -> bool:
+        """Una parte troceada con la regla vieja (FACT-44..53: 5-7 criterios) y que nadie ha empezado."""
+        labels = _labels(issue)
+        if not any(x.startswith(PART_OF) for x in labels) or labels & {REPLACED, RESPLIT_TRIED, NEEDS_HUMAN}:
+            return False
+        if _category(issue) != "new" or self.worked(issue["key"]) > 0:
+            return False
+        text = adf_text(self.jira.full_issue("po", issue["key"]).get("fields", {}).get("description"))
+        return len(_CRITERION.findall(text)) > rules.MAX_CRITERIA
+
+    def resplit(self, issue: dict[str, Any]) -> TickResult:
+        key = issue["key"]
+        full = self.jira.full_issue("po", key)
+        labels = _labels(full)
+        parent = next(x[len(PART_OF) :] for x in labels if x.startswith(PART_OF))
+        criteria = len(_CRITERION.findall(adf_text(full.get("fields", {}).get("description"))))
+        feedback = [f"RESPLIT-1: esta parte tiene {criteria} criterios y el máximo es {rules.MAX_CRITERIA}: "
+                    "trocéala en partes más pequeñas sin perder ningún criterio"]  # fmt: skip
+        for _attempt in range(2):
+            try:
+                out = self._triage_call(key, issue_sources(full, self.jira), feedback)
+            except AgentError:
+                break
+            d = rules.triage_gate(
+                single=out.single,
+                slices=[(s.title, len(s.acceptance_criteria), s.depends_on) for s in out.slices],
+                open_questions=len(out.open_questions),
+            )
+            self.event(key, "resplit", {"role": "orchestrator", "outcome": d.outcome, "rule_id": d.rule_id,
+                                        "reasons": list(d.reasons), "slices": len(out.slices)})  # fmt: skip
+            if d.outcome == "allow" and len(out.slices) > 1:
+                return self._replace(full, parent, out)
+            feedback = [*feedback[:1], *d.reasons, "hacen falta al menos dos partes"]
+        self.jira.labels("po", key, add=(RESPLIT_TRIED,))  # se construye tal cual: no se insiste
+        self._say(key, "No se pudo volver a trocear esta parte: se construye tal cual.")
+        return TickResult("skipped", key)
+
+    def _replace(self, issue: dict[str, Any], parent: str, out: outputs.TriageOutput) -> TickResult:
+        key = issue["key"]
+        priority = (issue.get("fields", {}).get("priority") or {}).get("name")
+        before = depends_on(issue)
+        created: list[str] = []
+        for s in out.slices:
+            deps = [created[d] for d in s.depends_on] or before
+            body = (
+                f"Parte de {parent} (troceo de {key}).\n\n{s.story}\n\nCriterios de aceptación:\n"
+                + "\n".join(f"{n}. {c}" for n, c in enumerate(s.acceptance_criteria, 1))
+                + (f"\n\nDepende de: {', '.join(deps)}" if deps else "")
+            )
+            new = self.jira.create_issue(
+                "po", s.title, body, item=parent, priority=priority, issue_type=SUBTASK, parent=parent,
+                labels=(TRIAGED, f"{PART_OF}{parent}", f"{RESPLIT_OF}{key}"),
+            )  # fmt: skip
+            created.append(str(new["key"]))
+        self.jira.labels("po", key, add=(REPLACED,))
+        self._move(key, tablero.TODO, note=f"sustituida por {', '.join(created)} (partes de "
+                   f"{rules.MAX_CRITERIA} criterios como mucho): se cierra sola cuando terminen")  # fmt: skip
+        self.event(key, "resplit_done", {"role": "orchestrator", "created": created})
+        self.log(f"{key}: vuelta a trocear en {', '.join(created)}")
+        return TickResult("split", key, detail=", ".join(created))
+
+    def close_replaced(self) -> list[str]:
+        old = self.jira.search(
+            "po", f'project = "{self.project}" AND labels = {REPLACED} AND statusCategory != Done', "labels"
+        )
+        closed: list[str] = []
+        for issue in old:
+            parts = self.jira.search(
+                "po", f'project = "{self.project}" AND labels = "{RESPLIT_OF}{issue["key"]}"', "status"
+            )
+            if parts and all(_done(x) for x in parts):
+                self._move(issue["key"], tablero.DONE, note=f"hecha en {', '.join(x['key'] for x in parts)}")
+                closed.append(issue["key"])
+        return closed
+
     def _split(self, issue: dict[str, Any], out: outputs.TriageOutput) -> TickResult:
         key = issue["key"]
         priority = (issue.get("fields", {}).get("priority") or {}).get("name")
@@ -402,6 +485,7 @@ class WorkQueue:
     # ------------------------------------------------------------------ una vuelta
     def tick(self) -> TickResult:
         self.retry_on_new_version()
+        self.close_replaced()
         closed = self.close_parents()
         # El buscador de Jira va atrasado: lo tratado en esta pasada no se repite, y antes de construir
         # se lee el ticket directamente (si ya espera a una persona o está en pausa, se salta).
@@ -412,6 +496,9 @@ class WorkQueue:
                 return TickResult("closed_parents" if closed else "idle", detail=", ".join(closed))
             key = issue["key"]
             handled.add(key)
+            if self._too_big(issue):
+                self.resplit(issue)
+                continue
             if TRIAGED not in _labels(issue):
                 started = self.clock()
                 try:
@@ -440,7 +527,7 @@ class WorkQueue:
             if issue is None:
                 break
             seen.add(issue["key"])
-            if TRIAGED in _labels(issue):
+            if TRIAGED in _labels(issue) and not self._too_big(issue):
                 found.append(issue["key"])
         return found
 
