@@ -126,6 +126,24 @@ class GitHubGateway:
         rollup = (json.loads(raw or "{}") or {}).get("statusCheckRollup") or []
         return [_bucket(c) for c in rollup]
 
+    def behind(self, pr: str) -> bool:
+        """PAR-3 (0.98.0): dev tiene commits que la rama de la PR no tiene."""
+        state = self.exec(
+            [
+                "gh",
+                "pr",
+                "view",
+                pr,
+                "--repo",
+                self.repo,
+                "--json",
+                "mergeStateStatus",
+                "-q",
+                ".mergeStateStatus",
+            ]
+        )
+        return state.strip() == "BEHIND"
+
     def ci_green(self, pr: str) -> bool:
         """RELEASE-12 (0.94.0): la publicación en Pages tampoco cuenta aquí, igual que al esperar la CI
         (RELEASE-9). FACT-25 tenía todas sus gates en verde y no pasaba a producción por un fallo pasajero de

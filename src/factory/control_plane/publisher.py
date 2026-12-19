@@ -18,10 +18,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
-from factory.integrations.github import GitHubGateway, pr_body
+from factory.integrations.github import GitHubError, GitHubGateway, pr_body
 from factory.workspace import GitWorkspace
 
-Status = Literal["merged", "ci_failed", "blocked"]
+Status = Literal["merged", "ci_failed", "blocked", "behind"]  # behind: PAR-3 (0.98.0)
 
 
 @dataclass(frozen=True)
@@ -61,6 +61,10 @@ PRODUCT_CHECKS = ("gitflow", "stack declarado", "plan de gates íntegro")
 # herramienta no pudo medir (p. ej. opengrep sin poder bajar sus reglas: «código 7»), la gate sale «sin
 # evidencia» y no es culpa del código: FACT-20 volvió al Arquitecto por eso. Se relanza la CI una vez.
 TOOL_METRICS = ("vulnerabilities_high_critical", "secrets_found", "sbom_generated", "license_violations")
+
+
+# Lo que responde GitHub al fusionar una rama que dev ha dejado atrás (PAR-3).
+BEHIND_MESSAGES = ("required status checks are expected", "is not up to date", "Head branch was modified")
 
 
 def tool_flake(gates: Iterable[str]) -> bool:
@@ -135,7 +139,17 @@ class GitHubPublisher:
                 product_problem=product_problem,
             )
         metrics = self.github.gate_metrics(checks)
-        self.github.merge(pr, head, "dev", head_sha=head_sha, gate_allows=True)
+        # PAR-3 (0.98.0): con dos partes a la vez, la otra puede entrar en dev mientras esta espera su CI.
+        # La rama queda atrás y GitHub no la fusiona («5 of 5 required status checks are expected»). Se
+        # avisa para que la fábrica traiga dev y vuelva a entregar, en vez de bloquear (FACT-35).
+        if self.github.behind(pr):
+            return DeliveryOutcome("behind", detail="dev avanzó mientras se esperaba la CI", pr=pr)
+        try:
+            self.github.merge(pr, head, "dev", head_sha=head_sha, gate_allows=True)
+        except GitHubError as e:
+            if not any(m in str(e) for m in BEHIND_MESSAGES):
+                raise
+            return DeliveryOutcome("behind", detail=str(e)[:200], pr=pr)
         self._git("fetch", "--prune", "origin")
         self._git("checkout", "-B", "dev", "origin/dev")
         return DeliveryOutcome("merged", pr=pr, sha=self._git("rev-parse", "HEAD"), metrics=metrics)
