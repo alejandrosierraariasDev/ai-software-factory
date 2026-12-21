@@ -17,6 +17,7 @@ import tempfile
 from pathlib import Path
 
 from factory.quality import standalone_evaluator as ev
+from factory.quality.ratchet import RATCHETS
 
 PHASES = ("F1", "F2")
 TIMEOUT_S = 1500
@@ -50,6 +51,7 @@ def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = Non
                         return None  # la fase misma rompe: puede ser el entorno; que lo diga la CI
             metrics = ev.load_metrics(str(p) for p in sorted((work / "metrics").glob("*.json")))
             plan = json.loads((work / "qa" / "gates.json").read_text(encoding="utf-8"))
+            plan["ratchets"] = [r.model_dump() for r in RATCHETS]  # MUT-1: los vigentes de la fábrica
             baseline_file = work / "qa" / "baseline.json"
             baseline = (
                 json.loads(baseline_file.read_text(encoding="utf-8")) if baseline_file.is_file() else {}
