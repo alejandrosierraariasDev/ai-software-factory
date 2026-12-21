@@ -367,9 +367,12 @@ def test_every_counter_is_reset_on_resume_or_kept_on_purpose() -> None:
     assert not set(RESUME_RESETS) & RESUME_KEEPS
 
 
-def test_blocked_on_qe_test_faults_resumes_with_the_qe(repo: Path, tmp_path: Path) -> None:
-    """0.83.0 (RESUME-4): FACT-23 se bloqueó con todos los fallos en las pruebas del QE y, con cada versión
-    nueva, se reanudaba con el Arquitecto (1 h cada vez) sobre un código que estaba bien."""
+def test_the_qe_fixes_its_tests_at_most_twice_per_part_even_after_unblocking(
+    repo: Path, tmp_path: Path
+) -> None:
+    """LIGHT-2 (0.108.0, decisión de la persona): en FACT-43 el QE corrigió sus pruebas 10 veces, porque
+    cada desbloqueo le reponía el cupo (RESUME-4 lo reanudaba con el QE). El cupo es por parte: agotado,
+    se reanuda con el código y el QE no vuelve a corregir."""
     from factory.contracts.models import Behavior, EvidenceFinding
     from tests.conftest import BUGGY_CODE
     from tests.test_workflow_e2e import STRATEGY, VerifierOutput
@@ -394,6 +397,7 @@ def test_blocked_on_qe_test_faults_resumes_with_the_qe(repo: Path, tmp_path: Pat
     second = FakeRunner({"qe_strategy": [STRATEGY] * 3, "qe_verifier": [PASS] * 3, "developer": [],
                          "po_acceptance": base_script()["po_acceptance"]})  # fmt: skip
     Factory(second, registry, ws, cfg).run(checkpointer=saver)
-    assert second.calls and second.calls[0].role == "qe_strategy"
-    assert "el localizador solo encuentra 2" in second.calls[0].prompt
-    assert "RESUME-4" in str(registry.events("CALC-1"))
+    first_fixes = sum(c.role == "qe_strategy" for c in first.calls) - 1  # la primera no es corrección
+    assert first_fixes == 2
+    assert second.calls and all(c.role != "qe_strategy" for c in second.calls)
+    assert "RESUME-4" not in str(registry.events("CALC-1"))

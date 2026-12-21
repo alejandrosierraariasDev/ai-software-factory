@@ -561,8 +561,9 @@ def test_escalated_story_is_retried_alone_with_a_new_factory_version() -> None:
     assert any("reintento con la versión 1.1.0 (antes 1.0.0)" in c for c in jira.comments[key])
 
 
-def test_watchdog_unblocks_after_half_an_hour_at_most_twice_per_version() -> None:
-    """Vigilante: más de 30 min bloqueada con la misma versión → el orquestador la desbloquea (máx. 2 veces).
+def test_watchdog_unblocks_after_ten_minutes_at_most_twice_per_version() -> None:
+    """Vigilante: más de 10 min bloqueada (LIGHT-4, 0.108.0) con la misma versión → el orquestador la
+    desbloquea (máx. 2 veces).
     UNBLOCK-2 (0.78.0): antes eran 2 h; en FACT-16 cada bloqueo costaba 2 h de espera."""
     from factory.control_plane.queue import MAX_AUTO_UNBLOCKS, STUCK_S
 
@@ -587,14 +588,14 @@ def test_watchdog_unblocks_after_half_an_hour_at_most_twice_per_version() -> Non
     q.diagnose = lambda k: "EX-07: el contenedor terminó con 1"
     assert q.tick().action == "escalated"
     clock[0] += STUCK_S - 60
-    assert STUCK_S == 30 * 60
-    assert q.tick().action == "idle"  # aún no han pasado 30 min
+    assert STUCK_S == 10 * 60
+    assert q.tick().action == "idle"  # aún no han pasado 10 min
     for n in range(MAX_AUTO_UNBLOCKS):
         clock[0] += STUCK_S + 60
         assert q.tick().action == "escalated" and len(built) == n + 2  # desbloqueada y reintentada
     clock[0] += STUCK_S + 60
     assert q.tick().action == "idle" and NEEDS_HUMAN in jira.labels_of(key)  # agotados: espera versión
-    assert any("desbloqueo automático tras 30 min" in c for c in jira.comments[key])
+    assert any("desbloqueo automático tras 10 min" in c for c in jira.comments[key])
     assert q.next_wake() is None  # WAKE-1: agotados, no hay a qué hora despertar
 
 

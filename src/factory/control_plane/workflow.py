@@ -104,6 +104,7 @@ class SliceState(TypedDict, total=False):
     app_tests_needed: list[str]  # ACCEPT-5 (0.57.0): criterios sin prueba contra la app desplegada
     app_tests_requests: int
     test_fixes: int  # FIX-11 (0.60.0)
+    quality_only: bool  # LIGHT-3 (0.108.0): el arreglo es solo de estilo, cobertura o mutación
     sync_attempts: int  # SYNC-1 (0.63.0)
     dev_moved: int  # PAR-3 (0.98.0)
     blind: list[dict[str, Any]]
@@ -153,7 +154,14 @@ MAX_DEV_MOVED = 3  # PAR-3: veces que se trae dev y se entrega otra vez porque o
 MAX_SYNC_ATTEMPTS = 2  # SYNC-1: veces que el Arquitecto resuelve conflictos con dev en un item
 NOT_COLLECTED = "no llegó a ejecutarse: el ejecutor de pruebas no la recogió"  # RUN-1 (0.101.0)
 SUITE_NOT_RUN = "los tests no llegaron a ejecutarse"  # lo escribe el arnés de caja negra (SUITE-1)
-MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas porque el verificador culpa al test
+MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas; LIGHT-2 (0.108.0): por parte
+# LIGHT-1 (0.108.0): FACT-43 gastó 16 $ en 10 correcciones del QE con Opus
+QE_FIX_MODEL = rules.MODEL_LADDER[0]
+# LIGHT-3 (0.108.0): gates que no miden lo que hace la app
+QUALITY_ONLY = (
+    "lint_errors", "max_cyclomatic_complexity", "max_cognitive_complexity", "duplication_ratio", "coverage",
+    "mutation",
+)  # fmt: skip
 APP_TESTS_REQUESTS = 2  # ACCEPT-5: veces que el QE puede añadir pruebas en la app por un rechazo del PO
 
 
@@ -856,7 +864,8 @@ class Factory:
                 f"{self._dump(needed)}"
             )
         try:
-            res = self._call("qe_strategy", prompt)
+            # LIGHT-1 (0.108.0, decisión de la persona): corregir sus pruebas lo hace el QE con Sonnet
+            res = self._call("qe_strategy", prompt, model=QE_FIX_MODEL if state.get("fixing_tests") else None)
         except AgentError as exc:
             return {"strategy_attempts": n, **self._agent_failure(state, exc, "strategy")}
         assert isinstance(res.output, outputs.StrategyOutput)
@@ -1123,8 +1132,15 @@ class Factory:
             }
         lesson = getattr(o, "lesson", "").strip() if takeover else ""
         self._start_preflight(head)
+        # LIGHT-3 (0.108.0, decisión de la persona): si solo se arreglaba estilo, cobertura o mutación sobre
+        # una entrega que el QE ya aprobó, se vuelve a la prueba previa sin repetir la caja negra (~15 min
+        # por vuelta en FACT-43). Lo que haga la app lo vuelve a comprobar la CI al integrar.
+        nxt_step = "acceptance" if state.get("quality_only") else "verify"
+        if nxt_step == "acceptance":
+            self._event("quality_only_fix", "orchestrator", rule="LIGHT-3", sha=head)
         return {
-            **helped, "attempt": attempt, "head_sha": head, "next": "verify", "second_opinion": None,
+            **helped, "attempt": attempt, "head_sha": head, "next": nxt_step, "second_opinion": None,
+            "quality_only": False,
             "discarded": None, **({"architect_lesson": lesson} if lesson else {}),
             "submission_problems": [],
         }  # fmt: skip
@@ -1680,6 +1696,15 @@ class Factory:
             state, behaviors, source="ci", key="previous_ci", reason=out.detail, attempt=ci_round
         )
         fresh: SliceState = {"attempt": 0} if nxt.get("next") == "implement" else {}
+        names = [f.removeprefix("trinquete ").split(":")[0].split()[0] for f in failures]
+        qe_passed = self._qe_passed()
+        if (
+            nxt.get("next") == "implement"
+            and qe_passed
+            and names
+            and all(any(q in n for q in QUALITY_ONLY) for n in names)
+        ):
+            fresh = {**fresh, "quality_only": True}
         if nxt.get("next") == "escalate":  # QE y PO ya dijeron que sí: la próxima versión sigue desde aquí
             fresh = {"resume_at": "implement", "best": {"failed": 0, "sha": head, "behaviors": behaviors}}
         return {"head_sha": head, "ci_attempt": ci_round, **nxt, **fresh}
@@ -1716,6 +1741,14 @@ class Factory:
         if found == ():
             self.green_sha = str(sha)
         return tuple(found or ())
+
+    def _qe_passed(self) -> bool:
+        """¿La última verificación del QE aprobó la entrega? (LIGHT-3)"""
+        try:
+            report = self.registry.get_typed(QualityEvidenceReport, f"C10-{self.config.item}")
+        except Exception:  # noqa: BLE001 - sin informe no se sabe: se verifica entera
+            return False
+        return report.payload.recommendation == "PASS"
 
     def _code_unchanged_since_green(self) -> bool:
         """¿Desde la entrega que pasó la prueba previa solo cambió la evidencia de la fábrica?"""
@@ -1950,7 +1983,13 @@ class Factory:
         g.add_conditional_edges(
             "implement",
             lambda s: s["next"],
-            {"verify": "verify", "implement": "implement", "strategy": "strategy", "escalate": "escalate"},
+            {
+                "verify": "verify",
+                "implement": "implement",
+                "strategy": "strategy",
+                "escalate": "escalate",
+                "acceptance": "acceptance",
+            },  # fmt: skip
         )
         g.add_conditional_edges(
             "verify", lambda s: s["next"], {"gate": "gate", "verify": "verify", "escalate": "escalate"}
@@ -2082,15 +2121,17 @@ class Factory:
         why = str(saved.get("escalation_reason", ""))
         by_developer = "intentos del Developer agotados" in why or why.startswith(("FIX-7", "FIX-11"))
         qe_only = self._qe_findings()
-        if qe_only:
+        used = int(saved.get("test_fixes", 0) or 0)
+        fresh = {**fresh, "test_fixes": used, "quality_only": False}
+        if qe_only and used < MAX_TEST_FIXES:  # LIGHT-2: el cupo del QE es por parte, no por desbloqueo
             # RESUME-4 (0.83.0): si lo último que vio el verificador es solo de las pruebas del QE (o del
             # entorno), se reanuda con el QE y sus hallazgos, no con el Arquitecto (FACT-23: el Arquitecto
             # se reanudaba una y otra vez sobre un código que estaba bien).
-            fresh = {**fresh, "next": "strategy", "fixing_tests": True, "test_fixes": 1,
+            fresh = {**fresh, "next": "strategy", "fixing_tests": True, "test_fixes": used + 1,
                      "skipped_tests": [], "test_findings": qe_only}  # fmt: skip
             to_qe = ("se reanuda con el QE: el fallo está en sus pruebas",)
             self._event("remediation", "orchestrator", rules.Decision("deny", "fix_test", "RESUME-4", to_qe))
-        elif (by_developer or saved.get("architect_takeover")) and self._architect_left(
+        elif (by_developer or saved.get("architect_takeover") or qe_only) and self._architect_left(
             saved  # type: ignore[arg-type]
         ):
             fresh = {**fresh, "architect_takeover": True,
@@ -2107,7 +2148,7 @@ class Factory:
 # exige que todo contador de SliceState esté aquí o, a propósito, en RESUME_KEEPS.
 RESUME_RESETS: dict[str, int] = {
     "attempt": 0, "model_tier": 0, "extra_rounds": 0, "ci_attempt": 0, "false_claims": 0,
-    "app_tests_requests": 0, "test_fixes": 0,  # 0.62.0 (RESUME-3): cupo nuevo también al QE
+    "app_tests_requests": 0,  # 0.62.0 (RESUME-3); test_fixes ya no (LIGHT-2): 2 por parte
     "invalid_outputs": 0, "infra_failures": 0,  # 0.76.0 (COUNT-1)
     "sync_attempts": 0, "strategy_attempts": 0,  # 0.77.0 (LEARN-2): los encontró la prueba
     "dev_moved": 0,  # 0.98.0 (PAR-3)
@@ -2115,7 +2156,9 @@ RESUME_RESETS: dict[str, int] = {
 # Se conservan a propósito: fases que no se repiten al reanudar (round, stack_attempts marca que ya hay
 # base), la cuenta del Arquitecto (ARCH-1 suma una por reanudación), la versión del flujo y el resultado
 # de la verificación anterior (previous_failed se toma de la mejor entrega).
-RESUME_KEEPS = frozenset({"round", "stack_attempts", "architect_attempts", "flow", "previous_failed"})
+RESUME_KEEPS = frozenset(
+    {"round", "stack_attempts", "architect_attempts", "flow", "previous_failed", "test_fixes"}
+)
 
 FLOW = 2  # 0.26.0: Análisis → Revisión QE → Arquitectura (con la regla de GitHub Pages) → …
 

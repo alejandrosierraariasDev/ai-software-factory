@@ -968,6 +968,14 @@
       "sessions": 1,
       "memories": 1,
       "prompts": 0
+    },
+    {
+      "id": "95588be2",
+      "created_by": "alex",
+      "created_at": "2026-12-21T12:26:51.176424256Z",
+      "sessions": 1,
+      "memories": 1,
+      "prompts": 0
     }
   ]
 }

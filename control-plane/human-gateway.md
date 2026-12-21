@@ -209,3 +209,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **La prueba previa dice exactamente qué arreglar (0.106.0, DETAIL-1).** Junto a cada cifra que falla van el fichero, la línea y el aviso, mutante o rama concreta; nadie tiene que volver a medir.
 
 **El PO sabe que las capturas usan datos simulados (0.107.0, SHOTS-1).** No rechaza por cifras inventadas de las pruebas; juzga el aspecto y el comportamiento.
+
+**Una fábrica más ligera (0.108.0, LIGHT-1 a LIGHT-4).** Decisión de la persona: el QE corrige sus pruebas con Sonnet y como mucho 2 veces por parte; un arreglo solo de estilo, cobertura o mutación no repite la caja negra; y el vigilante desbloquea a los 10 minutos.
