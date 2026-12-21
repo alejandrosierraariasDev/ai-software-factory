@@ -213,3 +213,16 @@ def test_a_crash_says_what_was_running_and_how_much_temporary_disk_was_left(monk
         runner.run(_docker_call(model="sin-repuesto"))
     assert "en marcha: 02:10 npx playwright test" in str(err.value)
     assert "disco temporal: tmpfs 256M 250M 6M 98% /home/agent" in str(err.value)
+
+
+def test_what_was_running_keeps_the_end_of_each_command() -> None:
+    """TOP-2 (0.113.0): en FACT-57 «seguía en marcha» guardó solo el preámbulo de shell de Claude Code; la
+    orden real (aquí, la mutación) va al final y se perdía."""
+    from factory.agents.runner import MAX_COMMAND_CHARS, running_lines
+
+    wrapper = "bash -c " + "{ \\builtin unalias -- 'which'; } >/dev/null 2>&1 || true && " * 60
+    top = f"PID ELAPSED COMMAND\n1 31:02 node /usr/bin/claude -p\n2 29:40 {wrapper}eval 'npx stryker run'\n"
+    found = running_lines(top)
+    assert found.startswith("31:02 node /usr/bin/claude -p | 29:40 …")
+    assert found.endswith("eval 'npx stryker run'")
+    assert len(found) < 2 * MAX_COMMAND_CHARS + 60

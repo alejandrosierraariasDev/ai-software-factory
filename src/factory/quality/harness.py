@@ -22,6 +22,22 @@ def tc_key(tc_id: str) -> str:
     return tc_id.replace("-", "_").lower()
 
 
+def test_functions(files: dict[str, str]) -> dict[str, str]:
+    """KEEP-1 (0.113.0): «fichero::función» → código normalizado de cada prueba Python (también en clases)."""
+    import ast
+
+    out: dict[str, str] = {}
+    for path, content in files.items():
+        try:
+            tree = ast.parse(content)
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test"):
+                out[f"{path}::{node.name}"] = ast.unparse(node)
+    return out
+
+
 def run_hidden_tests(
     repo: Path,
     hidden_dir: Path,
