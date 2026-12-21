@@ -205,3 +205,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Ningún agente pasa de 30 minutos y las partes son más pequeñas (0.104.0, TIME-1 y SMALL-1).** Decisión de la persona: cada llamada dura como mucho 30 minutos y cada parte tiene 4 criterios como mucho.
 
 **Una parte pendiente demasiado grande se vuelve a trocear (0.105.0, RESPLIT-1).** La parte vieja queda sustituida y se cierra sola cuando terminan sus trozos.
+
+**La prueba previa dice exactamente qué arreglar (0.106.0, DETAIL-1).** Junto a cada cifra que falla van el fichero, la línea y el aviso, mutante o rama concreta; nadie tiene que volver a medir.
