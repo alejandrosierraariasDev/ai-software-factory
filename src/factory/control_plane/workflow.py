@@ -69,6 +69,16 @@ if TYPE_CHECKING:
 Status = Literal["running", "merged", "escalated"]
 
 
+# SHOTS-1 (0.107.0): en FACT-43 el PO rechazó dos veces porque «el IPC pasa de 100 a 266,7 en dos años»: eran
+# los datos inventados del doble del QE, con los que se hacen las capturas, no la web publicada.
+SIMULATED_DATA = (
+    "Las capturas se hacen con la app conectada a los datos SIMULADOS de las pruebas del QE, no al INE ni a "
+    "la web publicada: las cifras, los periodos y los titulares que salen de ellas son inventados a "
+    "propósito. "
+    "No rechaces porque las cifras no sean creíbles ni por cuántos periodos salen; juzga el aspecto y que la "
+    "app se comporte como dice la spec con esos datos."
+)
+
 PRODUCTS_DIR = Path(__file__).resolve().parents[3] / "productos"  # datos de cada producto en la fábrica
 
 DISCARDED_NOTE = (
@@ -1776,14 +1786,15 @@ class Factory:
                 f"\n\n# Capturas de la app\nEn tu carpeta de trabajo tienes {', '.join(shots)} (el número "
                 "es el ancho de la pantalla). Ábrelas con Read y míralas como el negocio: jerarquía, "
                 "alineación, espacios, legibilidad y que nada se pise, se repita o quede suelto. Si un "
-                "criterio habla del aspecto y la captura no lo cumple, recházalo describiendo lo que ves."
+                "criterio habla del aspecto y la captura no lo cumple, recházalo describiendo lo que ves.\n"
+                f"{SIMULATED_DATA}"
             )
         try:
             res = self._call("po_acceptance", prompt, at=shots_dir if shots else None)
         except AgentError as exc:
             return self._agent_failure(state, exc, "acceptance")
         assert isinstance(res.output, outputs.AcceptanceOutput)
-        v = verify_acceptance(spec, evidence, res.output, deferred=deferred)
+        v = verify_acceptance(spec, evidence, res.output, deferred=deferred, shots=shots)
         d = (
             rules.Decision("allow", "merge", "ACCEPT-1")
             if v.accepted

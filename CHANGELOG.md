@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.107.0 — El PO sabe que las capturas usan datos simulados
+FACT-43, con el QE y la prueba previa en verde, se bloqueó porque el PO rechazó dos veces que «el IPC pasa de 100 a 266,7 en dos años». Esas cifras eran los datos inventados del doble del QE, con los que la fábrica hace las capturas; no la web publicada.
+- **SHOTS-1:** el encargo del PO dice que las capturas usan los datos simulados de las pruebas: no se rechaza por cifras poco creíbles ni por cuántos periodos salen, se juzga el aspecto y el comportamiento (`workflow.SIMULATED_DATA`).
+- `verify_acceptance(shots=…)`: citar una captura ya no cuenta como «evidencia que no existe», pero una captura sola no aprueba un criterio.
+- APRENDIZAJE.md: punto 143.
+- Prueba: `test_the_po_may_cite_screenshots_and_knows_their_figures_are_simulated` y la de capturas del flujo completo.
+
 ## 0.106.0 — La prueba previa dice exactamente qué arreglar
 FACT-43 se bloqueó cuatro veces por tiempo con todo aprobado: al Arquitecto solo le llegaban las cifras de la prueba previa («4 avisos», «mutación 0,989, ref. 1,0», «cobertura de ramas 0,9976, ref. 1,0») y volvía a lanzar Stryker para saber qué fallaba. Agotaba los 30 minutos.
 - **DETAIL-1:** `preflight.details` lee los informes que la prueba previa ya ha generado (ESLint JSON, registro de tsc, informe de mutación de Stryker y lcov). Cada gate que falla lleva su lista concreta: fichero, línea y qué falla (aviso, mutante que sobrevive o rama sin probar), hasta `MAX_DETAILS` por tipo.
