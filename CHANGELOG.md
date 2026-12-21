@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.108.0 — Una fábrica más ligera
+Decisión de la persona («hay que hacer esto más ligero»). FACT-43 costó 37 $ y dos días: el 45 % en que el QE corrigiera sus pruebas 10 veces con Opus, y cada arreglo de estilo repetía la verificación de caja negra.
+- **LIGHT-1:** el QE escribe sus pruebas con su modelo, pero las **corrige con Sonnet** (`QE_FIX_MODEL`).
+- **LIGHT-2:** **2 correcciones del QE por parte**, no por desbloqueo: `test_fixes` ya no se repone al reanudar (pasa a `RESUME_KEEPS`). Agotadas, se reanuda con el código (Arquitecto) y no con el QE.
+- **LIGHT-3:** si la prueba previa solo falla en estilo, complejidad, duplicación, cobertura o mutación (`QUALITY_ONLY`) sobre una entrega que el QE ya aprobó, tras el arreglo **no se repite la caja negra**: se vuelve a la prueba previa y al PO. La CI lo comprueba todo al integrar.
+- **LIGHT-4:** el vigilante desbloquea a los **10 minutos** (antes 30).
+- APRENDIZAJE.md: punto 144.
+- Pruebas: `test_a_style_only_fix_does_not_repeat_the_black_box_verification`, `test_a_failure_the_app_shows_is_verified_again`, `test_the_qe_fixes_its_tests_at_most_twice_per_part_even_after_unblocking`, `test_watchdog_unblocks_after_ten_minutes_at_most_twice_per_version` y la de correcciones del QE (modelos).
+
 ## 0.107.0 — El PO sabe que las capturas usan datos simulados
 FACT-43, con el QE y la prueba previa en verde, se bloqueó porque el PO rechazó dos veces que «el IPC pasa de 100 a 266,7 en dos años». Esas cifras eran los datos inventados del doble del QE, con los que la fábrica hace las capturas; no la web publicada.
 - **SHOTS-1:** el encargo del PO dice que las capturas usan los datos simulados de las pruebas: no se rechaza por cifras poco creíbles ni por cuántos periodos salen, se juzga el aspecto y el comportamiento (`workflow.SIMULATED_DATA`).
