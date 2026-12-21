@@ -648,7 +648,7 @@ class WorkQueue:
 
 MAX_HOPS = 20
 SUBTASK = "Subtarea"
-STUCK_S = 30 * 60  # el vigilante revisa lo que lleva más de 30 min bloqueado (UNBLOCK-2, 0.78.0; antes 2 h)
+STUCK_S = 10 * 60  # vigilante: >10 min bloqueado (LIGHT-4, 0.108.0; 30 min desde UNBLOCK-2, antes 2 h)
 MAX_AUTO_UNBLOCKS = 2  # desbloqueos automáticos por historia y versión de la fábrica
 PAUSES_NOTE = "sin contar pausas por cupo de Claude ni esperas entre vueltas"
 

@@ -595,6 +595,9 @@ def test_qe_test_fixes_are_capped_then_the_architect_decides(repo: Path, tmp_pat
     assert final["status"] == "merged", final.get("escalation_reason")
     assert [c.role for c in runner.calls].count("qe_strategy") == 3
     assert any(e["rule_id"] == "FIX-11" for e in f.registry.events("CALC-1"))
+    # LIGHT-1 (0.108.0): el QE escribe sus pruebas con su modelo y las corrige con Sonnet
+    models = [c.model for c in runner.calls if c.role == "qe_strategy"]
+    assert models == ["claude-opus-5-5", "claude-sonnet-5-5", "claude-sonnet-5-5"]
 
 
 def test_dev_moved_and_conflicts_the_architect_merges_and_the_qe_verifies_again(
@@ -1013,6 +1016,54 @@ def test_what_fails_the_pre_pr_check_goes_back_before_the_po_spends_a_round(
     events = [e for e in f.registry.events("CALC-1") if e["kind"] == "preflight"]
     assert [e["data"].get("early") for e in events] == [True, True, None]
     assert events[-1]["data"]["reused"] == checked[1]
+
+
+def test_a_style_only_fix_does_not_repeat_the_black_box_verification(repo: Path, tmp_path: Path) -> None:
+    """LIGHT-3 (0.108.0, decisión de la persona): en FACT-43 cada arreglo de estilo, cobertura o mutación
+    repetía la verificación de caja negra (~15 min por vuelta) sobre una entrega que el QE ya había aprobado.
+    Ahora solo se repite la prueba previa; lo que hace la app lo comprueba la CI al integrar. Si lo que falla
+    mide la app (aquí, las pruebas de humo), sí se verifica otra vez."""
+
+    def run(failure: str) -> tuple[list[str], Any]:
+        checked: list[str] = []
+
+        def preflight_run(repo_: Path, item: str, sha: str | None = None) -> tuple[str, ...]:
+            checked.append(str(sha))
+            return (failure,) if len(checked) == 1 else ()
+
+        script = base_script() | {
+            "developer": [developer(GOOD_CODE), _touch_up(1)],
+            "qe_verifier": [PASS] * 2,
+        }
+        runner = FakeRunner(script)
+        ws = GitWorkspace(repo, tmp_path / f"qe-hidden-{len(failure)}", SOURCES)
+        f = Factory(
+            runner, Registry(), ws, SliceConfig(item="CALC-1", preflight=True), preflight_run=preflight_run
+        )
+        assert f.run()["status"] == "merged"
+        return [c.role for c in runner.calls], f
+
+    roles, f = run("trinquete mutation_score_global: 0.98 (ref. 1.0) — arregla en concreto: src/calc.py:3")
+    assert roles.count("qe_verifier") == 1 and roles.count("po_acceptance") == 1
+    assert any(e["kind"] == "quality_only_fix" for e in f.registry.events("CALC-1"))
+
+
+def test_a_failure_the_app_shows_is_verified_again(repo: Path, tmp_path: Path) -> None:
+    """LIGHT-3: solo se salta la caja negra si lo que falla es estilo, cobertura o mutación."""
+    checked: list[str] = []
+
+    def preflight_run(repo_: Path, item: str, sha: str | None = None) -> tuple[str, ...]:
+        checked.append(str(sha))
+        return ("ui_smoke_failures: no alcanza el umbral (valor 1, umbral 0)",) if len(checked) == 1 else ()
+
+    script = base_script() | {"developer": [developer(GOOD_CODE), _touch_up(1)], "qe_verifier": [PASS] * 2}
+    runner = FakeRunner(script)
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    f = Factory(
+        runner, Registry(), ws, SliceConfig(item="CALC-1", preflight=True), preflight_run=preflight_run
+    )
+    assert f.run()["status"] == "merged"
+    assert [c.role for c in runner.calls].count("qe_verifier") == 2
 
 
 def test_a_qe_test_that_never_ran_goes_back_to_the_qe_not_the_developer(repo: Path, tmp_path: Path) -> None:
