@@ -64,8 +64,11 @@ def verify_acceptance(
     output: AcceptanceOutput,
     *,
     deferred: frozenset[str] = frozenset(),
+    shots: Iterable[str] = (),
 ) -> AcceptanceVerdict:
-    """`deferred`: criterios aplazados al paso a pro (SKIP-2, 0.72.0); el PO no los juzga en dev."""
+    """`deferred`: criterios aplazados al paso a pro (SKIP-2, 0.72.0); el PO no los juzga en dev.
+    `shots`: capturas que vio el PO (SHOTS-1, 0.107.0): citarlas es válido, pero no aprueban nada solas."""
+    seen = set(shots)
     criteria = {k: v for k, v in spec.acceptance_criteria().items() if k not in deferred}
     by_id = {e["id"]: e for e in evidence}
     # El PO a veces copia el criterio entero («AC-X-1-1: texto…»): cuenta el ID con el que empieza.
@@ -77,7 +80,7 @@ def verify_acceptance(
             v.issues.append(f"{ac_id}: sin revisión del PO")
             v.rejected.append((ac_id, "el PO no lo revisó"))
             continue
-        unknown = [e for e in check.evidence_ids if e not in by_id]
+        unknown = [e for e in check.evidence_ids if e not in by_id and e not in seen]
         if unknown:
             v.issues.append(f"{ac_id}: cita evidencia que no existe {unknown}")
         cited = [by_id[e] for e in check.evidence_ids if e in by_id]
