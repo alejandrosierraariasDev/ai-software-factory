@@ -1,7 +1,19 @@
 () => {
+  // SRONLY-1 (0.109.0): lo oculto solo a la vista para lectores de pantalla (patrón «sr-only»: recorte a
+  // nada con clip-path/clip, o una caja de 1 px que recorta) no se ve: ni pisa ni se repite.
+  const srOnly = (e) => {
+    for (let a = e; a && a !== document.body; a = a.parentElement) {
+      const s = getComputedStyle(a), r = a.getBoundingClientRect();
+      if (/inset\(\s*50%/.test(s.clipPath || "")) return true;
+      if (/rect\(\s*0(px)?[,\s]+0(px)?[,\s]+0(px)?[,\s]+0(px)?\s*\)/.test(s.clip || "")) return true;
+      if (r.width <= 1 && r.height <= 1 && s.overflow !== "visible") return true;
+    }
+    return false;
+  };
   const vis = (e) => {
     const r = e.getBoundingClientRect(), s = getComputedStyle(e);
-    return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && s.opacity !== "0";
+    return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && s.opacity !== "0"
+      && !srOnly(e);
   };
   const overflow = Math.round(document.documentElement.scrollWidth - window.innerWidth);
   const BLOCK = /^(P|LI|H[1-6]|FIGCAPTION|CAPTION|FOOTER|HEADER|SMALL|DD|DT|BLOCKQUOTE|DIV)$/;

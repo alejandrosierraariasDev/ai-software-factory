@@ -6,6 +6,8 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
+
 from factory.quality import visual
 from factory.quality.container_harness import ContainerHarness
 from tests.test_release_harness import JUNIT, _hidden, _product, strategy
@@ -76,3 +78,30 @@ def test_a_check_that_left_no_result_is_reported(tmp_path: Path) -> None:
     (tmp_path / "out" / "visual.json").write_text("{}")  # sin página: hay resultado, vacío
     visual.collect(tmp_path / "out", tmp_path / "visual")
     assert not visual.missing(tmp_path / "visual")
+
+
+SR_ONLY_PAGE = """<html><body style="font:16px sans-serif">
+<p>Fuente: Operaciones estadísticas del INE, serie completa</p>
+<ul style="position:absolute;top:0;left:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">
+<li>2018</li><li>100.0</li></ul>
+<ul style="position:absolute;top:0;left:0;clip:rect(0 0 0 0)"><li>2019</li></ul>
+<div style="position:relative"><span>Visible A</span>
+<span style="position:absolute;left:0;top:0">Visible B</span></div>
+</body></html>"""
+
+
+def test_text_hidden_for_screen_readers_does_not_count_as_overlapping() -> None:
+    """SRONLY-1 (0.109.0): en FACT-54 la lista de datos del gráfico para lectores de pantalla (oculta con
+    clip-path: inset(50%)) contaba como texto que pisaba «Fuente:». El Developer agotó dos veces sus 30 min
+    y el Arquitecto le pidió quitarla de la accesibilidad (display:none). Lo oculto solo a la vista no se
+    mide; lo que de verdad se pisa, sí."""
+    for pattern in ("clipPath", "s.clip ", "r.width <= 1 && r.height <= 1", "!srOnly(e)"):
+        assert pattern in visual.CHECK_JS, pattern
+    sync_api = pytest.importorskip("playwright.sync_api")  # con navegador, se comprueba de verdad
+    with sync_api.sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.set_content(SR_ONLY_PAGE)
+        found = page.evaluate(visual.CHECK_JS)
+        browser.close()
+    assert found["overlaps"] == ["«Visible A» / «Visible B»"]
