@@ -23,10 +23,20 @@ BASE = {
 }
 
 
-def test_mutation_never_decreases() -> None:
-    res = {r.metric: r for r in ratchet.check(BASE, {**BASE, "mutation_score_global": 0.849})}
-    assert not res["mutation_score_global"].passed
-    assert not res["mutation_score_global"].stops_the_line
+def test_global_mutation_may_drop_at_most_one_percent_of_its_best() -> None:
+    """MUT-1 (0.111.0, decisión de la persona): FACT-54 quedó en 0.994 frente a 1.0 por 8 mutantes sin
+    importancia y se bloqueó (como FACT-43). Margen de un 1 %; la referencia sigue siendo la mejor marca."""
+    best = {**BASE, "mutation_score_global": 1.0}
+    ok = {r.metric: r for r in ratchet.check(best, {**best, "mutation_score_global": 0.994})}
+    assert ok["mutation_score_global"].passed
+    bad = {r.metric: r for r in ratchet.check(best, {**best, "mutation_score_global": 0.989})}
+    assert not bad["mutation_score_global"].passed and not bad["mutation_score_global"].stops_the_line
+    assert (
+        ratchet.updated_baseline(best, {**best, "mutation_score_global": 0.994})["mutation_score_global"]
+        == 1.0
+    )
+    cov = {r.metric: r for r in ratchet.check(BASE, {**BASE, "branch_coverage_global": 0.909})}
+    assert not cov["branch_coverage_global"].passed  # la cobertura sigue sin margen
 
 
 def test_performance_tolerance_is_five_percent() -> None:
@@ -88,3 +98,20 @@ def test_workflow_respects_frozen_dev(repo: Path, tmp_path: Path) -> None:
 def test_missing_perf_metric_fails_but_does_not_stop_the_line() -> None:
     res = {r.metric: r for r in ratchet.check(BASE, {k: v for k, v in BASE.items() if k != "load_p95_ms"})}
     assert not res["load_p95_ms"].passed and not res["load_p95_ms"].stops_the_line
+
+
+def test_the_product_always_gets_the_current_ratchets(tmp_path: Path) -> None:
+    """MUT-1: gates.json del producto se escribía al crearlo y sus trinquetes no se ponían al día nunca."""
+    import json
+
+    from factory.product_template import refresh_managed_files
+
+    (tmp_path / "qa").mkdir()
+    old = {"gates": [{"name": "x"}], "ratchets": [{"metric": "mutation_score_global", "direction": "min",
+                                                   "tolerance": 0.0, "stops_the_line": False}]}  # fmt: skip
+    (tmp_path / "qa" / "gates.json").write_text(json.dumps(old))
+    refresh_managed_files(tmp_path, "p")
+    plan = json.loads((tmp_path / "qa" / "gates.json").read_text())
+    assert plan["gates"] == [{"name": "x"}]  # lo del producto no se toca
+    mut = next(r for r in plan["ratchets"] if r["metric"] == "mutation_score_global")
+    assert mut["tolerance"] == ratchet.MUTATION_TOLERANCE

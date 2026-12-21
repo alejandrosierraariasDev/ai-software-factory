@@ -215,3 +215,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Lo oculto para lectores de pantalla no cuenta como texto que se pisa (0.109.0, SRONLY-1).** La comprobación visual mide solo lo que se ve.
 
 **Un corte por tiempo dice de verdad qué seguía en marcha (0.110.0, TOP-1).** La pista «seguía en marcha» nunca se guardaba porque la orden a Docker fallaba; ya funciona.
+
+**La mutación global tiene un margen del 1 % (0.111.0, MUT-1).** Decisión de la persona: el producto puede quedar hasta un 1 % por debajo de su mejor marca; lo nuevo sigue necesitando el 90 %.
