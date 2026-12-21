@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.110.0 — Un corte por tiempo dice de verdad qué seguía en marcha
+FACT-54 se bloqueó porque el Arquitecto agotó dos veces sus 30 min arreglando cobertura y mutación, y no había forma de saber en qué se le iba el tiempo: `docker top … -o etime,args` falla siempre («Couldn't find PID field in ps output»). Las pistas de HANG-1, HANG-2 y CRASH-3 nunca se habían guardado.
+- **TOP-1:** `runner.TOP_FIELDS = ("-o", "pid,etime,args")` y `running_lines` quita la cabecera y el PID. Comprobado contra Docker real.
+- Las pruebas simulan `docker top` como Docker: sin la columna PID, falla (`_docker_top`). Así una simulación permisiva no vuelve a esconder el fallo (sigue al punto 115).
+- APRENDIZAJE.md: punto 146.
+- Pruebas: `test_timeout_stops_the_container_and_says_why`, `test_an_agent_that_stops_using_tools_is_cut_long_before_the_hour` y `test_a_crash_says_what_was_running_and_how_much_temporary_disk_was_left`, ahora con el Docker simulado estricto.
+
 ## 0.109.0 — Lo oculto para lectores de pantalla no cuenta como texto que se pisa
 FACT-54, aceptada por el PO, se bloqueó: la comprobación visual contaba la lista de datos del gráfico para lectores de pantalla (oculta con `clip-path: inset(50%)`) como texto que pisaba «Fuente:». El Developer agotó dos veces sus 30 min y el Arquitecto le pidió quitarla de la accesibilidad.
 - **SRONLY-1:** `visual_check.js` no mide lo oculto solo a la vista (patrón «sr-only»: `clip-path: inset(50%)`, `clip: rect(0 0 0 0)` o una caja de 1 px que recorta), ni como texto que se pisa ni como repetido. Lo que de verdad se pisa se sigue detectando.

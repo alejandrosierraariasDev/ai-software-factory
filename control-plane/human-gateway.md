@@ -213,3 +213,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Una fábrica más ligera (0.108.0, LIGHT-1 a LIGHT-4).** Decisión de la persona: el QE corrige sus pruebas con Sonnet y como mucho 2 veces por parte; un arreglo solo de estilo, cobertura o mutación no repite la caja negra; y el vigilante desbloquea a los 10 minutos.
 
 **Lo oculto para lectores de pantalla no cuenta como texto que se pisa (0.109.0, SRONLY-1).** La comprobación visual mide solo lo que se ve.
+
+**Un corte por tiempo dice de verdad qué seguía en marcha (0.110.0, TOP-1).** La pista «seguía en marcha» nunca se guardaba porque la orden a Docker fallaba; ya funciona.
