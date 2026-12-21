@@ -6,10 +6,11 @@ Fuera del MVP (se añadirán aquí): C02, C05, C07, C12, C14, C15, C16.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from factory.contracts.base import Contract, Strict, argument, claim, fact
 
@@ -192,10 +193,29 @@ class ReviewReport(Contract):
 
 
 # ---------------------------------------------------------------- C08 Estrategia de calidad
+_CITED = {p: re.compile(rf"\b{p}-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*") for p in ("AC", "SC")}
+
+
+def cited_ids(text: str, prefix: str) -> list[str]:
+    """CITE-1 (0.112.0): los agentes citan a veces el ID con su texto («SC-CRUCE-1-1-1: se lee la sección…»;
+    FACT-56 se bloqueó por eso, y el PO hacía lo mismo con los criterios, 0.34.0). Cuentan los IDs citados."""
+    return list(dict.fromkeys(_CITED[prefix].findall(text)))
+
+
 class SpecTrace(Strict):
     acceptance_criterion: str
     scenario: str  # uno o varios del mismo criterio, separados por comas (TRACE-2, 0.102.0)
     expected_from_spec: str  # debe aparecer literalmente en uno de los escenarios citados
+
+    @field_validator("acceptance_criterion")
+    @classmethod
+    def _criterion_id(cls, v: str) -> str:
+        return next(iter(cited_ids(v, "AC")), v.strip())
+
+    @field_validator("scenario")
+    @classmethod
+    def _scenario_ids(cls, v: str) -> str:
+        return ", ".join(cited_ids(v, "SC")) or v
 
     def scenarios(self) -> list[str]:
         """TRACE-2 (0.102.0): una prueba puede cubrir varios escenarios del mismo criterio (FACT-40)."""

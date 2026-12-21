@@ -217,3 +217,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Un corte por tiempo dice de verdad qué seguía en marcha (0.110.0, TOP-1).** La pista «seguía en marcha» nunca se guardaba porque la orden a Docker fallaba; ya funciona.
 
 **La mutación global tiene un margen del 1 % (0.111.0, MUT-1).** Decisión de la persona: el producto puede quedar hasta un 1 % por debajo de su mejor marca; lo nuevo sigue necesitando el 90 %.
+
+**Un ID citado con su texto sigue valiendo (0.112.0, CITE-1).** Si un agente cita «SC-X-1-1-1: descripción», cuenta el ID.

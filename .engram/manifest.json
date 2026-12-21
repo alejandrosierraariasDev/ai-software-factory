@@ -992,6 +992,14 @@
       "sessions": 1,
       "memories": 1,
       "prompts": 0
+    },
+    {
+      "id": "8644bab8",
+      "created_by": "alex",
+      "created_at": "2026-12-21T20:50:36.992990541Z",
+      "sessions": 1,
+      "memories": 1,
+      "prompts": 0
     }
   ]
 }

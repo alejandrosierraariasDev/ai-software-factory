@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.112.0 — Un ID citado con su texto sigue valiendo
+FACT-56 se bloqueó porque el QE citó «SC-CRUCE-1-1-1: se lee la sección 'cruce' del documento…» y la estrategia se rechazó dos veces («no pertenece a AC-CRUCE-1-1»).
+- **CITE-1:** `models.cited_ids` saca los IDs citados (AC-…, SC-…) aunque vengan con su texto. `SpecTrace` normaliza al leerse el criterio y los escenarios, así que todo lo que los usa (verificador de la estrategia, disputas, aceptación) ve solo IDs. Un escenario de otro criterio sigue sin valer.
+- Sigue al arreglo del PO de 0.34.0 (que citaba el criterio con su texto): ahora es general, en el contrato.
+- APRENDIZAJE.md: punto 148.
+- Prueba: `test_a_cited_scenario_or_criterion_may_carry_its_text`.
+
 ## 0.111.0 — La mutación global tiene un margen del 1 %
 Decisión de la persona. FACT-54 funcionaba y se bloqueó con la mutación global en 0,994 frente a 1,0: sobrevivían 8 mutantes sin importancia (`""`, `"Stryker was here!"`). FACT-43 se atascó por lo mismo.
 - **MUT-1:** el trinquete de `mutation_score_global` tolera un 1 % por debajo de la mejor marca (`ratchet.MUTATION_TOLERANCE`). La referencia sigue siendo la mejor medida (el margen no se acumula) y lo nuevo sigue necesitando el 90 % (gate). La cobertura global sigue sin margen.
