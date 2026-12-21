@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.109.0 — Lo oculto para lectores de pantalla no cuenta como texto que se pisa
+FACT-54, aceptada por el PO, se bloqueó: la comprobación visual contaba la lista de datos del gráfico para lectores de pantalla (oculta con `clip-path: inset(50%)`) como texto que pisaba «Fuente:». El Developer agotó dos veces sus 30 min y el Arquitecto le pidió quitarla de la accesibilidad.
+- **SRONLY-1:** `visual_check.js` no mide lo oculto solo a la vista (patrón «sr-only»: `clip-path: inset(50%)`, `clip: rect(0 0 0 0)` o una caja de 1 px que recorta), ni como texto que se pisa ni como repetido. Lo que de verdad se pisa se sigue detectando.
+- APRENDIZAJE.md: punto 145.
+- Prueba: `test_text_hidden_for_screen_readers_does_not_count_as_overlapping` (con navegador Playwright si está instalado; si no, comprueba el script).
+
 ## 0.108.0 — Una fábrica más ligera
 Decisión de la persona («hay que hacer esto más ligero»). FACT-43 costó 37 $ y dos días: el 45 % en que el QE corrigiera sus pruebas 10 veces con Opus, y cada arreglo de estilo repetía la verificación de caja negra.
 - **LIGHT-1:** el QE escribe sus pruebas con su modelo, pero las **corrige con Sonnet** (`QE_FIX_MODEL`).
