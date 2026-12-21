@@ -283,6 +283,17 @@ def container_name(call: AgentCall) -> str:
     return f"factory-{call.role}-{call.session_id}"
 
 
+# TOP-1 (0.110.0): `docker top` exige la columna PID («Couldn't find PID field in ps output»). Con solo
+# «etime,args» fallaba siempre y ni un corte por tiempo ni una caída decía qué seguía en marcha (FACT-54).
+TOP_FIELDS = ("-o", "pid,etime,args")
+
+
+def running_lines(top_stdout: str) -> str:
+    """«tiempo orden» de cada proceso, sin la cabecera ni el PID."""
+    rows = [line.split(None, 1) for line in top_stdout.splitlines()[1:] if line.strip()]
+    return " | ".join(" ".join(row[1].split()) for row in rows if len(row) == 2)
+
+
 def exit_reason(stdout: str, stderr: str) -> str:
     """Por qué falló el agente: Claude Code deja el motivo en el JSON de stdout, no en stderr (FACT-2)."""
     parts = [stderr.strip()[-2000:]] if stderr.strip() else []
@@ -466,8 +477,7 @@ class DockerClaudeRunner(ClaudeCodeRunner):
         return res.stdout.strip() if res.returncode == 0 else ""
 
     def _running(self, call: AgentCall) -> str:
-        top = self._docker_out("top", container_name(call), "-o", "etime,args")
-        return " | ".join(line.strip() for line in top.splitlines()[1:] if line.strip())[-1500:]
+        return running_lines(self._docker_out("top", container_name(call), *TOP_FIELDS))[-1500:]
 
     def _watch(self, call: AgentCall, stop: threading.Event, seen: dict[str, str]) -> None:
         """HANG-2 (0.86.0): en FACT-23 y FACT-24 el agente pasó 60 min sin responder y se esperó la hora
@@ -518,10 +528,10 @@ class DockerClaudeRunner(ClaudeCodeRunner):
         except subprocess.TimeoutExpired as exc:
             # HANG-1 (0.77.0): antes de pararlo, qué seguía en marcha (FACT-24: una hora sin pistas).
             top = subprocess.run(
-                [self.docker, "top", container_name(call), "-o", "etime,args"],
+                [self.docker, "top", container_name(call), *TOP_FIELDS],
                 capture_output=True, text=True, errors="replace", check=False,
             )  # fmt: skip
-            running = " | ".join(line.strip() for line in top.stdout.splitlines()[1:] if line.strip())
+            running = running_lines(top.stdout) if top.returncode == 0 else ""
             # Matar el cliente no para el contenedor: se para por su nombre para que no siga escribiendo.
             subprocess.run([self.docker, "kill", container_name(call)], capture_output=True, check=False)
             why = timeout_text(call) + (f"; seguía en marcha: {running[-1500:]}" if running else "")

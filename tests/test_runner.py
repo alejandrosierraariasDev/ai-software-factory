@@ -22,6 +22,15 @@ def test_schema_sent_to_claude_code_has_only_standard_keywords() -> None:
     assert "field_class" not in cmd[cmd.index("--json-schema") + 1]
 
 
+def _docker_top(cmd: list[str], rows: str):  # type: ignore[no-untyped-def]
+    """Como Docker: sin la columna PID, `docker top` falla (TOP-1, 0.110.0)."""
+    import subprocess
+
+    if "pid" not in cmd[cmd.index("-o") + 1].split(","):
+        return subprocess.CompletedProcess(cmd, 1, "", "Couldn't find PID field in ps output")
+    return subprocess.CompletedProcess(cmd, 0, "PID ELAPSED COMMAND\n" + rows, "")
+
+
 def test_timeout_stops_the_container_and_says_why(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     import subprocess
 
@@ -37,9 +46,7 @@ def test_timeout_stops_the_container_and_says_why(monkeypatch) -> None:  # type:
         if cmd[1] == "run":
             raise subprocess.TimeoutExpired(cmd, 3600)
         if cmd[1] == "top":  # HANG-1 (0.77.0): se dice qué seguía en marcha
-            return subprocess.CompletedProcess(
-                cmd, 0, "ELAPSED COMMAND\n59:58 node /work/node_modules/.bin/vite\n", ""
-            )
+            return _docker_top(cmd, "4242 59:58 node /work/node_modules/.bin/vite\n")
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
@@ -137,7 +144,7 @@ def test_an_agent_that_stops_using_tools_is_cut_long_before_the_hour(monkeypatch
         if cmd[1] == "exec":
             return subprocess.CompletedProcess(cmd, 0, "960\n", "")  # 16 min desde la última herramienta
         if cmd[1] == "top":
-            return subprocess.CompletedProcess(cmd, 0, "ELAPSED COMMAND\n16:02 npx vite preview\n", "")
+            return _docker_top(cmd, "9 16:02 npx vite preview\n")
         if cmd[1] == "kill":
             killed.set()
         return subprocess.CompletedProcess(cmd, 0, "", "")
@@ -193,7 +200,7 @@ def test_a_crash_says_what_was_running_and_how_much_temporary_disk_was_left(monk
             time.sleep(0.2)
             return subprocess.CompletedProcess(cmd, 139, "", "")
         if cmd[1] == "top":
-            return subprocess.CompletedProcess(cmd, 0, "ELAPSED COMMAND\n02:10 npx playwright test\n", "")
+            return _docker_top(cmd, "77 02:10 npx playwright test\n")
         if cmd[1] == "exec" and "df" in cmd[-1]:
             disk = "tmpfs 256M 250M 6M 98% /home/agent\ntmpfs 512M 1M 511M 1% /tmp\n"
             return subprocess.CompletedProcess(cmd, 0, disk, "")
