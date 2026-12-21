@@ -595,9 +595,10 @@ def test_qe_test_fixes_are_capped_then_the_architect_decides(repo: Path, tmp_pat
     assert final["status"] == "merged", final.get("escalation_reason")
     assert [c.role for c in runner.calls].count("qe_strategy") == 3
     assert any(e["rule_id"] == "FIX-11" for e in f.registry.events("CALC-1"))
-    # LIGHT-1 (0.108.0): el QE escribe sus pruebas con su modelo y las corrige con Sonnet
+    # LIGHT-1 (0.108.0): el QE escribe sus pruebas con su modelo y las corrige con Sonnet; QEFIX-1 (0.113.0):
+    # la última corrección, otra vez con su modelo
     models = [c.model for c in runner.calls if c.role == "qe_strategy"]
-    assert models == ["claude-opus-5-5", "claude-sonnet-5-5", "claude-sonnet-5-5"]
+    assert models == ["claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
 
 
 def test_dev_moved_and_conflicts_the_architect_merges_and_the_qe_verifies_again(
@@ -1016,6 +1017,34 @@ def test_what_fails_the_pre_pr_check_goes_back_before_the_po_spends_a_round(
     events = [e for e in f.registry.events("CALC-1") if e["kind"] == "preflight"]
     assert [e["data"].get("early") for e in events] == [True, True, None]
     assert events[-1]["data"]["reused"] == checked[1]
+
+
+def test_a_qe_fix_may_not_touch_a_test_that_already_passed(repo: Path, tmp_path: Path) -> None:
+    """KEEP-1 (0.113.0, decisión de la persona): en FACT-55 la primera corrección del QE arregló TC-IPC-1 y la
+    segunda lo volvió a romper. Una corrección que cambia la prueba de un caso que ya pasaba se rechaza y el
+    QE la repite tocando solo lo que falla."""
+    test_fault = VerifierOutput(
+        recommendation="FAIL",
+        findings=[EvidenceFinding(
+            id="FIND-1", test_id="TC-CALC-2", severity="high", root_cause_phase="test",
+            behavior=Behavior(requirement_id="REQ-CALC-2", input="add(2.5, 1)", expected="TypeError",
+                              actual="la prueba no captura bien la excepción"),
+        )],
+    )  # fmt: skip
+    changed = HIDDEN_TESTS.replace("add(2, 3) == 5", "add(3, 2) == 5")  # toca TC-CALC-1, que ya pasaba
+    broke_1 = STRATEGY.model_copy(
+        update={"test_files": [HiddenTestFile(path="test_calc_hidden.py", content=changed)]}
+    )
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE)],  # TC-CALC-1 pasa; TC-CALC-2 falla
+        "qe_strategy": [STRATEGY, broke_1, STRATEGY, STRATEGY],
+        "qe_verifier": [test_fault] * 3,
+    }
+    f, runner = build(repo, tmp_path, script)
+    f.run()
+    qe = [c for c in runner.calls if c.role == "qe_strategy"]
+    assert "KEEP-1 TC-CALC-1 ya pasaba" in qe[2].prompt  # la corrección que lo tocaba se rechazó
+    assert "KEEP-1" not in qe[1].prompt
 
 
 def test_a_style_only_fix_does_not_repeat_the_black_box_verification(repo: Path, tmp_path: Path) -> None:

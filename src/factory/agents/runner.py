@@ -288,10 +288,23 @@ def container_name(call: AgentCall) -> str:
 TOP_FIELDS = ("-o", "pid,etime,args")
 
 
+MAX_COMMAND_CHARS = 160  # TOP-2 (0.113.0): por proceso, el FINAL de la orden
+
+
 def running_lines(top_stdout: str) -> str:
-    """«tiempo orden» de cada proceso, sin la cabecera ni el PID."""
-    rows = [line.split(None, 1) for line in top_stdout.splitlines()[1:] if line.strip()]
-    return " | ".join(" ".join(row[1].split()) for row in rows if len(row) == 2)
+    """«tiempo …final de la orden» de cada proceso, sin la cabecera ni el PID. TOP-2 (0.113.0): Claude Code
+    envuelve cada orden en un preámbulo de shell de miles de caracteres y la orden real va al final; en
+    FACT-57 la pista guardada era solo ese preámbulo."""
+    out = []
+    for line in top_stdout.splitlines()[1:]:
+        parts = line.split(None, 2)
+        if len(parts) < 3:
+            continue
+        cmd = " ".join(parts[2].split())
+        if len(cmd) > MAX_COMMAND_CHARS:
+            cmd = "…" + cmd[-MAX_COMMAND_CHARS:]
+        out.append(f"{parts[1]} {cmd}")
+    return " | ".join(out)
 
 
 def exit_reason(stdout: str, stderr: str) -> str:

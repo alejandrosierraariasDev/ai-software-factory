@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.113.0 — Correcciones del QE más fiables y pistas legibles
+FACT-55 se bloqueó: las pruebas del QE abrían la portada en vez de «Relaciones»; la primera corrección (Sonnet) lo arregló y la segunda lo volvió a romper. FACT-57 se cortó por tiempo y la pista «seguía en marcha» solo guardó el preámbulo de shell de Claude Code.
+- **QEFIX-1 (decisión de la persona):** la primera corrección del QE, con Sonnet; la última (`MAX_TEST_FIXES`), con su modelo (Opus).
+- **KEEP-1 (decisión de la persona):** al corregir, una prueba que ya pasaba no se puede cambiar ni quitar: se compara su función en los ficheros Python de caja negra (`harness.test_functions`) y, si cambió, la corrección se rechaza y el QE la repite tocando solo lo que falla.
+- **TOP-2:** `running_lines` guarda el final de cada orden (`MAX_COMMAND_CHARS`), donde va la orden real.
+- Se mantiene el paso al Arquitecto tras las correcciones del QE: puede disputar una prueba defectuosa y, sin él, la parte solo esperaría bloqueada.
+- APRENDIZAJE.md: punto 149.
+- Pruebas: `test_a_qe_fix_may_not_touch_a_test_that_already_passed`, `test_what_was_running_keeps_the_end_of_each_command` y la de correcciones del QE (modelos).
+
 ## 0.112.0 — Un ID citado con su texto sigue valiendo
 FACT-56 se bloqueó porque el QE citó «SC-CRUCE-1-1-1: se lee la sección 'cruce' del documento…» y la estrategia se rechazó dos veces («no pertenece a AC-CRUCE-1-1»).
 - **CITE-1:** `models.cited_ids` saca los IDs citados (AC-…, SC-…) aunque vengan con su texto. `SpecTrace` normaliza al leerse el criterio y los escenarios, así que todo lo que los usa (verificador de la estrategia, disputas, aceptación) ve solo IDs. Un escenario de otro criterio sigue sin valer.

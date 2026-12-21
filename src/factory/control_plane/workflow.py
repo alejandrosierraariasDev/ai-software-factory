@@ -57,6 +57,7 @@ from factory.integrations.jira import is_design_guide
 from factory.quality import visual
 from factory.quality.container_harness import read_dependencies
 from factory.quality.gates import raise_plan_to_floor
+from factory.quality.harness import tc_key, test_functions
 from factory.quality.metrics import factory_metrics
 from factory.quality.presets import write_revisions, written_revisions
 from factory.quality.ratchet import updated_baseline
@@ -864,12 +865,17 @@ class Factory:
                 f"{self._dump(needed)}"
             )
         try:
-            # LIGHT-1 (0.108.0, decisión de la persona): corregir sus pruebas lo hace el QE con Sonnet
-            res = self._call("qe_strategy", prompt, model=QE_FIX_MODEL if state.get("fixing_tests") else None)
+            # LIGHT-1 (0.108.0, decisión de la persona): corregir sus pruebas lo hace el QE con Sonnet.
+            # QEFIX-1 (0.113.0, decisión de la persona): la última corrección, con su modelo (Opus).
+            last_fix = state.get("test_fixes", 0) >= MAX_TEST_FIXES
+            cheap = state.get("fixing_tests") and not last_fix
+            res = self._call("qe_strategy", prompt, model=QE_FIX_MODEL if cheap else None)
         except AgentError as exc:
             return {"strategy_attempts": n, **self._agent_failure(state, exc, "strategy")}
         assert isinstance(res.output, outputs.StrategyOutput)
         located = self._locator_problems(res.output, bool(state.get("fixing_tests")))
+        if state.get("fixing_tests"):
+            located += self._passing_tests_changed(res.output)
         strat = QualityStrategy(
             envelope=self._envelope(
                 "C08", f"C08-{self.config.item}", "qe_strategy", res, [spec.envelope.ref]
@@ -909,6 +915,35 @@ class Factory:
             "attempt": 0,
             "model_tier": state.get("model_tier", 0),
         }
+
+    def _passing_tests_changed(self, out: outputs.StrategyOutput) -> list[str]:
+        """KEEP-1 (0.113.0, decisión de la persona): en FACT-55 la primera corrección del QE arregló TC-IPC-1
+        y la segunda lo volvió a romper. Al corregir, una prueba que ya pasaba no se toca (se compara su
+        función en los ficheros Python de caja negra; lo compartido, como los ayudantes, sí se puede
+        tocar)."""
+        try:
+            report = self.registry.get_typed(QualityEvidenceReport, f"C10-{self.config.item}")
+        except Exception:  # noqa: BLE001 - sin verificación anterior no hay nada que proteger
+            return []
+        passing = [t.test_id for t in report.payload.test_results if t.outcome == "passed"]
+        new = {f.path: f.content for f in out.test_files if f.suite == "blackbox" and f.path.endswith(".py")}
+        old_dir = self.workspace.hidden_dir / "blackbox"
+        old = {
+            str(p.relative_to(old_dir)): p.read_text(encoding="utf-8")
+            for p in (old_dir.rglob("*.py") if old_dir.is_dir() else [])
+        }
+        before, after = test_functions(old), test_functions(new)
+        out_: list[str] = []
+        for tc in passing:
+            key = re.compile(rf"(?:^|_){re.escape(tc_key(tc))}(?:_|$)")
+            was = {n: src for n, src in before.items() if key.search(n.split("::")[-1].lower())}
+            now = {n: src for n, src in after.items() if key.search(n.split("::")[-1].lower())}
+            if was and was != now:
+                out_.append(
+                    f"KEEP-1 {tc} ya pasaba: no cambies ni quites su prueba ({', '.join(sorted(was))}); "
+                    "corrige solo las que fallan"
+                )
+        return out_
 
     def _locator_problems(self, out: outputs.StrategyOutput, fixing: bool) -> list[str]:
         """LOCATE-1 (0.84.0): las pruebas de caja negra no localizan por detalles internos de la página."""
