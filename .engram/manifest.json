@@ -976,6 +976,14 @@
       "sessions": 1,
       "memories": 1,
       "prompts": 0
+    },
+    {
+      "id": "604d21bf",
+      "created_by": "alex",
+      "created_at": "2026-12-21T16:42:34.96433592Z",
+      "sessions": 1,
+      "memories": 1,
+      "prompts": 0
     }
   ]
 }
