@@ -952,6 +952,14 @@
       "sessions": 1,
       "memories": 1,
       "prompts": 0
+    },
+    {
+      "id": "af5eeeee",
+      "created_by": "alex",
+      "created_at": "2026-12-21T09:32:43.447835912Z",
+      "sessions": 1,
+      "memories": 1,
+      "prompts": 0
     }
   ]
 }

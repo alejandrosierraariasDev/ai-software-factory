@@ -84,3 +84,61 @@ def test_preflight_tests_the_exact_commit_even_if_the_branch_moved_on(tmp_path: 
         "mutation_score_new_code: no alcanza el umbral (valor 0.5, umbral 0.9)",
     )
     assert preflight.run(repo, "X-1", sha=shas[1]) == preflight.run(repo, "X-1") == ()
+
+
+def test_preflight_says_exactly_what_to_fix_so_nobody_measures_again(tmp_path: Path) -> None:
+    """DETAIL-1 (0.106.0): FACT-43 bloqueada: el Arquitecto solo veía «mutación 0.989 (ref. 1.0)», volvía a
+    lanzar Stryker para saber qué mutantes sobrevivían y agotaba los 30 minutos. La prueba previa ya tiene
+    los informes: cada gate que falla lleva su lista concreta (fichero, línea y qué falla)."""
+    import subprocess
+
+    repo = tmp_path / "repo"
+    (repo / "qa" / "phases" / "ts").mkdir(parents=True)
+    plan = {
+        "gates": [_gate("lint_errors", "technical", "max", 0)],
+        "ratchets": [
+            {"metric": "mutation_score_global", "direction": "min", "tolerance": 0},
+            {"metric": "branch_coverage_global", "direction": "min", "tolerance": 0},
+        ],
+    }
+    (repo / "qa" / "stack.json").write_text(json.dumps({"stacks": ["ts"]}))
+    (repo / "qa" / "gates.json").write_text(json.dumps(plan))
+    (repo / "qa" / "baseline.json").write_text(
+        json.dumps({"mutation_score_global": 1.0, "branch_coverage_global": 1.0})
+    )
+    metrics = {"lint_errors": 2, "mutation_score_global": 0.98, "branch_coverage_global": 0.99}
+    (repo / "qa" / "phases" / "ts" / "F1.sh").write_text("true\n")
+    (repo / "qa" / "phases" / "ts" / "F2.sh").write_text(f"echo '{json.dumps(metrics)}' > metrics/m.json\n")
+    f1, f2 = repo / "reports" / "ts" / "F1", repo / "reports" / "ts" / "F2"
+    (f2 / "stryker").mkdir(parents=True)
+    (f2 / "coverage").mkdir()
+    f1.mkdir(parents=True)
+    src = str(repo / "src" / "ipc.ts")
+    (f1 / "eslint.json").write_text(json.dumps([{"filePath": src, "messages": [
+        {"ruleId": "no-unused-vars", "line": 7, "message": "'x' is unused"}]}]))  # fmt: skip
+    (f1 / "tsc.log").write_text("src/api.ts(3,5): error TS2322: Type 'string' is not assignable\n")
+    mutant = {"mutatorName": "ConditionalExpression", "replacement": "true", "status": "Survived",
+              "location": {"start": {"line": 12, "column": 1}}}  # fmt: skip
+    killed = {**mutant, "status": "Killed", "location": {"start": {"line": 99, "column": 1}}}
+    (f2 / "stryker" / "mutation.json").write_text(
+        json.dumps({"files": {"src/ipc.ts": {"mutants": [mutant, killed]}}})
+    )
+    (f2 / "coverage" / "lcov.info").write_text(f"SF:{src}\nBRDA:20,0,0,1\nBRDA:21,0,1,0\nend_of_record\n")
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=True)
+
+    git("init", "-q")
+    git("add", "-A")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x")
+    found = preflight.run(repo, "X-1")
+    assert found is not None
+    lint = next(f for f in found if f.startswith("lint_errors"))
+    assert "src/ipc.ts:7 no-unused-vars: 'x' is unused" in lint
+    assert "src/api.ts:3 TS2322" in lint
+    mutation = next(f for f in found if "mutation_score_global" in f)
+    assert "src/ipc.ts:12 mutante ConditionalExpression «true» sobrevive" in mutation
+    assert ":99" not in mutation  # los mutantes muertos no se piden
+    coverage = next(f for f in found if "branch_coverage_global" in f)
+    assert "src/ipc.ts:21 rama sin probar" in coverage
+    assert ":20 " not in coverage

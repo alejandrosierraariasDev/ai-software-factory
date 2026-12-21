@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -19,6 +20,9 @@ from factory.quality import standalone_evaluator as ev
 
 PHASES = ("F1", "F2")
 TIMEOUT_S = 1500
+_FATE = {"Survived": "sobrevive", "NoCoverage": "sin prueba que lo cubra"}
+MAX_DETAILS = 25  # por tipo: lo justo para arreglar sin volver a medir
+_TSC = re.compile(r"^(?P<file>[^\s(]+)\((?P<line>\d+),\d+\): error (?P<msg>TS\d+: .*)$")
 
 
 def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = None) -> tuple[str, ...] | None:
@@ -50,9 +54,99 @@ def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = Non
             baseline = (
                 json.loads(baseline_file.read_text(encoding="utf-8")) if baseline_file.is_file() else {}
             )
+            found = details(work / "reports", work)
         except (subprocess.SubprocessError, OSError, ValueError, KeyError, SystemExit):
             return None
-    return failures(plan, metrics, baseline)
+    return annotate(failures(plan, metrics, baseline), found)
+
+
+def details(reports: Path, root: Path) -> dict[str, list[str]]:
+    """DETAIL-1 (0.106.0): qué hay que arreglar, sacado de los informes que la prueba previa ya ha hecho.
+    En FACT-43 al Arquitecto solo le llegaban las cifras («mutación 0.989, ref. 1.0») y volvía a lanzar
+    Stryker para saber qué mutantes sobrevivían: agotó cuatro veces los 30 minutos. Formatos estándar:
+    ESLint JSON, registro de tsc, informe de mutación (Stryker/Stryker.NET) y lcov."""
+    out: dict[str, list[str]] = {"lint": [], "mutation": [], "coverage": []}
+    if not reports.is_dir():
+        return out
+    for path in sorted(reports.rglob("*")):
+        try:
+            if path.name == "eslint.json":
+                out["lint"] += _eslint(path, root)
+            elif path.name == "tsc.log":
+                out["lint"] += _tsc(path)
+            elif path.name == "mutation.json":
+                out["mutation"] += _mutants(path, root)
+            elif path.name == "lcov.info":
+                out["coverage"] += _lcov(path, root)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue  # un informe raro no impide dar los demás
+    return out
+
+
+def annotate(found: tuple[str, ...], extra: dict[str, list[str]]) -> tuple[str, ...]:
+    """Cada gate que falla lleva la lista concreta de su tipo (lint, mutación, cobertura)."""
+    out = []
+    for failure in found:
+        name = failure.removeprefix("trinquete ").split(":")[0]
+        kind = (
+            "lint" if name == "lint_errors" else next((k for k in ("mutation", "coverage") if k in name), "")
+        )
+        items = list(dict.fromkeys(extra.get(kind, [])))
+        if items:
+            more = f"; y {len(items) - MAX_DETAILS} más" if len(items) > MAX_DETAILS else ""
+            failure += (
+                " — arregla en concreto (no hace falta volver a medir): "
+                + "; ".join(items[:MAX_DETAILS])
+                + more
+            )
+        out.append(failure)
+    return tuple(out)
+
+
+def _rel(file: str, root: Path) -> str:
+    try:
+        return str(Path(file).resolve().relative_to(root.resolve()))
+    except ValueError:
+        return file
+
+
+def _eslint(path: Path, root: Path) -> list[str]:
+    return [
+        f"{_rel(f['filePath'], root)}:{m.get('line', '?')} {m.get('ruleId') or 'eslint'}: {m['message']}"
+        for f in json.loads(path.read_text(encoding="utf-8"))
+        for m in f.get("messages", [])
+    ]
+
+
+def _tsc(path: Path) -> list[str]:
+    return [
+        f"{m['file']}:{m['line']} {m['msg']}"
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if (m := _TSC.match(line.strip()))
+    ]
+
+
+def _mutants(path: Path, root: Path) -> list[str]:
+    files = json.loads(path.read_text(encoding="utf-8"))["files"]
+    return [
+        f"{_rel(name, root)}:{m['location']['start']['line']} mutante {m['mutatorName']} "
+        f"«{m.get('replacement', '')}» {_FATE[m['status']]}"
+        for name, data in files.items()
+        for m in data.get("mutants", [])
+        if m.get("status") in _FATE
+    ]
+
+
+def _lcov(path: Path, root: Path) -> list[str]:
+    out, current = [], ""
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("SF:"):
+            current = _rel(line[3:], root)
+        elif line.startswith("BRDA:"):
+            parts = line[5:].split(",")
+            if len(parts) == 4 and parts[3] in ("0", "-"):
+                out.append(f"{current}:{parts[0]} rama sin probar")
+    return out
 
 
 def failures(plan: dict, metrics: dict[str, float], baseline: dict[str, float]) -> tuple[str, ...]:  # type: ignore[type-arg]

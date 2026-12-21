@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.106.0 — La prueba previa dice exactamente qué arreglar
+FACT-43 se bloqueó cuatro veces por tiempo con todo aprobado: al Arquitecto solo le llegaban las cifras de la prueba previa («4 avisos», «mutación 0,989, ref. 1,0», «cobertura de ramas 0,9976, ref. 1,0») y volvía a lanzar Stryker para saber qué fallaba. Agotaba los 30 minutos.
+- **DETAIL-1:** `preflight.details` lee los informes que la prueba previa ya ha generado (ESLint JSON, registro de tsc, informe de mutación de Stryker y lcov). Cada gate que falla lleva su lista concreta: fichero, línea y qué falla (aviso, mutante que sobrevive o rama sin probar), hasta `MAX_DETAILS` por tipo.
+- APRENDIZAJE.md: punto 142.
+- Prueba: `test_preflight_says_exactly_what_to_fix_so_nobody_measures_again`.
+
 ## 0.105.0 — Una parte sin empezar que es demasiado grande se vuelve a trocear
 Decisión de la persona: las partes FACT-44 a FACT-53 se trocearon con la regla vieja (de 5 a 7 criterios) y se vuelven a trocear con la nueva (4 como mucho, 0.104.0).
 - **RESPLIT-1:** una parte troceada que nadie ha empezado (sin tiempo de trabajo, en «por hacer») y que tiene más de `rules.MAX_CRITERIA` criterios se vuelve a trocear.
