@@ -239,3 +239,25 @@ def test_one_test_may_cover_several_scenarios_of_the_same_criterion(spec: Requir
     )
     several = with_trace("SC-CALC-1-1-1, SC-CALC-1-1-2", "devuelve 0").payload.test_cases[0]
     assert rules.resolve_dispute(several, spec).rule_id == "DISPUTE-2"
+
+
+def test_a_cited_scenario_or_criterion_may_carry_its_text(spec: RequirementsSpecification) -> None:
+    """CITE-1 (0.112.0): en FACT-56 el QE citó «SC-CRUCE-1-1-1: se lee la sección 'cruce' del documento»
+    y la estrategia se rechazó dos veces («no pertenece a AC-CRUCE-1-1»). Cuenta el ID citado, con o sin
+    su texto; un escenario de otro criterio sigue sin valer."""
+    tcs = strategy_payload().test_cases
+
+    def with_trace(criterion: str, scenario: str) -> QualityStrategy:
+        tc = tcs[0].model_copy(update={"spec_trace": SpecTrace(
+            acceptance_criterion=criterion, scenario=scenario, expected_from_spec="devuelve 5")})  # fmt: skip
+        return QualityStrategy(
+            envelope=env("C08", "C08-X"), payload=QualityStrategyPayload(test_cases=[tc, tcs[1]])
+        )
+
+    texts = with_trace(
+        "AC-CALC-1-1: suma dos números", "SC-CALC-1-1-1: a=2 y b=3, se llama a add, devuelve 5"
+    )
+    assert verify_strategy(texts, spec).ok
+    assert texts.payload.test_cases[0].spec_trace.scenario == "SC-CALC-1-1-1"
+    other = with_trace("AC-CALC-1-1", "SC-CALC-2-1-1: otro criterio")
+    assert "trace_unknown_scenario" in verify_strategy(other, spec).codes()
