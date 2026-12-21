@@ -219,3 +219,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **La mutación global tiene un margen del 1 % (0.111.0, MUT-1).** Decisión de la persona: el producto puede quedar hasta un 1 % por debajo de su mejor marca; lo nuevo sigue necesitando el 90 %.
 
 **Un ID citado con su texto sigue valiendo (0.112.0, CITE-1).** Si un agente cita «SC-X-1-1-1: descripción», cuenta el ID.
+
+**Correcciones del QE más fiables (0.113.0, QEFIX-1 y KEEP-1).** Decisión de la persona: la última corrección del QE va con Opus, y ninguna corrección puede tocar una prueba que ya pasaba.
