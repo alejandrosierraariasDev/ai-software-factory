@@ -1,6 +1,8 @@
 """Trinquetes: métricas que nunca pueden empeorar respecto a la referencia de `dev`.
 
-- La mutación y la cobertura globales nunca bajan (tolerancia 0).
+- La cobertura global nunca baja (tolerancia 0). La mutación global puede bajar como mucho un 1 % de su
+  mejor marca (MUT-1, 0.111.0, decisión de la persona): con 0, FACT-43 y FACT-54 se atascaban por mutantes
+  sin importancia («""», «"Stryker was here!"»). Lo nuevo sigue necesitando el 90 % (gate).
 - El rendimiento (k6, carga esperada) no puede empeorar más de un 5 %; si empeora, se para la línea:
   se congela `dev` del producto y se avisa al Architect hasta que vuelva a verde.
 - La referencia guarda siempre la MEJOR medida aceptada (no se va degradando poco a poco).
@@ -27,8 +29,10 @@ class Ratchet(BaseModel):
     stops_the_line: bool = False
 
 
+MUTATION_TOLERANCE = 0.01  # MUT-1 (0.111.0): de 1.0 a 0.99 como mucho; la referencia sigue siendo la mejor
+
 RATCHETS: tuple[Ratchet, ...] = (
-    Ratchet(metric="mutation_score_global", direction="min", tolerance=0.0),
+    Ratchet(metric="mutation_score_global", direction="min", tolerance=MUTATION_TOLERANCE),
     Ratchet(metric="line_coverage_global", direction="min", tolerance=0.0),
     Ratchet(metric="branch_coverage_global", direction="min", tolerance=0.0),
     Ratchet(metric="load_p95_ms", direction="max", tolerance=0.05, stops_the_line=True),

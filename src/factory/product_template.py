@@ -71,3 +71,20 @@ def refresh_managed_files(target: Path, product: str) -> None:
     src = resources.files("factory.quality").joinpath("standalone_evaluator.py")
     with resources.as_file(src) as p:
         shutil.copyfile(p, target / "qa" / "evaluate_gates.py")
+    current_ratchets(target / "qa" / "gates.json")
+
+
+def current_ratchets(gates: Path) -> bool:
+    """MUT-1 (0.111.0): los trinquetes son reglas de la fábrica, no del producto. gates.json se escribía al
+    crear el producto y nunca se ponían al día (ine-explorer seguía con la mutación a tolerancia 0)."""
+    from factory.quality.ratchet import RATCHETS
+
+    if not gates.is_file():
+        return False
+    plan = json.loads(gates.read_text(encoding="utf-8"))
+    fresh = [r.model_dump() for r in RATCHETS]
+    if plan.get("ratchets") == fresh:
+        return False
+    plan["ratchets"] = fresh
+    gates.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return True

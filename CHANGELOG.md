@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.111.0 — La mutación global tiene un margen del 1 %
+Decisión de la persona. FACT-54 funcionaba y se bloqueó con la mutación global en 0,994 frente a 1,0: sobrevivían 8 mutantes sin importancia (`""`, `"Stryker was here!"`). FACT-43 se atascó por lo mismo.
+- **MUT-1:** el trinquete de `mutation_score_global` tolera un 1 % por debajo de la mejor marca (`ratchet.MUTATION_TOLERANCE`). La referencia sigue siendo la mejor medida (el margen no se acumula) y lo nuevo sigue necesitando el 90 % (gate). La cobertura global sigue sin margen.
+- Los trinquetes son de la fábrica: `refresh_managed_files` pone al día los de `qa/gates.json` del producto (se escribían al crearlo y no cambiaban nunca) y la prueba previa usa siempre los vigentes.
+- APRENDIZAJE.md: punto 147.
+- Pruebas: `test_global_mutation_may_drop_at_most_one_percent_of_its_best`, `test_the_product_always_gets_the_current_ratchets` y `test_preflight_uses_the_factory_ratchets_not_the_old_copy_in_the_product`.
+
 ## 0.110.0 — Un corte por tiempo dice de verdad qué seguía en marcha
 FACT-54 se bloqueó porque el Arquitecto agotó dos veces sus 30 min arreglando cobertura y mutación, y no había forma de saber en qué se le iba el tiempo: `docker top … -o etime,args` falla siempre («Couldn't find PID field in ps output»). Las pistas de HANG-1, HANG-2 y CRASH-3 nunca se habían guardado.
 - **TOP-1:** `runner.TOP_FIELDS = ("-o", "pid,etime,args")` y `running_lines` quita la cabecera y el PID. Comprobado contra Docker real.

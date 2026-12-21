@@ -142,3 +142,27 @@ def test_preflight_says_exactly_what_to_fix_so_nobody_measures_again(tmp_path: P
     coverage = next(f for f in found if "branch_coverage_global" in f)
     assert "src/ipc.ts:21 rama sin probar" in coverage
     assert ":20 " not in coverage
+
+
+def test_preflight_uses_the_factory_ratchets_not_the_old_copy_in_the_product(tmp_path: Path) -> None:
+    """MUT-1 (0.111.0): FACT-54 se bloqueó con mutación 0.994 frente a 1.0, juzgada con la copia de
+    gates.json que el producto tenía desde que se creó (tolerancia 0)."""
+    import subprocess
+
+    repo = tmp_path / "repo"
+    (repo / "qa" / "phases" / "ts").mkdir(parents=True)
+    old = {"gates": [], "ratchets": [{"metric": "mutation_score_global", "direction": "min", "tolerance": 0}]}
+    (repo / "qa" / "stack.json").write_text(json.dumps({"stacks": ["ts"]}))
+    (repo / "qa" / "gates.json").write_text(json.dumps(old))
+    (repo / "qa" / "baseline.json").write_text(json.dumps({"mutation_score_global": 1.0}))
+    (repo / "qa" / "phases" / "ts" / "F1.sh").write_text("true\n")
+    (repo / "qa" / "phases" / "ts" / "F2.sh").write_text(
+        "echo '{\"mutation_score_global\": 0.994}' > metrics/m.json\n"
+    )
+    for args in (
+        ["init", "-q"],
+        ["add", "-A"],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"],
+    ):
+        subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=True)
+    assert preflight.run(repo, "X-1") == ()
