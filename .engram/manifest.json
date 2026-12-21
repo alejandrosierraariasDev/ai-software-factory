@@ -960,6 +960,14 @@
       "sessions": 1,
       "memories": 1,
       "prompts": 0
+    },
+    {
+      "id": "e966d74d",
+      "created_by": "alex",
+      "created_at": "2026-12-21T10:53:36.646012901Z",
+      "sessions": 1,
+      "memories": 1,
+      "prompts": 0
     }
   ]
 }

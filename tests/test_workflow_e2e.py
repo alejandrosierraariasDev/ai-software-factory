@@ -904,6 +904,7 @@ def test_what_looks_wrong_goes_back_to_the_developer_and_the_po_sees_the_screens
     dev = [c.prompt for c in runner.calls if c.role == "developer"]
     assert len(dev) == 2 and "aparece repetido" in dev[1] and "«2018» / «2019»" in dev[1]
     assert "visual-375.png" in seen[0].prompt and seen[0].cwd == shots.resolve()
+    assert "datos SIMULADOS" in seen[0].prompt  # SHOTS-1: las cifras de las capturas son inventadas
     assert "VISUAL-1" in str(f.registry.events("CALC-1"))
 
 

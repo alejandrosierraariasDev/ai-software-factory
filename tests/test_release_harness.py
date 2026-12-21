@@ -166,6 +166,27 @@ def test_po_accepts_when_everything_is_green_on_the_app(tmp_path: Path) -> None:
     assert not verify_acceptance(spec(), ev, missing).accepted
 
 
+def test_the_po_may_cite_screenshots_and_knows_their_figures_are_simulated(tmp_path: Path) -> None:
+    """SHOTS-1 (0.107.0): en FACT-43 el PO rechazó por «cifras del IPC no creíbles» en las capturas, que se
+    hacen con los datos inventados del QE, y su cita de las capturas contaba como evidencia inexistente."""
+    from factory.control_plane import workflow
+
+    ev = _evidence(tmp_path, {"TC-CALC-1": "passed", "TC-CALC-2": "passed"})
+    tcs = {tc.spec_trace.acceptance_criterion: tc.id for tc in strategy().payload.test_cases}
+    checks = [
+        AcceptanceCheck(acceptance_criterion=ac, evidence_ids=[tc, "visual-375.png"], observed="ok",
+                        verdict="accept")
+        for ac, tc in tcs.items()
+    ]  # fmt: skip
+    out = AcceptanceOutput(checks=checks, verdict="accept")
+    v = verify_acceptance(spec(), ev, out, shots=["visual-375.png"])
+    assert v.accepted and not v.issues
+    only_shot = AcceptanceOutput(checks=[c.model_copy(update={"evidence_ids": ["visual-375.png"]})
+                                         for c in checks], verdict="accept")  # fmt: skip
+    assert not verify_acceptance(spec(), ev, only_shot, shots=["visual-375.png"]).accepted
+    assert "SIMULADOS" in workflow.SIMULATED_DATA
+
+
 def test_po_rejection_goes_back_to_developer(repo: Path, tmp_path: Path) -> None:
     def reject(call: AgentCall) -> AcceptanceOutput:
         tcs = {tc.spec_trace.acceptance_criterion: tc.id for tc in strategy().payload.test_cases}

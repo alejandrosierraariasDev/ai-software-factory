@@ -207,3 +207,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Una parte pendiente demasiado grande se vuelve a trocear (0.105.0, RESPLIT-1).** La parte vieja queda sustituida y se cierra sola cuando terminan sus trozos.
 
 **La prueba previa dice exactamente qué arreglar (0.106.0, DETAIL-1).** Junto a cada cifra que falla van el fichero, la línea y el aviso, mutante o rama concreta; nadie tiene que volver a medir.
+
+**El PO sabe que las capturas usan datos simulados (0.107.0, SHOTS-1).** No rechaza por cifras inventadas de las pruebas; juzga el aspecto y el comportamiento.
