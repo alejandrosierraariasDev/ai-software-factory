@@ -858,6 +858,38 @@ def test_qe_tests_that_locate_by_internal_details_are_sent_back(repo: Path, tmp_
     assert "cifra-clave" in seen[0] and "test_ui_hidden" not in seen[0]
 
 
+def test_marks_the_qe_still_needs_when_fixing_go_to_the_developer(repo: Path, tmp_path: Path) -> None:
+    """NEWMARK-1 (0.117.0): en FACT-55 el QE, al corregir, pidió tres veces marcas que la app no tiene y la
+    parte se bloqueó («estrategia inválida dos veces»). Si a la segunda solo falla eso, se aceptan sus pruebas
+    y el Developer pone las marcas."""
+    fault = VerifierOutput(
+        recommendation="FAIL",
+        findings=[EvidenceFinding(
+            id="FIND-1", test_id="TC-CALC-2", severity="high", root_cause_phase="test",
+            behavior=Behavior(requirement_id="REQ-CALC-2", input="add(2.5, 1)", expected="TypeError",
+                              actual="la prueba mira otra página"),
+        )],
+    )  # fmt: skip
+    needs_mark = _strategy_with("assert 'get_by_test_id(\"aviso\")'", ["aviso"])  # sin navegador aquí
+    seen: list[str] = []
+
+    def dev(call: AgentCall) -> DeveloperOutput:
+        seen.append(call.prompt)
+        return _touch_up(0)(call)  # type: ignore[no-any-return]
+
+    script = base_script() | {
+        "qe_strategy": [STRATEGY, needs_mark, needs_mark],
+        "developer": [developer(BUGGY_CODE), dev],
+        "qe_verifier": [fault, PASS, PASS],
+    }
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert len([c for c in runner.calls if c.role == "qe_strategy"]) == 3
+    assert len(seen) == 1 and "aviso" in seen[0]  # el Developer recibe la marca que falta
+    assert "NEWMARK-1" in str(f.registry.events("CALC-1"))
+
+
 def _touch_up(n: int, code: str = GOOD_CODE) -> Any:
     """Un arreglo que solo cambia src/calc.py (y lo declara así)."""
 
