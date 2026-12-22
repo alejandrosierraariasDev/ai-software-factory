@@ -241,3 +241,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Al corregir, el QE ve las pruebas de partes anteriores que ya pasaron (0.122.0, PRIOR-1).**
 
 **Lo que no llegó a ejecutarse nunca se aplaza a producción (0.123.0, DEFER-1).**
+
+**Con el cupo gastado, cada desbloqueo da al QE una corrección más (0.124.0, EXTRA-1).** Decisión de la persona.

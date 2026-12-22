@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.124.0 — Con el cupo gastado, cada desbloqueo da al QE una corrección más
+FACT-55 (con la 0.123.0): la app ya era correcta (el verificador confirmó que el gráfico muestra exactamente los datos recibidos) y solo fallaba la lógica de una prueba del QE (dos meses con el mismo valor se confundían), con el arreglo descrito por el verificador. Con sus 2 correcciones gastadas, la parte iba al Arquitecto, que no puede tocar pruebas, y esperaba a otra versión de la fábrica.
+- **EXTRA-1 (decisión de la persona):** si al reanudar lo que falla es solo de las pruebas del QE y su cupo está gastado, el desbloqueo le da UNA corrección más, con Opus, en vez de pasar al Arquitecto. Como hay como mucho `MAX_AUTO_UNBLOCKS` desbloqueos por versión, son como mucho 2 correcciones extra por versión. Una versión nueva repone el cupo (QUOTA-2).
+- APRENDIZAJE.md: punto 161.
+- Pruebas: `test_the_qe_fixes_its_tests_at_most_twice_per_part_even_after_unblocking` y `test_the_qe_corrections_come_back_with_a_new_version_even_without_a_retry_event`, actualizadas.
+
 ## 0.123.0 — Lo que no llegó a ejecutarse nunca se aplaza a producción
 FACT-55 (con la 0.122.0) ya tenía las pruebas del QE en verde y la aceptación del PO, pero tras reanudar el ejecutor no recogió el fichero de pruebas del QE (`blackbox/tests/blackbox/test_fact55_ipc.py`): ninguna se ejecutó. Con el cupo de correcciones gastado, SKIP-2 lo aplazó todo a pro y la parte se integró con 0 requisitos verificados; la CI del producto la paró («requisitos verificados 0 %», «humo 5»).
 - **DEFER-1:** SKIP-2 solo aplaza lo omitido a propósito. Nunca aplaza una prueba que no llegó a ejecutarse (RUN-1: vuelve al QE) y nunca aplaza si ningún requisito quedó verificado.
