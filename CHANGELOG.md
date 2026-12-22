@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.123.0 — Lo que no llegó a ejecutarse nunca se aplaza a producción
+FACT-55 (con la 0.122.0) ya tenía las pruebas del QE en verde y la aceptación del PO, pero tras reanudar el ejecutor no recogió el fichero de pruebas del QE (`blackbox/tests/blackbox/test_fact55_ipc.py`): ninguna se ejecutó. Con el cupo de correcciones gastado, SKIP-2 lo aplazó todo a pro y la parte se integró con 0 requisitos verificados; la CI del producto la paró («requisitos verificados 0 %», «humo 5»).
+- **DEFER-1:** SKIP-2 solo aplaza lo omitido a propósito. Nunca aplaza una prueba que no llegó a ejecutarse (RUN-1: vuelve al QE) y nunca aplaza si ningún requisito quedó verificado.
+- APRENDIZAJE.md: punto 160.
+- Prueba: `test_tests_that_never_ran_are_not_deferred_to_release`.
+
 ## 0.122.0 — Al corregir, el QE ve las pruebas de partes anteriores que ya pasaron
 FACT-55 (con la 0.121.0) ya abría la página correcta, pero se bloqueó porque la prueba buscaba el aviso de cambios por la palabra «cambio» (el aviso dice «Dato revisado…» / «Dato nuevo…») y el de último dato por «último dato», que también está en las fichas de la portada. El QE no sabía el texto «de siempre»; las pruebas de FACT-43, que ya pasaron, lo tenían.
 - **PRIOR-1:** al corregir, el QE recibe las pruebas de caja negra de partes anteriores del producto que más se parecen a lo que falla (por las palabras de los hallazgos), hasta `PRIOR_CHARS` caracteres, con la instrucción de copiar de ellas los textos, páginas y marcas «de siempre».

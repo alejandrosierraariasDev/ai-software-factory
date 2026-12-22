@@ -239,3 +239,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Tras un rechazo, la estrategia del QE la repite Opus, con 3 intentos (0.121.0, RETRY-1).** Decisión de la persona.
 
 **Al corregir, el QE ve las pruebas de partes anteriores que ya pasaron (0.122.0, PRIOR-1).**
+
+**Lo que no llegó a ejecutarse nunca se aplaza a producción (0.123.0, DEFER-1).**
