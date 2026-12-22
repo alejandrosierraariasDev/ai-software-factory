@@ -52,7 +52,7 @@ from factory.control_plane.verifiers import verify_evidence, verify_spec, verify
 from factory.control_plane.verifiers.common import VerificationResult, Violation
 from factory.control_plane.verifiers.evidence import derive_requirement_results
 from factory.control_plane.verifiers.locators import fragile_locators
-from factory.control_plane.verifiers.spec import priority_quotes_ok
+from factory.control_plane.verifiers.spec import priority_quotes_ok, resolve_criteria
 from factory.integrations.jira import is_design_guide
 from factory.quality import visual
 from factory.quality.container_harness import read_dependencies
@@ -901,7 +901,7 @@ class Factory:
             envelope=self._envelope(
                 "C08", f"C08-{self.config.item}", "qe_strategy", res, [spec.envelope.ref]
             ),
-            payload=res.output.strategy,
+            payload=resolve_criteria(res.output.strategy, spec),  # CITE-2 (0.119.0)
         )
         ver = verify_strategy(strat, spec)
         self.registry.publish(strat)

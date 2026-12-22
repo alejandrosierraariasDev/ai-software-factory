@@ -263,6 +263,31 @@ def test_a_cited_scenario_or_criterion_may_carry_its_text(spec: RequirementsSpec
     assert "trace_unknown_scenario" in verify_strategy(other, spec).codes()
 
 
+def test_a_criterion_cited_only_by_its_text_is_recognised(spec: RequirementsSpecification) -> None:
+    """CITE-2 (0.119.0): en FACT-55 el QE puso el TEXTO del criterio, sin su ID, y la estrategia se rechazó
+    dos veces (trace_unknown_ac). Es el mismo fallo que CITE-1 (punto 148) en otra forma: ahora se reconoce el
+    criterio por su texto o por los escenarios citados, y se guarda su ID."""
+    from factory.control_plane.verifiers.spec import resolve_criteria
+
+    tcs = strategy_payload().test_cases
+
+    def payload(criterion: str, scenario: str) -> QualityStrategyPayload:
+        tc = tcs[0].model_copy(update={"spec_trace": SpecTrace(
+            acceptance_criterion=criterion, scenario=scenario, expected_from_spec="devuelve 5")})  # fmt: skip
+        return QualityStrategyPayload(test_cases=[tc, tcs[1]])
+
+    for criterion, scenario in [
+        ("Add devuelve la suma exacta de dos enteros.", "SC-CALC-1-1-1"),  # su texto
+        ("El criterio de la suma", "SC-CALC-1-1-1"),  # otro texto: cuenta el escenario citado
+    ]:
+        fixed = resolve_criteria(payload(criterion, scenario), spec)
+        assert fixed.test_cases[0].spec_trace.acceptance_criterion == "AC-CALC-1-1"
+        strat = QualityStrategy(envelope=env("C08", "C08-X"), payload=fixed)
+        assert verify_strategy(strat, spec).ok, verify_strategy(strat, spec).codes()
+    unknown = resolve_criteria(payload("algo que la spec no dice", "SC-NADA-1"), spec)
+    assert unknown.test_cases[0].spec_trace.acceptance_criterion == "algo que la spec no dice"
+
+
 def test_a_qe_test_that_calls_an_undefined_helper_is_caught_before_running() -> None:
     """UNDEF-1 (0.118.0): en FACT-55 la corrección del QE llamaba a `settle_baseline` y `reset_double`, que no
     existían: ninguna prueba llegó a mirar la app y se gastaron las dos correcciones."""

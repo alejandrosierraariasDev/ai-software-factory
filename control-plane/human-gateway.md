@@ -231,3 +231,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Las marcas que el QE necesita al corregir las pone el Developer (0.117.0, NEWMARK-1).**
 
 **Las pruebas del QE con ayudantes inexistentes se devuelven antes de ejecutarse (0.118.0, UNDEF-1).**
+
+**Un criterio citado solo con su texto se reconoce (0.119.0, CITE-2).**
