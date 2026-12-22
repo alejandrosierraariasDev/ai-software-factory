@@ -22,6 +22,16 @@ MAX_VISUAL_REJECTIONS = (
 )
 
 CHECK_JS = Path(__file__).with_name("visual_check.js").read_text(encoding="utf-8")
+PAGES = "pages.json"  # MAP-1 (0.116.0): mapa real de la app
+MAX_PAGES = 12
+# MAP-1: título, encabezados, marcas data-testid y enlaces de cada página que sirve la app
+MAP_JS = """() => ({
+  title: document.title,
+  headings: [...document.querySelectorAll('h1,h2')].map(h => h.innerText.trim()).filter(Boolean).slice(0, 8),
+  testids: [...new Set([...document.querySelectorAll('[data-testid]')]
+    .map(e => e.dataset.testid))].slice(0, 60),
+  links: [...document.querySelectorAll('a[href]')].map(a => a.href)
+})"""
 
 TEST_SOURCE = f'''"""Comprobación visual de la fábrica (VISUAL-1). No la escribe el QE."""
 import json
@@ -29,6 +39,35 @@ import os
 from pathlib import Path
 
 CHECK_JS = {CHECK_JS!r}
+MAP_JS = {MAP_JS!r}
+
+
+def page_map(browser, url):
+    """MAP-1: recorre las páginas de la app desde la portada (mismo origen) para dar al QE el mapa real."""
+    from urllib.parse import urlparse
+
+    origin, seen, queue, pages = urlparse(url).netloc, set(), [url], []
+    while queue and len(pages) < {MAX_PAGES}:
+        u = queue.pop(0)
+        u = u if "#/" in u else u.split("#")[0]
+        if u in seen:
+            continue
+        seen.add(u)
+        page = browser.new_page()
+        try:
+            resp = page.goto(u, wait_until="networkidle", timeout=30000)
+            if resp is None or "html" not in (resp.headers.get("content-type") or ""):
+                continue
+            info = page.evaluate(MAP_JS)
+        except Exception:
+            continue
+        finally:
+            page.close()
+        p = urlparse(u)
+        pages.append({{"page": (p.path or "/") + ("#" + p.fragment if p.fragment else ""),
+                      **{{k: v for k, v in info.items() if k != "links"}}}})
+        queue += [l for l in info.get("links") or [] if urlparse(l).netloc == origin]
+    return pages
 
 
 def test_factory_visual(browser):
@@ -45,6 +84,10 @@ def test_factory_visual(browser):
         finally:
             page.close()
     (out / "visual.json").write_text(json.dumps(found, ensure_ascii=False))
+    try:
+        (out / "{PAGES}").write_text(json.dumps(page_map(browser, url), ensure_ascii=False))
+    except Exception:
+        pass  # el mapa ayuda al QE; nunca hace fallar la comprobación
 '''
 
 
@@ -65,7 +108,7 @@ def collect(out: Path, dest: Path) -> None:
     """Guarda en `dest` el resultado y las capturas de la última comprobación (o lo borra si no hubo)."""
     if dest.exists():
         shutil.rmtree(dest)
-    files = [out / "visual.json", *(out / f"visual-{w}.png" for w in WIDTHS)]
+    files = [out / "visual.json", out / PAGES, *(out / f"visual-{w}.png" for w in WIDTHS)]
     dest.mkdir(parents=True)
     if not (out / "visual.json").is_file():
         # VISUAL-2 (0.89.0): en la nube no se ejecutó y nadie lo notó. Si no hay resultado, se dice.
@@ -92,3 +135,18 @@ def read(dest: Path) -> tuple[list[str], list[str]]:
         return [], []
     shots = sorted(p.name for p in dest.glob("visual-*.png"))
     return problems(found if isinstance(found, dict) else {}), shots
+
+
+def page_map(dest: Path) -> str:
+    """MAP-1 (0.116.0): el mapa de páginas de la última verificación, en texto para el QE ("" si no hay)."""
+    try:
+        pages = json.loads((dest / PAGES).read_text())
+    except (OSError, ValueError):
+        return ""
+    lines = []
+    for p in pages if isinstance(pages, list) else []:
+        heads = " | ".join(p.get("headings") or [])
+        marks = ", ".join(p.get("testids") or [])
+        lines.append(f"- {p.get('page')}: «{p.get('title', '')}»; encabezados: {heads or '—'}; "
+                     f"marcas data-testid: {marks or '—'}")  # fmt: skip
+    return "\n".join(lines)

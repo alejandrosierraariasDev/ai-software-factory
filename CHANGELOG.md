@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.116.0 — El QE corrige sus pruebas con el mapa real de la app
+Con la 0.115.0 el QE recuperó sus correcciones, pero FACT-55 y FACT-56 se volvieron a bloquear. FACT-55: el QE se inventó marcas `data-testid` que la app no tiene (LOCATE-1) porque no sabe qué hay en cada página; antes abría la portada y el gráfico está en «Relaciones». FACT-56: KEEP-1 rechazó dos veces la corrección porque el QE insistía en tocar la prueba de TC-CRUCE-8, que ya pasaba.
+- **MAP-1:** la comprobación de la fábrica que corre con la app arrancada (la visual) recorre también sus páginas desde la portada (mismo origen, hasta 12) y guarda `pages.json`: página, título, encabezados y marcas `data-testid`. Al corregir sus pruebas, el QE recibe ese mapa y se le pide abrir la página correcta y localizar solo con lo que aparece.
+- **KEEP-2:** la regla de no tocar las pruebas que ya pasaban (decisión de la persona) ya no rechaza la corrección: la fábrica deja tal cual la función de cada caso que ya pasaba y aplica el resto (`harness.restore_functions`). Evento `tests_kept`.
+- APRENDIZAJE.md: punto 153.
+- Pruebas: `test_the_qe_gets_the_real_map_of_the_app_when_fixing_its_tests` (con navegador real) y `test_a_qe_fix_may_not_touch_a_test_that_already_passed` (ahora restaura y comprueba el mapa).
+
 ## 0.115.0 — Ningún agente lanza la mutación y el cupo del QE cuenta por versión
 FACT-56: el Developer lanzó Stryker y se quedó esperando a que acabara («until grep -qE "Final mutation" …»): agotó dos veces sus 30 minutos. FACT-55: la vuelta con la versión vieja desbloqueó la parte justo antes de terminar y la vuelta con la 0.114.0 la tomó sin evento de reintento, así que QUOTA-1 no repuso el cupo del QE.
 - **SLOW-1:** el guardián de los agentes revisa también las órdenes de Bash (`guard --commands`) y bloquea ejecutar la prueba de mutación (Stryker, mutmut, cosmic-ray, scripts `*mutat*`) y las fases de calidad (`qa/run-phases`, `qa/phases/`); leerlas sigue permitido. Al agente se le dice que la fábrica las mide y que pruebe solo lo que toca.

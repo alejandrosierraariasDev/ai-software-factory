@@ -5,6 +5,7 @@ El LLM nunca calcula resultados (POL-019): solo los lee y añade su juicio.
 
 from __future__ import annotations
 
+import ast
 import os
 import re
 import subprocess
@@ -142,3 +143,32 @@ def map_to_test_cases(
             detail = next((details[n] for n in names if details and n in details), None)
             results.append(TestResult(test_id=tc.id, outcome=worst, detail=detail))
     return results
+
+
+def restore_functions(new: str, old: str, names: set[str]) -> str:
+    """KEEP-2 (0.116.0): devuelve `new` con las funciones de prueba `names` tal como estaban en `old`
+    (sustituidas en su sitio o, si se quitaron, añadidas al final). Solo funciones de primer nivel."""
+    import ast
+
+    try:
+        old_tree, new_tree = ast.parse(old), ast.parse(new)
+    except SyntaxError:
+        return new
+    kinds = ast.FunctionDef | ast.AsyncFunctionDef
+    old_src = {
+        n.name: "\n".join(old.splitlines()[_first_line(n) - 1 : n.end_lineno])
+        for n in old_tree.body if isinstance(n, kinds) and n.name in names
+    }  # fmt: skip
+    lines = new.splitlines()
+    present = [n for n in new_tree.body if isinstance(n, kinds) and n.name in old_src]
+    for n in sorted(present, key=lambda x: x.lineno, reverse=True):
+        lines[_first_line(n) - 1 : n.end_lineno] = old_src[n.name].splitlines()
+    missing = [name for name in old_src if name not in {n.name for n in present}]
+    out = "\n".join(lines)
+    for name in missing:
+        out = out.rstrip("\n") + "\n\n\n" + old_src[name]
+    return out + ("\n" if not out.endswith("\n") else "")
+
+
+def _first_line(node: ast.FunctionDef | ast.AsyncFunctionDef) -> int:
+    return min([node.lineno, *(d.lineno for d in node.decorator_list)])

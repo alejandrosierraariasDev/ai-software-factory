@@ -225,3 +225,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Una versión nueva repone las correcciones del QE (0.114.0, QUOTA-1).** Los desbloqueos de la misma versión siguen sin reponerlas.
 
 **Ningún agente lanza la mutación y el cupo del QE cuenta por versión (0.115.0, SLOW-1 y QUOTA-2).**
+
+**El QE corrige con el mapa real de la app y las pruebas que ya pasaban se restauran solas (0.116.0, MAP-1 y KEEP-2).**

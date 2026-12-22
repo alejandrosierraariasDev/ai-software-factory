@@ -1021,8 +1021,8 @@ def test_what_fails_the_pre_pr_check_goes_back_before_the_po_spends_a_round(
 
 def test_a_qe_fix_may_not_touch_a_test_that_already_passed(repo: Path, tmp_path: Path) -> None:
     """KEEP-1 (0.113.0, decisión de la persona): en FACT-55 la primera corrección del QE arregló TC-IPC-1 y la
-    segunda lo volvió a romper. Una corrección que cambia la prueba de un caso que ya pasaba se rechaza y el
-    QE la repite tocando solo lo que falla."""
+    segunda lo volvió a romper. KEEP-2 (0.116.0): rechazar la corrección bloqueó FACT-56; ahora la fábrica
+    deja tal cual la prueba del caso que ya pasaba y acepta el resto de la corrección."""
     test_fault = VerifierOutput(
         recommendation="FAIL",
         findings=[EvidenceFinding(
@@ -1031,20 +1031,37 @@ def test_a_qe_fix_may_not_touch_a_test_that_already_passed(repo: Path, tmp_path:
                               actual="la prueba no captura bien la excepción"),
         )],
     )  # fmt: skip
-    changed = HIDDEN_TESTS.replace("add(2, 3) == 5", "add(3, 2) == 5")  # toca TC-CALC-1, que ya pasaba
-    broke_1 = STRATEGY.model_copy(
+    # toca TC-CALC-1, que ya pasaba, y corrige TC-CALC-2 (lo que se le pidió)
+    changed = HIDDEN_TESTS.replace("add(2, 3) == 5", "add(3, 2) == 5").replace("add(2.5, 1)", "add(1.5, 1)")
+    fix = STRATEGY.model_copy(
         update={"test_files": [HiddenTestFile(path="test_calc_hidden.py", content=changed)]}
     )
     script = base_script() | {
         "developer": [developer(BUGGY_CODE)],  # TC-CALC-1 pasa; TC-CALC-2 falla
-        "qe_strategy": [STRATEGY, broke_1, STRATEGY, STRATEGY],
+        "qe_strategy": [STRATEGY, fix, STRATEGY],
         "qe_verifier": [test_fault] * 3,
     }
     f, runner = build(repo, tmp_path, script)
+    hidden = f.workspace.hidden_dir / "blackbox" / "test_calc_hidden.py"
+    seen: list[str] = []
+    verify = runner.script["qe_verifier"]
+    pages = f.workspace.hidden_dir / "visual" / "pages.json"  # MAP-1: lo deja la comprobación de la fábrica
+
+    def verified(call: Any, v: Any) -> Any:
+        seen.append(hidden.read_text())
+        pages.parent.mkdir(exist_ok=True)
+        pages.write_text('[{"page": "/relaciones.html", "title": "Relaciones", "testids": ["grafico-ipc"]}]')
+        return v
+
+    runner.script["qe_verifier"] = [(lambda call, v=v: verified(call, v)) for v in verify]
     f.run()
-    qe = [c for c in runner.calls if c.role == "qe_strategy"]
-    assert "KEEP-1 TC-CALC-1 ya pasaba" in qe[2].prompt  # la corrección que lo tocaba se rechazó
-    assert "KEEP-1" not in qe[1].prompt
+    assert len(seen) >= 2
+    after_fix = seen[1]
+    assert "add(2, 3) == 5" in after_fix and "add(3, 2)" not in after_fix  # TC-CALC-1, tal cual
+    assert "add(1.5, 1)" in after_fix  # el resto de la corrección sí se aplica
+    assert "KEEP-2" in str(f.registry.events("CALC-1"))
+    fixes = [c.prompt for c in runner.calls if c.role == "qe_strategy"][1:]
+    assert fixes and all("/relaciones.html: «Relaciones»" in p for p in fixes)  # MAP-1
 
 
 def test_a_style_only_fix_does_not_repeat_the_black_box_verification(repo: Path, tmp_path: Path) -> None:
