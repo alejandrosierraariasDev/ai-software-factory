@@ -9,6 +9,7 @@ tiempo, la fase rompe), no decide nada: manda la CI.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -67,9 +68,12 @@ def details(reports: Path, root: Path) -> dict[str, list[str]]:
     En FACT-43 al Arquitecto solo le llegaban las cifras («mutación 0.989, ref. 1.0») y volvía a lanzar
     Stryker para saber qué mutantes sobrevivían: agotó cuatro veces los 30 minutos. Formatos estándar:
     ESLint JSON, registro de tsc, informe de mutación (Stryker/Stryker.NET) y lcov."""
-    out: dict[str, list[str]] = {"lint": [], "mutation": [], "coverage": []}
+    out: dict[str, list[str]] = {"lint": [], "mutation": [], "coverage": [], "unit": []}
     if not reports.is_dir():
         return out
+    # UNIT-1 (0.127.0): qué prueba unitaria falla o es inestable (informes JSON de vitest/jest)
+    with contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
+        out["unit"] = _unit_runs(sorted(reports.rglob("vitest-run*.json")), root)
     for path in sorted(reports.rglob("*")):
         try:
             if path.name == "eslint.json":
@@ -91,8 +95,10 @@ def annotate(found: tuple[str, ...], extra: dict[str, list[str]]) -> tuple[str, 
     for failure in found:
         name = failure.removeprefix("trinquete ").split(":")[0]
         kind = (
-            "lint" if name == "lint_errors" else next((k for k in ("mutation", "coverage") if k in name), "")
-        )
+            "lint" if name == "lint_errors"
+            else "unit" if name in UNIT_GATES
+            else next((k for k in ("mutation", "coverage") if k in name), "")
+        )  # fmt: skip
         items = list(dict.fromkeys(extra.get(kind, [])))
         if items:
             more = f"; y {len(items) - MAX_DETAILS} más" if len(items) > MAX_DETAILS else ""
@@ -103,6 +109,36 @@ def annotate(found: tuple[str, ...], extra: dict[str, list[str]]) -> tuple[str, 
             )
         out.append(failure)
     return tuple(out)
+
+
+UNIT_GATES = ("unit_test_failures", "flaky_tests")
+
+
+def _unit_runs(runs: list[Path], root: Path) -> list[str]:
+    """UNIT-1 (0.127.0): en FACT-55 la prueba previa dijo solo «flaky_tests 1, unit_test_failures 1» y el
+    Developer no supo qué prueba arreglar: la parte se bloqueó. Igual que DETAIL-1 con lint, mutación y
+    cobertura, cada prueba que falla lleva su fichero, su nombre y el mensaje; si pasa en unas ejecuciones y
+    falla en otras, se dice que es inestable."""
+    seen: dict[tuple[str, str], list[str]] = {}
+    message: dict[tuple[str, str], str] = {}
+    for run in runs:
+        for suite in json.loads(run.read_text(encoding="utf-8")).get("testResults", []):
+            file = _rel(suite.get("name", "?"), root)
+            for t in suite.get("assertionResults", []):
+                key = (file, t.get("fullName") or t.get("title") or "?")
+                seen.setdefault(key, []).append(t.get("status", ""))
+                if t.get("status") == "failed" and t.get("failureMessages"):
+                    message.setdefault(key, " ".join(str(t["failureMessages"][0]).split())[:200])
+    out = []
+    for (file, name), states in seen.items():
+        failed = states.count("failed")
+        if not failed:
+            continue
+        how = (
+            f"inestable: falla en {failed} de {len(states)} ejecuciones" if failed < len(states) else "falla"
+        )
+        out.append(f"{file} «{name}» {how}: {message.get((file, name), '')}".rstrip(": "))
+    return out
 
 
 def _rel(file: str, root: Path) -> str:

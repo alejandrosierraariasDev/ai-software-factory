@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.127.0 — La prueba previa dice qué prueba unitaria falla o es inestable
+FACT-55 (con la 0.126.0): el QE dio la parte por buena y el PO la aceptó, pero la prueba previa a la PR solo dijo «flaky_tests 1, unit_test_failures 1». El Developer no supo qué prueba arreglar y la parte se bloqueó.
+- **UNIT-1:** como DETAIL-1 (punto de la 0.106.0) con lint, mutación y cobertura, cada prueba unitaria que falla lleva su fichero, su nombre y el mensaje (informes JSON `vitest-run*.json`), y se dice si es inestable (falla en N de M ejecuciones).
+- APRENDIZAJE.md: punto 164.
+- Prueba: `test_preflight_names_the_unit_test_that_fails_or_is_flaky`.
+
 ## 0.126.0 — Una corrección del QE no pierde la configuración de la app
 FACT-55 (con la 0.125.0): la app ya estaba bien, pero en su corrección extra el QE rehízo sus pruebas y quitó `app.env.json`, que bajaba la caché de la app de 1 hora a 3 segundos. Sus pruebas cambiaban los datos y nunca los veían aparecer, y la parte se bloqueó con los desbloqueos de la versión gastados.
 - **KEEP-3 (decisión de la persona):** si una corrección del QE quita la configuración de la app que ya había, la fábrica conserva la anterior y lo apunta (evento `app_env_kept`). El QE puede cambiarla, pero no perderla sin querer. Es la excepción a GONE-1, que vale para ficheros de pruebas, no para la configuración.
