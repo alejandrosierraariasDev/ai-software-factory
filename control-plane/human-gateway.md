@@ -245,3 +245,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Con el cupo gastado, cada desbloqueo da al QE una corrección más (0.124.0, EXTRA-1).** Decisión de la persona.
 
 **Un fichero de pruebas que el QE quitó no vuelve (0.125.0, GONE-1).**
+
+**Una corrección del QE no pierde la configuración de la app (0.126.0, KEEP-3).** Decisión de la persona.

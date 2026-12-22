@@ -56,7 +56,7 @@ from factory.control_plane.verifiers.locators import fragile_locators
 from factory.control_plane.verifiers.spec import priority_quotes_ok, resolve_criteria
 from factory.integrations.jira import is_design_guide
 from factory.quality import visual
-from factory.quality.container_harness import read_dependencies
+from factory.quality.container_harness import APP_ENV_FILE, read_dependencies
 from factory.quality.gates import raise_plan_to_floor
 from factory.quality.harness import restore_functions, tc_key, test_functions, undefined_names
 from factory.quality.metrics import factory_metrics
@@ -963,12 +963,25 @@ class Factory:
             "model_tier": state.get("model_tier", 0),
         }
 
+    def _keep_app_env(self, files: list[outputs.HiddenTestFile]) -> list[outputs.HiddenTestFile]:
+        """KEEP-3 (0.126.0, decisión de la persona): en FACT-55 una corrección del QE rehízo sus pruebas y
+        quitó `app.env.json`, que bajaba la caché de la app de 1 hora a 3 segundos: sus pruebas cambiaban los
+        datos y nunca los veían aparecer. Si una corrección quita la configuración de la app que ya había,
+        se conserva la anterior; el QE puede cambiarla, pero no perderla sin querer."""
+        old = self.workspace.hidden_dir / "blackbox" / APP_ENV_FILE
+        if not old.is_file() or any(f.suite == "blackbox" and f.path == APP_ENV_FILE for f in files):
+            return files
+        self._event("app_env_kept", "orchestrator", rule="KEEP-3", path=APP_ENV_FILE)
+        kept = outputs.HiddenTestFile(path=APP_ENV_FILE, content=old.read_text(encoding="utf-8"))
+        return [*files, kept]
+
     def _keep_passing_tests(self, files: list[outputs.HiddenTestFile]) -> list[outputs.HiddenTestFile]:
         """KEEP-1 (0.113.0, decisión de la persona): en FACT-55 la primera corrección del QE arregló TC-IPC-1
         y la segunda lo volvió a romper. KEEP-2 (0.116.0): rechazar la corrección entera bloqueó FACT-56
         (el QE insistió dos veces en tocar TC-CRUCE-8). Ahora la fábrica deja tal cual, sin rechazar nada, la
         función de cada caso que ya pasaba (ficheros Python de caja negra; los ayudantes sí se pueden
         tocar)."""
+        files = self._keep_app_env(files)
         try:
             report = self.registry.get_typed(QualityEvidenceReport, f"C10-{self.config.item}")
         except Exception:  # noqa: BLE001 - sin verificación anterior no hay nada que proteger
