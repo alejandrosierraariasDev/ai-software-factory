@@ -905,6 +905,44 @@ def test_qe_tests_that_use_undefined_helpers_are_sent_back(repo: Path, tmp_path:
     assert len(prompts) == 2 and "UNDEF-1" in prompts[1] and "«settle_baseline»" in prompts[1]
 
 
+def test_a_qe_fix_keeps_coverage_and_may_use_marks_the_app_already_has(repo: Path, tmp_path: Path) -> None:
+    """FACT-55 (0.120.0): la corrección del QE se rechazó dos veces porque (COVER-1) dejó un criterio sin
+    casos al reescribir la estrategia y (MARKS-2) usaba «tabla-ipc», que la app ya tenía pero no estaba en la
+    estrategia anterior. Ahora se conservan los casos de ese criterio y cuentan las marcas del mapa."""
+    fault = VerifierOutput(
+        recommendation="FAIL",
+        findings=[EvidenceFinding(
+            id="FIND-1", test_id="TC-CALC-2", severity="high", root_cause_phase="test",
+            behavior=Behavior(requirement_id="REQ-CALC-2", input="add(2.5, 1)", expected="TypeError",
+                              actual="la prueba mira otra página"),
+        )],
+    )  # fmt: skip
+    base = _strategy_with("assert 'get_by_test_id(\"tabla\")'", ["tabla"])
+    only_first = base.strategy.model_copy(update={"test_cases": base.strategy.test_cases[:1]})
+    fix = base.model_copy(update={"strategy": only_first})  # deja AC-CALC-2-1 sin casos
+    script = base_script() | {
+        "qe_strategy": [STRATEGY, fix],
+        "developer": [developer(BUGGY_CODE)],
+        "qe_verifier": [fault, fault, fault],
+    }
+    f, runner = build(repo, tmp_path, script)
+    pages = f.workspace.hidden_dir / "visual" / "pages.json"
+    verify = runner.script["qe_verifier"]
+
+    def verified(call: Any, v: Any) -> Any:
+        pages.parent.mkdir(exist_ok=True)
+        pages.write_text('[{"page": "/", "title": "Calc", "testids": ["tabla"]}]')  # la app ya la tiene
+        return v
+
+    runner.script["qe_verifier"] = [(lambda call, v=v: verified(call, v)) for v in verify]
+    f.run()
+    qe = [c for c in runner.calls if c.role == "qe_strategy"]
+    assert len(qe) >= 2 and "LOCATE-1" not in str(f.registry.events("CALC-1"))
+    assert "ac_not_covered" not in str(f.registry.events("CALC-1"))
+    assert "COVER-1" in str(f.registry.events("CALC-1"))
+    assert [c.role for c in runner.calls].count("qe_verifier") >= 2  # la corrección se verificó
+
+
 def _touch_up(n: int, code: str = GOOD_CODE) -> Any:
     """Un arreglo que solo cambia src/calc.py (y lo declara así)."""
 
