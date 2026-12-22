@@ -1777,6 +1777,16 @@ class Factory:
             self.green_sha = str(sha)
         return tuple(found or ())
 
+    def _new_version_since_blocked(self) -> bool:
+        """QUOTA-1 (0.114.0): LIGHT-2 dejó el cupo del QE por parte, para que los desbloqueos de la misma
+        versión no lo repusieran (FACT-43: 10 correcciones). Pero tampoco lo reponía una versión nueva:
+        FACT-55, con el fallo en las pruebas del QE y el cupo gastado, solo podía ir al Arquitecto, que no
+        las toca, y se quedaba bloqueada para siempre. Si desde el último bloqueo hubo un reintento con otra
+        versión, el QE vuelve a tener sus correcciones."""
+        events = self.registry.events(self.config.item)
+        last = max((i for i, e in enumerate(events) if e["kind"] == "escalated"), default=-1)
+        return any(e["kind"] == "auto_retry" for e in events[last + 1 :])
+
     def _qe_passed(self) -> bool:
         """¿La última verificación del QE aprobó la entrega? (LIGHT-3)"""
         try:
@@ -2157,6 +2167,8 @@ class Factory:
         by_developer = "intentos del Developer agotados" in why or why.startswith(("FIX-7", "FIX-11"))
         qe_only = self._qe_findings()
         used = int(saved.get("test_fixes", 0) or 0)
+        if self._new_version_since_blocked():  # QUOTA-1: una versión nueva de la fábrica repone el cupo
+            used = 0
         fresh = {**fresh, "test_fixes": used, "quality_only": False}
         if qe_only and used < MAX_TEST_FIXES:  # LIGHT-2: el cupo del QE es por parte, no por desbloqueo
             # RESUME-4 (0.83.0): si lo último que vio el verificador es solo de las pruebas del QE (o del

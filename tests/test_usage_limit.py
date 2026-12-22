@@ -401,3 +401,37 @@ def test_the_qe_fixes_its_tests_at_most_twice_per_part_even_after_unblocking(
     assert first_fixes == 2
     assert second.calls and all(c.role != "qe_strategy" for c in second.calls)
     assert "RESUME-4" not in str(registry.events("CALC-1"))
+
+
+def test_a_new_factory_version_gives_the_qe_its_corrections_back(repo: Path, tmp_path: Path) -> None:
+    """QUOTA-1 (0.114.0): FACT-55 tenía el fallo en las pruebas del QE y el cupo de correcciones gastado; con
+    LIGHT-2 ni una versión nueva se lo reponía y solo iba al Arquitecto, que no puede tocarlas. Un desbloqueo
+    de la misma versión no repone el cupo; un reintento con otra versión, sí."""
+    from factory.contracts.models import Behavior, EvidenceFinding
+    from tests.conftest import BUGGY_CODE
+    from tests.test_workflow_e2e import STRATEGY, VerifierOutput
+
+    fault = VerifierOutput(
+        recommendation="FAIL",
+        findings=[EvidenceFinding(
+            id="FIND-1", test_id="TC-CALC-1", severity="high", root_cause_phase="test",
+            behavior=Behavior(requirement_id="REQ-CALC-1", input="portada", expected="4 tarjetas",
+                              actual="el localizador solo encuentra 2"),
+        )],
+    )  # fmt: skip
+    saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
+    registry = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    cfg = SliceConfig(item="CALC-1", architect_attempts=0)
+    first = FakeRunner(base_script() | {
+        "developer": [developer(BUGGY_CODE)], "qe_strategy": [STRATEGY] * 3, "qe_verifier": [fault] * 3,
+    })  # fmt: skip
+    assert Factory(first, registry, ws, cfg).run(checkpointer=saver)["status"] == "escalated"
+    registry.log_event("CALC-1", "auto_retry", {"role": "orchestrator", "from": "0.1.0", "to": "0.2.0"})
+
+    second = FakeRunner({"qe_strategy": [STRATEGY] * 3, "qe_verifier": [PASS] * 3, "developer": [],
+                         "po_acceptance": base_script()["po_acceptance"]})  # fmt: skip
+    Factory(second, registry, ws, cfg).run(checkpointer=saver)
+    assert second.calls and second.calls[0].role == "qe_strategy"
+    assert "el localizador solo encuentra 2" in second.calls[0].prompt
+    assert "RESUME-4" in str(registry.events("CALC-1"))
