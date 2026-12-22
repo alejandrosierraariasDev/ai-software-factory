@@ -221,3 +221,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Un ID citado con su texto sigue valiendo (0.112.0, CITE-1).** Si un agente cita «SC-X-1-1-1: descripción», cuenta el ID.
 
 **Correcciones del QE más fiables (0.113.0, QEFIX-1 y KEEP-1).** Decisión de la persona: la última corrección del QE va con Opus, y ninguna corrección puede tocar una prueba que ya pasaba.
+
+**Una versión nueva repone las correcciones del QE (0.114.0, QUOTA-1).** Los desbloqueos de la misma versión siguen sin reponerlas.

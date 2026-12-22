@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.114.0 — Una versión nueva repone las correcciones del QE
+FACT-55 tenía el fallo en las pruebas del QE y había gastado sus 2 correcciones. Con LIGHT-2 (0.108.0) ni una versión nueva de la fábrica se las reponía: se reanudaba con el Arquitecto, que no puede tocar esas pruebas, y volvía a bloquearse sin salida.
+- **QUOTA-1:** al reanudar, si desde el último bloqueo hubo un reintento con otra versión (`auto_retry`), el QE vuelve a tener sus correcciones (RESUME-4). Un desbloqueo de la misma versión sigue sin reponerlas (LIGHT-2).
+- APRENDIZAJE.md: punto 150.
+- Prueba: `test_a_new_factory_version_gives_the_qe_its_corrections_back`.
+
 ## 0.113.0 — Correcciones del QE más fiables y pistas legibles
 FACT-55 se bloqueó: las pruebas del QE abrían la portada en vez de «Relaciones»; la primera corrección (Sonnet) lo arregló y la segunda lo volvió a romper. FACT-57 se cortó por tiempo y la pista «seguía en marcha» solo guardó el preámbulo de shell de Claude Code.
 - **QEFIX-1 (decisión de la persona):** la primera corrección del QE, con Sonnet; la última (`MAX_TEST_FIXES`), con su modelo (Opus).
