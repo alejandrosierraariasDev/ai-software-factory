@@ -198,3 +198,22 @@ def test_preflight_names_the_unit_test_that_fails_or_is_flaky(tmp_path: Path) ->
         assert "expected 1 to be 2" in failure
         assert "src/cache.test.ts «caché guarda la serie» falla: boom" in failure
         assert "caché vacía" not in failure
+
+
+def test_preflight_says_which_tests_stop_the_mutation_run(tmp_path: Path) -> None:
+    """DRY-1 (0.129.0): en FACT-55 Stryker no midió porque una prueba fallaba en su ejecución inicial; la
+    prueba previa solo cuenta lo medido, dio verde y la CI paró la parte («mutación sin evidencia»)."""
+    log = (
+        "\x1b[32m21:44:34 (4284) INFO DryRunExecutor\x1b[39m Starting initial test run\n"
+        "\x1b[91m21:44:36 (4284) ERROR DryRunExecutor\x1b[39m "
+        "One or more tests failed in the initial test run:\n"
+        "\tla portada publicada (FACT-55) es la portada de la app\n"
+        "\t\texpected '<!doctype html>' to be '<!doctype html>' // Object.is equality\n"
+        "\x1b[91m21:44:36 (4284) ERROR Stryker\x1b[39m There were failed tests in the initial test run.\n"
+    )
+    (found,) = preflight.unmeasured(log, {"unit_test_failures": 0.0})
+    assert found.startswith("mutation_score_global: sin medir")
+    assert "la portada publicada (FACT-55) es la portada de la app" in found
+    assert "Object.is equality" in found and "There were failed tests" not in found
+    assert preflight.unmeasured(log, {"mutation_score_global": 1.0}) == ()
+    assert preflight.unmeasured("todo bien", {}) == ()
