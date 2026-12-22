@@ -163,6 +163,7 @@ MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas; LIGHT-2 (0.108
 # LIGHT-1 (0.108.0): FACT-43 gastó 16 $ en 10 correcciones del QE con Opus
 NEW_MARK = "LOCATE-1 la marca"
 MAX_STRATEGY_ATTEMPTS = 3
+PRIOR_CHARS = 20000  # PRIOR-1: pruebas de partes anteriores que ve el QE al corregir
 QE_FIX_MODEL = rules.MODEL_LADDER[0]
 # LIGHT-3 (0.108.0): gates que no miden lo que hace la app
 QUALITY_ONLY = (
@@ -853,6 +854,13 @@ class Factory:
                 "lo que la spec pide.\n"
                 f"{self._dump(found)}"
             )
+        if state.get("fixing_tests") and (prior := self._prior_tests(state.get("test_findings") or [])):
+            prompt += (  # PRIOR-1 (0.122.0)
+                "\n\n# Pruebas de partes anteriores del producto que ya pasaron (de otros QE)\n"
+                "Lo que la spec llama «de siempre» o «como antes» ya lo comprobaron estas pruebas: copia de "
+                "ellas los textos exactos, las páginas y las marcas que usan, en vez de adivinarlos.\n"
+                f"{prior}"
+            )
         if state.get("fixing_tests") and (pages := visual.page_map(self.workspace.hidden_dir / "visual")):
             prompt += (  # MAP-1 (0.116.0): en FACT-55 y FACT-56 las pruebas buscaban en la página equivocada
                 "\n\n# Mapa real de la app (lo recorrió la fábrica en la última verificación)\n"
@@ -1001,6 +1009,32 @@ class Factory:
             kept=sorted(f"{p}::{n}" for p in kept for n in kept[p]),
         )
         return out
+
+    def _prior_tests(self, findings: list[dict[str, Any]], limit: int = PRIOR_CHARS) -> str:
+        """PRIOR-1 (0.122.0): en FACT-55 la prueba buscaba el aviso de cambios por la palabra «cambio» y el de
+        último dato por «último dato», que también está en las fichas: el QE no sabía el texto «de siempre».
+        Las pruebas de FACT-43, que ya pasaron, lo tenían. Se le dan las de partes anteriores que más se
+        parecen a lo que falla (por las palabras de los hallazgos), hasta `limit` caracteres."""
+        words = {w for w in re.findall(r"[a-záéíóúñü]{5,}", json.dumps(findings, ensure_ascii=False).lower())}
+        own = self.workspace.hidden_dir.resolve()
+        scored: list[tuple[int, Path]] = []
+        for f in own.parent.glob("*/blackbox/**/*.py"):
+            if own in f.resolve().parents or f.name == visual.TEST_FILE:
+                continue
+            try:
+                text = f.read_text(encoding="utf-8").lower()
+            except (OSError, UnicodeDecodeError):
+                continue
+            if (score := sum(w in text for w in words)) > 0:
+                scored.append((score, f))
+        out, used = [], 0
+        for _, f in sorted(scored, key=lambda x: (-x[0], str(x[1]))):
+            text = f.read_text(encoding="utf-8")
+            if used + len(text) > limit:
+                continue
+            out.append(f"## {f.relative_to(own.parent)}\n{text}")
+            used += len(text)
+        return "\n".join(out)
 
     def _keep_coverage(
         self, payload: QualityStrategyPayload, spec: RequirementsSpecification, state: SliceState

@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.122.0 — Al corregir, el QE ve las pruebas de partes anteriores que ya pasaron
+FACT-55 (con la 0.121.0) ya abría la página correcta, pero se bloqueó porque la prueba buscaba el aviso de cambios por la palabra «cambio» (el aviso dice «Dato revisado…» / «Dato nuevo…») y el de último dato por «último dato», que también está en las fichas de la portada. El QE no sabía el texto «de siempre»; las pruebas de FACT-43, que ya pasaron, lo tenían.
+- **PRIOR-1:** al corregir, el QE recibe las pruebas de caja negra de partes anteriores del producto que más se parecen a lo que falla (por las palabras de los hallazgos), hasta `PRIOR_CHARS` caracteres, con la instrucción de copiar de ellas los textos, páginas y marcas «de siempre».
+- APRENDIZAJE.md: punto 159.
+- Prueba: `test_a_qe_fix_sees_the_passing_tests_of_earlier_parts`.
+
 ## 0.121.0 — Tras un rechazo, la estrategia del QE la repite Opus, con 3 intentos
 FACT-55 se bloqueaba una y otra vez con «estrategia del QE inválida dos veces», cada vez por un descuido distinto de Sonnet al corregir (criterio citado por su texto, criterio sin casos, lo esperado que no sale literal del escenario, localizar por estructura).
 - **RETRY-1 (decisión de la persona):** si la fábrica rechaza la estrategia del QE, el intento siguiente lo hace su modelo (Opus), y hay 3 intentos en vez de 2 (`MAX_STRATEGY_ATTEMPTS`). El primer intento de una corrección sigue con Sonnet (LIGHT-1).
