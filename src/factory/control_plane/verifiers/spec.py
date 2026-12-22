@@ -4,9 +4,21 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from typing import Any
 
-from factory.contracts.models import PriorityScores, QualityStrategy, RequirementsSpecification, SourceRef
-from factory.control_plane.verifiers.common import VerificationResult, Violation, contains_literally
+from factory.contracts.models import (
+    PriorityScores,
+    QualityStrategy,
+    QualityStrategyPayload,
+    RequirementsSpecification,
+    SourceRef,
+)
+from factory.control_plane.verifiers.common import (
+    VerificationResult,
+    Violation,
+    contains_literally,
+    normalize,
+)
 
 # Términos sin métrica que hacen un criterio no verificable (ampliable).
 VAGUE_TERMS: tuple[str, ...] = (
@@ -157,6 +169,33 @@ def _has_cycle(graph: dict[str, list[str]]) -> bool:
         return False
 
     return any(visit(n) for n in graph)
+
+
+def _criterion_by_text(acs: dict[str, Any], tr: Any) -> Any:
+    """CITE-2 (0.119.0): en FACT-55 el QE puso en acceptance_criterion el TEXTO del criterio, sin su ID, y la
+    estrategia se rechazó dos veces (CITE-1 ya aceptaba «ID + texto»). Se reconoce el criterio por su
+    texto o, si no, por los escenarios citados (cada escenario es de un solo criterio)."""
+    text = str(tr.acceptance_criterion)
+    by_text = [ac for ac in acs.values() if contains_literally(ac.statement, text) or (
+        len(normalize(ac.statement)) > 20 and contains_literally(text, ac.statement))]  # fmt: skip
+    if len(by_text) == 1:
+        return by_text[0]
+    owners = {ac.id: ac for ac in acs.values() for sc in ac.scenarios if sc.id in tr.scenarios()}
+    return next(iter(owners.values())) if len(owners) == 1 else None
+
+
+def resolve_criteria(
+    payload: QualityStrategyPayload, spec: RequirementsSpecification
+) -> QualityStrategyPayload:
+    """CITE-2: cambia por su ID el criterio citado solo con su texto."""
+    acs = spec.acceptance_criteria()
+    cases = []
+    for tc in payload.test_cases:
+        tr = tc.spec_trace
+        if tr.acceptance_criterion not in acs and (ac := _criterion_by_text(acs, tr)) is not None:
+            tc = tc.model_copy(update={"spec_trace": tr.model_copy(update={"acceptance_criterion": ac.id})})
+        cases.append(tc)
+    return payload.model_copy(update={"test_cases": cases})
 
 
 def verify_strategy(strategy: QualityStrategy, spec: RequirementsSpecification) -> VerificationResult:
