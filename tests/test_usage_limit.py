@@ -399,8 +399,11 @@ def test_the_qe_fixes_its_tests_at_most_twice_per_part_even_after_unblocking(
     Factory(second, registry, ws, cfg).run(checkpointer=saver)
     first_fixes = sum(c.role == "qe_strategy" for c in first.calls) - 1  # la primera no es corrección
     assert first_fixes == 2
-    assert second.calls and all(c.role != "qe_strategy" for c in second.calls)
-    assert "RESUME-4" not in str(registry.events("CALC-1"))
+    # EXTRA-1 (0.124.0, decisión de la persona): con el cupo gastado, cada desbloqueo da al QE UNA corrección
+    # más, con Opus (antes iba al Arquitecto, que no toca pruebas); los desbloqueos por versión la limitan
+    qe = [c for c in second.calls if c.role == "qe_strategy"]
+    assert len(qe) == 1 and qe[0].model == "claude-opus-5-5"
+    assert "EXTRA-1" in str(registry.events("CALC-1"))
 
 
 def test_a_new_factory_version_gives_the_qe_its_corrections_back(repo: Path, tmp_path: Path) -> None:
@@ -472,8 +475,9 @@ def test_the_qe_corrections_come_back_with_a_new_version_even_without_a_retry_ev
 
     same = again()  # misma versión: el cupo sigue gastado (LIGHT-2)
     Factory(same, registry, ws, cfg).run(checkpointer=saver)
-    assert all(c.role != "qe_strategy" for c in same.calls)
+    assert [c.role for c in same.calls].count("qe_strategy") == 1  # EXTRA-1: solo una más
     monkeypatch.setattr(wf, "methodology_version", lambda: "0.2.0")
     newer = again()
     Factory(newer, registry, ws, cfg).run(checkpointer=saver)
     assert newer.calls and newer.calls[0].role == "qe_strategy"
+    assert newer.calls[0].model == "claude-sonnet-5-5"  # cupo nuevo: primera corrección con Sonnet
