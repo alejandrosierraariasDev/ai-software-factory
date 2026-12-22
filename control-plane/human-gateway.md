@@ -251,3 +251,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **La prueba previa dice qué prueba unitaria falla o es inestable (0.127.0, UNIT-1).**
 
 **Un aplazamiento a producción termina cuando sus pruebas ya pasan (0.128.0, DEFER-2).**
+
+**La prueba previa dice qué pruebas impiden medir la mutación (0.129.0, DRY-1).**

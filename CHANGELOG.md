@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.129.0 — La prueba previa dice qué pruebas impiden medir la mutación
+FACT-55 (con la 0.127.0): Stryker no pudo medir la mutación porque una prueba unitaria fallaba en su ejecución inicial. En la copia aparte del proyecto que usa Stryker, la portada publicada no coincidía byte a byte, aunque con vitest normal la prueba pasaba. La prueba previa solo cuenta lo que se mide y dio verde, y la CI paró la parte («mutación sin evidencia») tras unos 20 minutos.
+- **DRY-1:** si la mutación no se mide porque hay pruebas que fallan en la ejecución inicial de Stryker, la prueba previa lo da como fallo y nombra esas pruebas, con su mensaje. El Developer lo arregla sin esperar a la CI.
+- APRENDIZAJE.md: punto 166.
+- Prueba: `test_preflight_says_which_tests_stop_the_mutation_run`.
+
 ## 0.128.0 — Un aplazamiento a producción termina cuando sus pruebas ya pasan
 FACT-55 (con la 0.127.0): las 8 pruebas del QE pasaron y los 3 requisitos quedaron verificados, pero un aplazamiento a pro (SKIP-2) de una vuelta anterior, con la 0.122.0, seguía valiendo. El PO no juzgó ningún criterio, la parte se integró con 0 % de criterios comprobados en la app y la CI del producto la paró.
 - **DEFER-2:** una prueba que pasa en la verificación actual deja de estar aplazada, aunque una vuelta anterior la aplazara.
