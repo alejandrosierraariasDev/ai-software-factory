@@ -435,3 +435,45 @@ def test_a_new_factory_version_gives_the_qe_its_corrections_back(repo: Path, tmp
     assert second.calls and second.calls[0].role == "qe_strategy"
     assert "el localizador solo encuentra 2" in second.calls[0].prompt
     assert "RESUME-4" in str(registry.events("CALC-1"))
+
+
+def test_the_qe_corrections_come_back_with_a_new_version_even_without_a_retry_event(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QUOTA-2 (0.115.0): en FACT-55 la vuelta con la versión vieja desbloqueó la parte justo antes de
+    terminar, y la vuelta nueva la tomó sin evento de «reintento»: el cupo no se repuso. Cuenta la versión
+    con la que se gastó el cupo, no el evento."""
+    import factory.control_plane.workflow as wf
+    from factory.contracts.models import Behavior, EvidenceFinding
+    from tests.conftest import BUGGY_CODE
+    from tests.test_workflow_e2e import STRATEGY, VerifierOutput
+
+    fault = VerifierOutput(
+        recommendation="FAIL",
+        findings=[EvidenceFinding(
+            id="FIND-1", test_id="TC-CALC-1", severity="high", root_cause_phase="test",
+            behavior=Behavior(requirement_id="REQ-CALC-1", input="portada", expected="4 tarjetas",
+                              actual="el localizador solo encuentra 2"),
+        )],
+    )  # fmt: skip
+    saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
+    registry = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    cfg = SliceConfig(item="CALC-1", architect_attempts=0)
+    monkeypatch.setattr(wf, "methodology_version", lambda: "0.1.0")
+    first = FakeRunner(base_script() | {
+        "developer": [developer(BUGGY_CODE)], "qe_strategy": [STRATEGY] * 3, "qe_verifier": [fault] * 3,
+    })  # fmt: skip
+    assert Factory(first, registry, ws, cfg).run(checkpointer=saver)["status"] == "escalated"
+
+    def again() -> FakeRunner:
+        return FakeRunner({"qe_strategy": [STRATEGY] * 3, "qe_verifier": [fault] * 3, "developer": [],
+                           "po_acceptance": base_script()["po_acceptance"]})  # fmt: skip
+
+    same = again()  # misma versión: el cupo sigue gastado (LIGHT-2)
+    Factory(same, registry, ws, cfg).run(checkpointer=saver)
+    assert all(c.role != "qe_strategy" for c in same.calls)
+    monkeypatch.setattr(wf, "methodology_version", lambda: "0.2.0")
+    newer = again()
+    Factory(newer, registry, ws, cfg).run(checkpointer=saver)
+    assert newer.calls and newer.calls[0].role == "qe_strategy"

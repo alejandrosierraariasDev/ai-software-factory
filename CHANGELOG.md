@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.115.0 — Ningún agente lanza la mutación y el cupo del QE cuenta por versión
+FACT-56: el Developer lanzó Stryker y se quedó esperando a que acabara («until grep -qE "Final mutation" …»): agotó dos veces sus 30 minutos. FACT-55: la vuelta con la versión vieja desbloqueó la parte justo antes de terminar y la vuelta con la 0.114.0 la tomó sin evento de reintento, así que QUOTA-1 no repuso el cupo del QE.
+- **SLOW-1:** el guardián de los agentes revisa también las órdenes de Bash (`guard --commands`) y bloquea ejecutar la prueba de mutación (Stryker, mutmut, cosmic-ray, scripts `*mutat*`) y las fases de calidad (`qa/run-phases`, `qa/phases/`); leerlas sigue permitido. Al agente se le dice que la fábrica las mide y que pruebe solo lo que toca.
+- **QUOTA-2:** el estado de la parte guarda la versión de la fábrica con la que se gastó el cupo del QE (`qe_fix_version`); al reanudar con otra versión, el cupo se repone aunque no haya evento de reintento. La versión se lee con `factory.version.methodology_version`.
+- APRENDIZAJE.md: puntos 151 y 152.
+- Pruebas: `test_no_agent_launches_the_mutation_run_or_the_quality_phases`, `test_the_qe_corrections_come_back_with_a_new_version_even_without_a_retry_event`.
+
 ## 0.114.0 — Una versión nueva repone las correcciones del QE
 FACT-55 tenía el fallo en las pruebas del QE y había gastado sus 2 correcciones. Con LIGHT-2 (0.108.0) ni una versión nueva de la fábrica se las reponía: se reanudaba con el Arquitecto, que no puede tocar esas pruebas, y volvía a bloquearse sin salida.
 - **QUOTA-1:** al reanudar, si desde el último bloqueo hubo un reintento con otra versión (`auto_retry`), el QE vuelve a tener sus correcciones (RESUME-4). Un desbloqueo de la misma versión sigue sin reponerlas (LIGHT-2).

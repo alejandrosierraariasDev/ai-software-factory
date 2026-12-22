@@ -62,6 +62,7 @@ from factory.quality.metrics import factory_metrics
 from factory.quality.presets import write_revisions, written_revisions
 from factory.quality.ratchet import updated_baseline
 from factory.quality.standards import add_lesson, developer_lessons, developer_standards, scratch_paths
+from factory.version import methodology_version
 from factory.workspace import GitWorkspace
 
 if TYPE_CHECKING:
@@ -105,6 +106,7 @@ class SliceState(TypedDict, total=False):
     app_tests_needed: list[str]  # ACCEPT-5 (0.57.0): criterios sin prueba contra la app desplegada
     app_tests_requests: int
     test_fixes: int  # FIX-11 (0.60.0)
+    qe_fix_version: str  # QUOTA-2 (0.115.0): versión de la fábrica con la que se gastó el cupo del QE
     quality_only: bool  # LIGHT-3 (0.108.0): el arreglo es solo de estilo, cobertura o mutación
     sync_attempts: int  # SYNC-1 (0.63.0)
     dev_moved: int  # PAR-3 (0.98.0)
@@ -2087,6 +2089,7 @@ class Factory:
             "slice_id": self.config.slice_id,
             "status": "running",
             "flow": FLOW,
+            "qe_fix_version": methodology_version(),
         }
         config: dict[str, Any] = {"recursion_limit": recursion_limit}
         if checkpointer is not None:
@@ -2167,9 +2170,12 @@ class Factory:
         by_developer = "intentos del Developer agotados" in why or why.startswith(("FIX-7", "FIX-11"))
         qe_only = self._qe_findings()
         used = int(saved.get("test_fixes", 0) or 0)
-        if self._new_version_since_blocked():  # QUOTA-1: una versión nueva de la fábrica repone el cupo
+        version = methodology_version()
+        # QUOTA-1/QUOTA-2: una versión nueva de la fábrica repone el cupo. QUOTA-2 (0.115.0): en FACT-55 la
+        # vuelta vieja desbloqueó la parte y la nueva la tomó sin «reintento»: se compara la versión guardada.
+        if self._new_version_since_blocked() or saved.get("qe_fix_version") != version:
             used = 0
-        fresh = {**fresh, "test_fixes": used, "quality_only": False}
+        fresh = {**fresh, "test_fixes": used, "quality_only": False, "qe_fix_version": version}
         if qe_only and used < MAX_TEST_FIXES:  # LIGHT-2: el cupo del QE es por parte, no por desbloqueo
             # RESUME-4 (0.83.0): si lo último que vio el verificador es solo de las pruebas del QE (o del
             # entorno), se reanuda con el QE y sus hallazgos, no con el Arquitecto (FACT-23: el Arquitecto

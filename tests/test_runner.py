@@ -226,3 +226,47 @@ def test_what_was_running_keeps_the_end_of_each_command() -> None:
     assert found.startswith("31:02 node /usr/bin/claude -p | 29:40 …")
     assert found.endswith("eval 'npx stryker run'")
     assert len(found) < 2 * MAX_COMMAND_CHARS + 60
+
+
+def test_no_agent_launches_the_mutation_run_or_the_quality_phases() -> None:
+    """SLOW-1 (0.115.0): en FACT-56 el Developer lanzó Stryker y esperó a que acabara: agotó dos veces sus
+    30 minutos. El guardián bloquea esas órdenes y le dice qué hacer en su lugar."""
+    from factory.agents.guard import decide_command, main
+    from factory.agents.runner import ClaudeCodeRunner
+
+    hooks = ClaudeCodeRunner().guard_settings(["src/*"])["hooks"]["PreToolUse"]
+    bash = [h for h in hooks if h["matcher"] == "Bash"]
+    assert bash and "--commands" in bash[0]["hooks"][0]["command"]
+    slow = [
+        "npx stryker run",
+        "pnpm run test:mutation",
+        "npm run mutation > /tmp/sk.log 2>&1 &",
+        "bash qa/run-phases.sh F2",
+        "cd /repo && ./qa/run-phases.sh",
+        "qa/phases/f2.sh",
+        "until grep -qE 'Final mutation' /tmp/sk.log; do sleep 5; done; npx stryker run --incremental",
+        "uv run mutmut run",
+    ]
+    fast = [
+        "npx vitest run src/charts/serie.test.ts",
+        "pytest tests/test_x.py",
+        "npm run lint",
+        "git status",
+        "cat qa/run-phases.sh",
+        "grep -n DURATION qa/run-phases.sh",
+        "cat stryker.config.json",
+    ]
+    for cmd in slow:
+        ok, why = decide_command({"tool_input": {"command": cmd}})
+        assert not ok and "30 min" in why, cmd
+    for cmd in fast:
+        assert decide_command({"tool_input": {"command": cmd}}) == (True, ""), cmd
+    assert decide_command({"tool_input": {"file_path": "x"}}) == (True, "")
+    import io
+    import sys
+
+    sys.stdin = io.StringIO(json.dumps({"tool_input": {"command": "npx stryker run"}}))
+    try:
+        assert main(["--commands"]) == 2
+    finally:
+        sys.stdin = sys.__stdin__

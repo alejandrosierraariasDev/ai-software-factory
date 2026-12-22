@@ -18,11 +18,9 @@ if TYPE_CHECKING:
 
 
 def _methodology_version() -> str:
-    for base in (Path.cwd(), *Path(__file__).resolve().parents):
-        f = base / "VERSION"
-        if f.is_file():
-            return f.read_text().strip()
-    return "desconocida"
+    from factory.version import methodology_version
+
+    return methodology_version()
 
 
 def cmd_version(_: argparse.Namespace) -> int:
