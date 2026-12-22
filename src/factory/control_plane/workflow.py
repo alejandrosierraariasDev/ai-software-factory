@@ -2298,11 +2298,20 @@ class Factory:
         if self._new_version_since_blocked() or saved.get("qe_fix_version") != version:
             used = 0
         fresh = {**fresh, "test_fixes": used, "quality_only": False, "qe_fix_version": version}
-        if qe_only and used < MAX_TEST_FIXES:  # LIGHT-2: el cupo del QE es por parte, no por desbloqueo
+        # EXTRA-1 (0.124.0, decisión de la persona): en FACT-55 la app ya era correcta y solo fallaba la
+        # lógica de una prueba del QE, con el arreglo descrito por el verificador; con el cupo gastado iba al
+        # Arquitecto, que no toca pruebas, y esperaba a otra versión. Si lo que falla es solo de las pruebas
+        # del QE, cada desbloqueo (como mucho MAX_AUTO_UNBLOCKS por versión) le da una corrección más (Opus).
+        extra = bool(qe_only) and used >= MAX_TEST_FIXES
+        if extra:
+            self._event("remediation", "orchestrator", rules.Decision(
+                "deny", "fix_test", "EXTRA-1", ("una corrección más del QE al desbloquear",)))  # fmt: skip
+        if qe_only and (used < MAX_TEST_FIXES or extra):  # LIGHT-2: el cupo del QE es por parte
             # RESUME-4 (0.83.0): si lo último que vio el verificador es solo de las pruebas del QE (o del
             # entorno), se reanuda con el QE y sus hallazgos, no con el Arquitecto (FACT-23: el Arquitecto
             # se reanudaba una y otra vez sobre un código que estaba bien).
-            fresh = {**fresh, "next": "strategy", "fixing_tests": True, "test_fixes": used + 1,
+            fixes = used if extra else used + 1
+            fresh = {**fresh, "next": "strategy", "fixing_tests": True, "test_fixes": fixes,
                      "skipped_tests": [], "test_findings": qe_only}  # fmt: skip
             to_qe = ("se reanuda con el QE: el fallo está en sus pruebas",)
             self._event("remediation", "orchestrator", rules.Decision("deny", "fix_test", "RESUME-4", to_qe))
