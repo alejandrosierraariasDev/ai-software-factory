@@ -233,3 +233,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Las pruebas del QE con ayudantes inexistentes se devuelven antes de ejecutarse (0.118.0, UNDEF-1).**
 
 **Un criterio citado solo con su texto se reconoce (0.119.0, CITE-2).**
+
+**Al corregir, el QE no pierde cobertura y puede usar las marcas que la app ya tiene (0.120.0, COVER-1 y MARKS-2).**
