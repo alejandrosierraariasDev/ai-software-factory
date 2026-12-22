@@ -41,6 +41,7 @@ def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = Non
             stacks = json.loads((work / "qa" / "stack.json").read_text(encoding="utf-8"))["stacks"]
             env = {**os.environ, "STAGE": "dev", "ITEM": item, "QA_PERF_AT_RELEASE": "1"}
             (work / "metrics").mkdir(exist_ok=True)
+            logs: list[str] = []
             for stack in stacks:
                 for phase in PHASES:
                     script = work / "qa" / "phases" / stack / f"{phase}.sh"
@@ -48,6 +49,7 @@ def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = Non
                         return None
                     done = subprocess.run(["bash", str(script)], cwd=work, env=env, timeout=timeout_s,
                                           capture_output=True, check=False)  # fmt: skip
+                    logs.append(done.stdout.decode(errors="replace") + done.stderr.decode(errors="replace"))
                     if done.returncode != 0:
                         return None  # la fase misma rompe: puede ser el entorno; que lo diga la CI
             metrics = ev.load_metrics(str(p) for p in sorted((work / "metrics").glob("*.json")))
@@ -60,7 +62,34 @@ def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = Non
             found = details(work / "reports", work)
         except (subprocess.SubprocessError, OSError, ValueError, KeyError, SystemExit):
             return None
-    return annotate(failures(plan, metrics, baseline), found)
+    return annotate(failures(plan, metrics, baseline), found) + unmeasured("\n".join(logs), metrics)
+
+
+DRY_RUN_FAILED = "One or more tests failed in the initial test run"
+_ANSI = re.compile(r"\x1b\[[0-9;]*m|\^\[\[[0-9;]*m")
+
+
+def unmeasured(log: str, metrics: dict[str, float]) -> tuple[str, ...]:
+    """DRY-1 (0.129.0): en FACT-55 Stryker no pudo medir porque una prueba unitaria fallaba en su ejecución
+    inicial (en su copia de trabajo; con vitest normal pasaba). La prueba previa solo cuenta lo medido y dio
+    verde; la CI paró la parte («mutación sin evidencia») tras ~20 min. Si la mutación no se midió porque
+    fallan pruebas en la ejecución inicial, se dice cuáles: el Developer puede arreglarlo ya."""
+    if "mutation_score_global" in metrics:
+        return ()
+    lines = [_ANSI.sub("", line) for line in log.splitlines()]
+    start = next((i for i, line in enumerate(lines) if DRY_RUN_FAILED in line), None)
+    if start is None:
+        return ()
+    failed = []
+    for line in lines[start + 1 : start + 1 + MAX_DETAILS]:
+        if "ERROR Stryker" in line or "There were failed tests" in line:
+            break
+        if text := " ".join(line.split()):
+            failed.append(text[:300])
+    return (
+        "mutation_score_global: sin medir — Stryker no arranca porque estas pruebas fallan en su ejecución "
+        "inicial (en una copia aparte del proyecto; deben pasar también ahí): " + "; ".join(failed),
+    )
 
 
 def details(reports: Path, root: Path) -> dict[str, list[str]]:
