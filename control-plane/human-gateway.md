@@ -229,3 +229,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **El QE corrige con el mapa real de la app y las pruebas que ya pasaban se restauran solas (0.116.0, MAP-1 y KEEP-2).**
 
 **Las marcas que el QE necesita al corregir las pone el Developer (0.117.0, NEWMARK-1).**
+
+**Las pruebas del QE con ayudantes inexistentes se devuelven antes de ejecutarse (0.118.0, UNDEF-1).**

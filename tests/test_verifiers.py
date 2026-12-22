@@ -261,3 +261,24 @@ def test_a_cited_scenario_or_criterion_may_carry_its_text(spec: RequirementsSpec
     assert texts.payload.test_cases[0].spec_trace.scenario == "SC-CALC-1-1-1"
     other = with_trace("AC-CALC-1-1", "SC-CALC-2-1-1: otro criterio")
     assert "trace_unknown_scenario" in verify_strategy(other, spec).codes()
+
+
+def test_a_qe_test_that_calls_an_undefined_helper_is_caught_before_running() -> None:
+    """UNDEF-1 (0.118.0): en FACT-55 la corrección del QE llamaba a `settle_baseline` y `reset_double`, que no
+    existían: ninguna prueba llegó a mirar la app y se gastaron las dos correcciones."""
+    from factory.quality.harness import undefined_names
+
+    broken = (
+        "import pytest\nfrom helpers import serve\nLIMIT = 3\n\n\n"
+        "def _local():\n    return LIMIT\n\n\n"
+        "def test_tc_ipc_1(page, double):\n    settle_baseline(page)\n    serve(double); _local()\n"
+        "    assert [x for x in range(LIMIT)]\n\n\n"
+        "def test_tc_ipc_2(page):\n    reset_double()\n"
+    )
+    assert undefined_names(broken) == ["reset_double", "settle_baseline"]
+    fine = (
+        "import pytest\n\n\n@pytest.fixture\ndef d():\n    return 1\n\n\ndef test_x(d, page):\n    assert d\n"
+    )
+    assert undefined_names(fine) == []
+    assert undefined_names("from helpers import *\n\n\ndef test_x():\n    anything()\n") == []
+    assert undefined_names("def f():\n    global G\n    G = 1\n\n\ndef test_x():\n    assert G\n") == []

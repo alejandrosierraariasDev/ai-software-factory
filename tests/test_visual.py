@@ -157,3 +157,11 @@ def test_the_qe_gets_the_real_map_of_the_app_when_fixing_its_tests(tmp_path: Pat
         server.shutdown()
     assert [p["page"] for p in found] == ["/", "/relaciones.html"]
     assert found[1]["testids"] == ["grafico-ipc"] and found[1]["headings"] == ["IPC"]
+
+
+def test_the_map_lists_each_page_once() -> None:
+    """MAP-1: «/» e «/index.html» (o la portada con y sin barra) salían como dos páginas."""
+    assert (
+        'removesuffix("index.html")' in visual.TEST_SOURCE
+        and 'x["page"] for x in pages' in visual.TEST_SOURCE
+    )
