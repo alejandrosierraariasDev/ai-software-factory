@@ -237,3 +237,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Al corregir, el QE no pierde cobertura y puede usar las marcas que la app ya tiene (0.120.0, COVER-1 y MARKS-2).**
 
 **Tras un rechazo, la estrategia del QE la repite Opus, con 3 intentos (0.121.0, RETRY-1).** Decisión de la persona.
+
+**Al corregir, el QE ve las pruebas de partes anteriores que ya pasaron (0.122.0, PRIOR-1).**

@@ -949,6 +949,36 @@ def test_a_qe_fix_keeps_coverage_and_may_use_marks_the_app_already_has(repo: Pat
     assert [c.role for c in runner.calls].count("qe_verifier") >= 2  # la corrección se verificó
 
 
+def test_a_qe_fix_sees_the_passing_tests_of_earlier_parts(repo: Path, tmp_path: Path) -> None:
+    """PRIOR-1 (0.122.0): en FACT-55 el QE buscaba el aviso de cambios por la palabra «cambio», y su texto
+    «de siempre» («Dato revisado…») estaba en las pruebas de FACT-43, que ya pasaron. Al corregir, el QE ve
+    las pruebas de partes anteriores que se parecen a lo que falla."""
+    fault = VerifierOutput(
+        recommendation="FAIL",
+        findings=[EvidenceFinding(
+            id="FIND-1", test_id="TC-CALC-2", severity="high", root_cause_phase="test",
+            behavior=Behavior(requirement_id="REQ-CALC-2", input="serie revisada", expected="el aviso",
+                              actual="la prueba busca «cambio» y el aviso revisado no lleva esa palabra"),
+        )],
+    )  # fmt: skip
+    for item, content in {
+        "OLD-1": "def test_tc_old_1(page):\n    page.get_by_text('Dato revisado: marzo')  # aviso revisado\n",
+        "OLD-2": "def test_tc_other(page):\n    page.get_by_text('Pirámide de población')\n",
+    }.items():
+        (tmp_path / item / "blackbox").mkdir(parents=True)
+        (tmp_path / item / "blackbox" / "test_old.py").write_text(content)
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE)],
+        "qe_strategy": [STRATEGY, STRATEGY, STRATEGY],
+        "qe_verifier": [fault] * 3,
+    }
+    f, runner = build(repo, tmp_path, script)
+    f.run()
+    fixes = [c.prompt for c in runner.calls if c.role == "qe_strategy"][1:]
+    assert fixes and "Dato revisado: marzo" in fixes[0] and "OLD-1/blackbox/test_old.py" in fixes[0]
+    assert "Pirámide" not in fixes[0] and "qe-hidden" not in fixes[0].split("Pruebas de partes anteriores")[1]
+
+
 def _touch_up(n: int, code: str = GOOD_CODE) -> Any:
     """Un arreglo que solo cambia src/calc.py (y lo declara así)."""
 
