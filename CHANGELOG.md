@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.119.0 — Un criterio citado solo con su texto se reconoce
+FACT-55 (con la 0.118.0) se bloqueó porque el QE puso en `acceptance_criterion` el texto del criterio, sin su ID, y la estrategia se rechazó dos veces (`trace_unknown_ac`). Es el mismo fallo que CITE-1 (0.112.0, punto 148) en otra forma.
+- **CITE-2:** antes de verificar la estrategia, `resolve_criteria` cambia por su ID el criterio citado solo con su texto: lo reconoce por el texto del criterio o, si no, por los escenarios citados (cada escenario es de un solo criterio). Lo que no se reconoce sigue rechazándose.
+- APRENDIZAJE.md: punto 156 (enlaza el 148).
+- Prueba: `test_a_criterion_cited_only_by_its_text_is_recognised`.
+
 ## 0.118.0 — Las pruebas del QE que usan ayudantes inexistentes se devuelven antes de ejecutarse
 FACT-55 (con la 0.117.0, 2 de 3 requisitos en verde) se bloqueó porque la corrección del QE llamaba a `settle_baseline` y `reset_double`, que no estaban definidos: todas sus pruebas acabaron en NameError y ninguna llegó a mirar la app. Se gastaron las dos correcciones sin que el verificador viera nada. El mapa de la app (MAP-1) sí incluía la página «Relaciones», pero la portada salía dos veces.
 - **UNDEF-1:** antes de ejecutar las pruebas del QE, la fábrica busca en cada fichero Python los nombres que se usan sin definirlos ni importarlos (`harness.undefined_names`, con `symtable`; con `import *` no se comprueba). Si hay alguno, la estrategia se devuelve al QE con los nombres que faltan.
