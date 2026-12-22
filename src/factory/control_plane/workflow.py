@@ -39,6 +39,7 @@ from factory.contracts.models import (
     QualityEvidenceReport,
     QualityEvidenceReportPayload,
     QualityStrategy,
+    QualityStrategyPayload,
     RequirementsSpecification,
     ReviewReport,
     ReviewReportPayload,
@@ -901,7 +902,7 @@ class Factory:
             envelope=self._envelope(
                 "C08", f"C08-{self.config.item}", "qe_strategy", res, [spec.envelope.ref]
             ),
-            payload=resolve_criteria(res.output.strategy, spec),  # CITE-2 (0.119.0)
+            payload=self._keep_coverage(resolve_criteria(res.output.strategy, spec), spec, state),
         )
         ver = verify_strategy(strat, spec)
         self.registry.publish(strat)
@@ -998,11 +999,36 @@ class Factory:
         )
         return out
 
-    def _current_marks(self) -> list[str]:
+    def _keep_coverage(
+        self, payload: QualityStrategyPayload, spec: RequirementsSpecification, state: SliceState
+    ) -> QualityStrategyPayload:
+        """CITE-2 (0.119.0) y COVER-1 (0.120.0): al corregir, el QE a veces reescribe la estrategia y deja un
+        criterio sin casos (FACT-55: AC-IPC-3-1, «estrategia inválida dos veces»). Los casos de la estrategia
+        verificada para los criterios que se quedan sin ninguno se conservan."""
+        if not state.get("fixing_tests"):
+            return payload
         try:
-            return sorted(h.test_id for h in self._strategy().payload.developer_view.test_hooks)
+            before = self._strategy().payload.test_cases
+        except Exception:  # noqa: BLE001 - sin estrategia anterior no hay nada que conservar
+            return payload
+        covered = {tc.spec_trace.acceptance_criterion for tc in payload.test_cases}
+        ids = {tc.id for tc in payload.test_cases}
+        acs = spec.acceptance_criteria()
+        kept = [tc for tc in before if tc.spec_trace.acceptance_criterion in acs
+                and tc.spec_trace.acceptance_criterion not in covered and tc.id not in ids]  # fmt: skip
+        if not kept:
+            return payload
+        self._event("coverage_kept", "orchestrator", rule="COVER-1", cases=[tc.id for tc in kept])
+        return payload.model_copy(update={"test_cases": [*payload.test_cases, *kept]})
+
+    def _current_marks(self) -> list[str]:
+        """Las marcas que ya existen: las que pidió la estrategia verificada y, MARKS-2 (0.120.0), las que la
+        app ya tiene según su mapa (FACT-55: «tabla-ipc» estaba en la app y se rechazó como nueva)."""
+        try:
+            asked = {h.test_id for h in self._strategy().payload.developer_view.test_hooks}
         except Exception:  # noqa: BLE001 - sin estrategia anterior no hay marcas puestas
-            return []
+            asked = set()
+        return sorted(asked | visual.page_marks(self.workspace.hidden_dir / "visual"))
 
     def _locator_problems(self, out: outputs.StrategyOutput, fixing: bool, before: set[str]) -> list[str]:
         """LOCATE-1 (0.84.0): las pruebas de caja negra no localizan por detalles internos de la página."""

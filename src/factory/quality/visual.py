@@ -151,3 +151,16 @@ def page_map(dest: Path) -> str:
         lines.append(f"- {p.get('page')}: «{p.get('title', '')}»; encabezados: {heads or '—'}; "
                      f"marcas data-testid: {marks or '—'}")  # fmt: skip
     return "\n".join(lines)
+
+
+def page_marks(dest: Path) -> set[str]:
+    """MARKS-2 (0.120.0): las marcas data-testid que la app ya tiene (mapa de la última verificación)."""
+    try:
+        pages = json.loads((dest / PAGES).read_text())
+    except (OSError, ValueError):
+        return set()
+    return (
+        {m for p in pages if isinstance(p, dict) for m in p.get("testids") or []}
+        if isinstance(pages, list)
+        else set()
+    )

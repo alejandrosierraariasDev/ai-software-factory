@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.120.0 — Al corregir, el QE no pierde cobertura y puede usar las marcas que la app ya tiene
+FACT-55 (con la 0.119.0) se bloqueó con «estrategia del QE inválida dos veces»: al reescribir su estrategia para corregir, el QE dejó el criterio AC-IPC-3-1 sin casos, y usó la marca «tabla-ipc», que la app ya tenía (sale en su mapa) pero no estaba en la estrategia anterior, así que LOCATE-1 la tomó por nueva.
+- **COVER-1:** al corregir, los casos de la estrategia verificada para los criterios que se quedan sin ninguno se conservan (evento `coverage_kept`).
+- **MARKS-2:** las marcas que ya existen son las de la estrategia verificada más las que la app ya tiene según su mapa (`visual.page_marks`).
+- APRENDIZAJE.md: punto 157.
+- Prueba: `test_a_qe_fix_keeps_coverage_and_may_use_marks_the_app_already_has`.
+
 ## 0.119.0 — Un criterio citado solo con su texto se reconoce
 FACT-55 (con la 0.118.0) se bloqueó porque el QE puso en `acceptance_criterion` el texto del criterio, sin su ID, y la estrategia se rechazó dos veces (`trace_unknown_ac`). Es el mismo fallo que CITE-1 (0.112.0, punto 148) en otra forma.
 - **CITE-2:** antes de verificar la estrategia, `resolve_criteria` cambia por su ID el criterio citado solo con su texto: lo reconoce por el texto del criterio o, si no, por los escenarios citados (cada escenario es de un solo criterio). Lo que no se reconoce sigue rechazándose.
