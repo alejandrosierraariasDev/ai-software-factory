@@ -57,7 +57,7 @@ from factory.integrations.jira import is_design_guide
 from factory.quality import visual
 from factory.quality.container_harness import read_dependencies
 from factory.quality.gates import raise_plan_to_floor
-from factory.quality.harness import tc_key, test_functions
+from factory.quality.harness import restore_functions, tc_key, test_functions
 from factory.quality.metrics import factory_metrics
 from factory.quality.presets import write_revisions, written_revisions
 from factory.quality.ratchet import updated_baseline
@@ -849,6 +849,14 @@ class Factory:
                 "lo que la spec pide.\n"
                 f"{self._dump(found)}"
             )
+        if state.get("fixing_tests") and (pages := visual.page_map(self.workspace.hidden_dir / "visual")):
+            prompt += (  # MAP-1 (0.116.0): en FACT-55 y FACT-56 las pruebas buscaban en la página equivocada
+                "\n\n# Mapa real de la app (lo recorrió la fábrica en la última verificación)\n"
+                "Cada página que sirve la app, con su título, encabezados y marcas data-testid. Abre la "
+                "página donde está lo que pruebas y localiza solo con lo que aparece aquí (o con el papel "
+                "accesible y el texto visible); no inventes rutas ni marcas.\n"
+                f"{pages}"
+            )
         if blamed := state.get("qe_blamed"):  # HELP-4 (0.79.0)
             prompt += (
                 "\n\n# El Arquitecto ha revisado el código y dice que el fallo está en TUS pruebas, no en el "
@@ -876,8 +884,6 @@ class Factory:
             return {"strategy_attempts": n, **self._agent_failure(state, exc, "strategy")}
         assert isinstance(res.output, outputs.StrategyOutput)
         located = self._locator_problems(res.output, bool(state.get("fixing_tests")))
-        if state.get("fixing_tests"):
-            located += self._passing_tests_changed(res.output)
         strat = QualityStrategy(
             envelope=self._envelope(
                 "C08", f"C08-{self.config.item}", "qe_strategy", res, [spec.envelope.ref]
@@ -903,7 +909,10 @@ class Factory:
                     "escalation_reason": "Estrategia del QE inválida dos veces: " + "; ".join(problems),
                 }
             return {"strategy_attempts": n, "strategy_problems": problems, "next": "strategy"}
-        self.workspace.write_hidden_tests(res.output.test_files)
+        files = res.output.test_files
+        if state.get("fixing_tests"):
+            files = self._keep_passing_tests(files)
+        self.workspace.write_hidden_tests(files)
         if state.get("fixing_tests"):  # se corrigió un test: el código no cambia, se vuelve a verificar
             return {"strategy_attempts": 0, "strategy_problems": [], "fixing_tests": False, "next": "verify",
                     "app_tests_needed": [], "skipped_tests": [], "qe_blamed": "", "test_findings": [],
@@ -918,34 +927,51 @@ class Factory:
             "model_tier": state.get("model_tier", 0),
         }
 
-    def _passing_tests_changed(self, out: outputs.StrategyOutput) -> list[str]:
+    def _keep_passing_tests(self, files: list[outputs.HiddenTestFile]) -> list[outputs.HiddenTestFile]:
         """KEEP-1 (0.113.0, decisión de la persona): en FACT-55 la primera corrección del QE arregló TC-IPC-1
-        y la segunda lo volvió a romper. Al corregir, una prueba que ya pasaba no se toca (se compara su
-        función en los ficheros Python de caja negra; lo compartido, como los ayudantes, sí se puede
+        y la segunda lo volvió a romper. KEEP-2 (0.116.0): rechazar la corrección entera bloqueó FACT-56
+        (el QE insistió dos veces en tocar TC-CRUCE-8). Ahora la fábrica deja tal cual, sin rechazar nada, la
+        función de cada caso que ya pasaba (ficheros Python de caja negra; los ayudantes sí se pueden
         tocar)."""
         try:
             report = self.registry.get_typed(QualityEvidenceReport, f"C10-{self.config.item}")
         except Exception:  # noqa: BLE001 - sin verificación anterior no hay nada que proteger
-            return []
-        passing = [t.test_id for t in report.payload.test_results if t.outcome == "passed"]
-        new = {f.path: f.content for f in out.test_files if f.suite == "blackbox" and f.path.endswith(".py")}
+            return files
+        passing = [tc_key(t.test_id) for t in report.payload.test_results if t.outcome == "passed"]
         old_dir = self.workspace.hidden_dir / "blackbox"
-        old = {
-            str(p.relative_to(old_dir)): p.read_text(encoding="utf-8")
-            for p in (old_dir.rglob("*.py") if old_dir.is_dir() else [])
-        }
-        before, after = test_functions(old), test_functions(new)
-        out_: list[str] = []
-        for tc in passing:
-            key = re.compile(rf"(?:^|_){re.escape(tc_key(tc))}(?:_|$)")
-            was = {n: src for n, src in before.items() if key.search(n.split("::")[-1].lower())}
-            now = {n: src for n, src in after.items() if key.search(n.split("::")[-1].lower())}
-            if was and was != now:
-                out_.append(
-                    f"KEEP-1 {tc} ya pasaba: no cambies ni quites su prueba ({', '.join(sorted(was))}); "
-                    "corrige solo las que fallan"
+        if not passing or not old_dir.is_dir():
+            return files
+        old = {str(p.relative_to(old_dir)): p.read_text(encoding="utf-8") for p in old_dir.rglob("*.py")}
+        keys = [re.compile(rf"(?:^|_){re.escape(k)}(?:_|$)") for k in passing]
+        before, after = (
+            test_functions(old),
+            test_functions(
+                {f.path: f.content for f in files if f.suite == "blackbox" and f.path.endswith(".py")}
+            ),
+        )
+        kept: dict[str, set[str]] = {}
+        for name, src in before.items():
+            path, fn = name.split("::")
+            if any(k.search(fn.lower()) for k in keys) and after.get(name) != src:
+                kept.setdefault(path, set()).add(fn)
+        if not kept:
+            return files
+        out = list(files)
+        for path, names in kept.items():
+            i = next((j for j, f in enumerate(out) if f.suite == "blackbox" and f.path == path), None)
+            if i is None:
+                out.append(outputs.HiddenTestFile(path=path, content=old[path]))
+            else:
+                out[i] = out[i].model_copy(
+                    update={"content": restore_functions(out[i].content, old[path], names)}
                 )
-        return out_
+        self._event(
+            "tests_kept",
+            "orchestrator",
+            rule="KEEP-2",
+            kept=sorted(f"{p}::{n}" for p in kept for n in kept[p]),
+        )
+        return out
 
     def _locator_problems(self, out: outputs.StrategyOutput, fixing: bool) -> list[str]:
         """LOCATE-1 (0.84.0): las pruebas de caja negra no localizan por detalles internos de la página."""
