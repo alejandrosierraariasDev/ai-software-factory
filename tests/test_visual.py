@@ -105,3 +105,55 @@ def test_text_hidden_for_screen_readers_does_not_count_as_overlapping() -> None:
         found = page.evaluate(visual.CHECK_JS)
         browser.close()
     assert found["overlaps"] == ["«Visible A» / «Visible B»"]
+
+
+def test_the_qe_gets_the_real_map_of_the_app_when_fixing_its_tests(tmp_path: Path) -> None:
+    """MAP-1 (0.116.0): en FACT-55 las pruebas del QE abrían la portada y el gráfico estaba en «Relaciones»;
+    en FACT-56 buscaban el contrato en otra página. El QE no ve la app. La comprobación de la fábrica recorre
+    las páginas de la app y, al corregir, el QE recibe ese mapa (página, título, encabezados, marcas)."""
+    import json as _json
+
+    assert "def page_map(browser, url)" in visual.TEST_SOURCE and visual.PAGES in visual.TEST_SOURCE
+    compile(visual.TEST_SOURCE, visual.TEST_FILE, "exec")
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "visual.json").write_text("{}")
+    pages = [
+        {"page": "/", "title": "INE", "headings": ["Portada"], "testids": ["enlace-relaciones"]},
+        {"page": "/relaciones.html", "title": "Relaciones", "headings": ["IPC"], "testids": ["grafico-ipc"]},
+    ]
+    (tmp_path / "out" / visual.PAGES).write_text(_json.dumps(pages))
+    visual.collect(tmp_path / "out", tmp_path / "visual")
+    text = visual.page_map(tmp_path / "visual")
+    assert "/relaciones.html: «Relaciones»" in text and "grafico-ipc" in text
+    assert visual.page_map(tmp_path / "nada") == ""
+
+    sync_api = pytest.importorskip("playwright.sync_api")  # con navegador, se recorre de verdad
+    import http.server
+    import threading
+
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "index.html").write_text(
+        '<title>INE</title><h1>Portada</h1><a href="relaciones.html" data-testid="ir">Relaciones</a>'
+        '<a href="https://www.ine.es/">fuera</a>'
+    )
+    (site / "relaciones.html").write_text(
+        '<title>Relaciones</title><h2>IPC</h2><div data-testid="grafico-ipc">'
+    )
+    handler = lambda *a: http.server.SimpleHTTPRequestHandler(*a, directory=str(site))  # noqa: E731
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    scope: dict[str, object] = {}
+    exec(compile(visual.TEST_SOURCE, visual.TEST_FILE, "exec"), scope)
+    try:
+        with sync_api.sync_playwright() as p:
+            try:
+                browser = p.chromium.launch()
+            except Exception:  # noqa: BLE001
+                pytest.skip("sin Chromium instalado")
+            found = scope["page_map"](browser, f"http://127.0.0.1:{server.server_port}/")  # type: ignore[operator]
+            browser.close()
+    finally:
+        server.shutdown()
+    assert [p["page"] for p in found] == ["/", "/relaciones.html"]
+    assert found[1]["testids"] == ["grafico-ipc"] and found[1]["headings"] == ["IPC"]
