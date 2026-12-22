@@ -1219,6 +1219,39 @@ def test_a_test_file_the_qe_removed_does_not_come_back(repo: Path, tmp_path: Pat
     assert seen[1] == ["test_calc_moved.py"]  # el fichero que el QE quitó no vuelve
 
 
+def test_a_qe_fix_keeps_the_app_configuration_it_already_had(repo: Path, tmp_path: Path) -> None:
+    """KEEP-3 (0.126.0, decisión de la persona): en FACT-55 una corrección del QE quitó `app.env.json`, que
+    bajaba la caché de la app de 1 hora a 3 segundos, y sus pruebas nunca veían los datos nuevos."""
+    test_fault = VerifierOutput(
+        recommendation="FAIL",
+        findings=[EvidenceFinding(
+            id="FIND-1", test_id="TC-CALC-2", severity="high", root_cause_phase="test",
+            behavior=Behavior(requirement_id="REQ-CALC-2", input="add(2.5, 1)", expected="TypeError",
+                              actual="la prueba no captura bien la excepción"),
+        )],
+    )  # fmt: skip
+    env = HiddenTestFile(path="app.env.json", content='{"CACHE_TTL_SECONDS": "3"}')
+    with_env = STRATEGY.model_copy(update={"test_files": [*STRATEGY.test_files, env]})
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE)],
+        "qe_strategy": [with_env, STRATEGY, STRATEGY],  # la corrección ya no trae la configuración
+        "qe_verifier": [test_fault] * 3,
+    }
+    f, runner = build(repo, tmp_path, script)
+    conf = f.workspace.hidden_dir / "blackbox" / "app.env.json"
+    seen: list[bool] = []
+    verify = runner.script["qe_verifier"]
+
+    def verified(call: Any, v: Any) -> Any:
+        seen.append(conf.is_file() and "CACHE_TTL_SECONDS" in conf.read_text())
+        return v
+
+    runner.script["qe_verifier"] = [(lambda call, v=v: verified(call, v)) for v in verify]
+    f.run()
+    assert len(seen) >= 2 and all(seen)
+    assert "KEEP-3" in str(f.registry.events("CALC-1"))
+
+
 def test_a_style_only_fix_does_not_repeat_the_black_box_verification(repo: Path, tmp_path: Path) -> None:
     """LIGHT-3 (0.108.0, decisión de la persona): en FACT-43 cada arreglo de estilo, cobertura o mutación
     repetía la verificación de caja negra (~15 min por vuelta) sobre una entrega que el QE ya había aprobado.
