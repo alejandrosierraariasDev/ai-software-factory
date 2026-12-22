@@ -1961,7 +1961,10 @@ class Factory:
             for e in self.registry.events(self.config.item)
             if e["kind"] == "deferred_to_release"
             for t in e["data"].get("tests", [])
-        }
+        } - {t.test_id for t in report.payload.test_results if t.outcome == "passed"}
+        # DEFER-2 (0.128.0): en FACT-55 un aplazamiento de una vuelta anterior seguía valiendo cuando sus
+        # pruebas ya pasaban: el PO no juzgó ningún criterio (0 % comprobado en la app) y la CI la paró.
+        # Lo que ya pasa en la verificación actual no está aplazado.
         deferred = frozenset(
             tc.spec_trace.acceptance_criterion for tc in strat.payload.test_cases if tc.id in late
         )

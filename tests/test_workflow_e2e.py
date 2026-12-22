@@ -1300,6 +1300,20 @@ def test_a_failure_the_app_shows_is_verified_again(repo: Path, tmp_path: Path) -
     assert [c.role for c in runner.calls].count("qe_verifier") == 2
 
 
+def test_a_deferral_from_an_earlier_round_ends_when_its_tests_pass(repo: Path, tmp_path: Path) -> None:
+    """DEFER-2 (0.128.0): en FACT-55 un aplazamiento a pro de una vuelta anterior seguía valiendo cuando sus
+    pruebas ya pasaban: el PO no juzgó ningún criterio (0 % comprobado en la app) y la CI la paró."""
+    script = base_script() | {"developer": [developer(GOOD_CODE)], "qe_verifier": [PASS]}
+    f, runner = build(repo, tmp_path, script)
+    f.registry.log_event("CALC-1", "deferred_to_release", {
+        "role": "orchestrator", "tests": [{"test_id": "TC-CALC-1"}, {"test_id": "TC-CALC-2"}]})  # fmt: skip
+    assert f.run()["status"] == "merged"
+    po = [c.prompt for c in runner.calls if c.role == "po_acceptance"]
+    assert po and "los comprobará la release" not in po[-1]
+    accepted = [e["data"] for e in f.registry.events("CALC-1") if e["kind"] == "po_acceptance"]
+    assert accepted and accepted[-1]["app_ratio"] > 0
+
+
 def test_tests_that_never_ran_are_not_deferred_to_release(repo: Path, tmp_path: Path) -> None:
     """DEFER-1 (0.123.0): en FACT-55 el ejecutor no recogió el fichero de pruebas del QE (ninguna se ejecutó)
     y SKIP-2, con el cupo de correcciones gastado, lo aplazó todo a pro: la parte se integró con 0 requisitos
