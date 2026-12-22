@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.128.0 — Un aplazamiento a producción termina cuando sus pruebas ya pasan
+FACT-55 (con la 0.127.0): las 8 pruebas del QE pasaron y los 3 requisitos quedaron verificados, pero un aplazamiento a pro (SKIP-2) de una vuelta anterior, con la 0.122.0, seguía valiendo. El PO no juzgó ningún criterio, la parte se integró con 0 % de criterios comprobados en la app y la CI del producto la paró.
+- **DEFER-2:** una prueba que pasa en la verificación actual deja de estar aplazada, aunque una vuelta anterior la aplazara.
+- APRENDIZAJE.md: punto 165.
+- Prueba: `test_a_deferral_from_an_earlier_round_ends_when_its_tests_pass`.
+
 ## 0.127.0 — La prueba previa dice qué prueba unitaria falla o es inestable
 FACT-55 (con la 0.126.0): el QE dio la parte por buena y el PO la aceptó, pero la prueba previa a la PR solo dijo «flaky_tests 1, unit_test_failures 1». El Developer no supo qué prueba arreglar y la parte se bloqueó.
 - **UNIT-1:** como DETAIL-1 (punto de la 0.106.0) con lint, mutación y cobertura, cada prueba unitaria que falla lleva su fichero, su nombre y el mensaje (informes JSON `vitest-run*.json`), y se dice si es inestable (falla en N de M ejecuciones).

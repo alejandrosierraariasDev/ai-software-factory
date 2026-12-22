@@ -249,3 +249,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Una corrección del QE no pierde la configuración de la app (0.126.0, KEEP-3).** Decisión de la persona.
 
 **La prueba previa dice qué prueba unitaria falla o es inestable (0.127.0, UNIT-1).**
+
+**Un aplazamiento a producción termina cuando sus pruebas ya pasan (0.128.0, DEFER-2).**
