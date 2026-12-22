@@ -1185,6 +1185,40 @@ def test_a_qe_fix_may_not_touch_a_test_that_already_passed(repo: Path, tmp_path:
     assert fixes and all("/relaciones.html: «Relaciones»" in p for p in fixes)  # MAP-1
 
 
+def test_a_test_file_the_qe_removed_does_not_come_back(repo: Path, tmp_path: Path) -> None:
+    """GONE-1 (0.125.0): en FACT-55 el QE pasó sus casos a otro fichero y KEEP-2 resucitó entero el antiguo,
+    con un doble que ya no existía: sus casos fallaron al preparar y gastaron las dos correcciones."""
+    test_fault = VerifierOutput(
+        recommendation="FAIL",
+        findings=[EvidenceFinding(
+            id="FIND-1", test_id="TC-CALC-2", severity="high", root_cause_phase="test",
+            behavior=Behavior(requirement_id="REQ-CALC-2", input="add(2.5, 1)", expected="TypeError",
+                              actual="la prueba no captura bien la excepción"),
+        )],
+    )  # fmt: skip
+    moved = STRATEGY.model_copy(
+        update={"test_files": [HiddenTestFile(path="test_calc_moved.py", content=HIDDEN_TESTS)]}
+    )
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE)],  # TC-CALC-1 pasa; TC-CALC-2 falla
+        "qe_strategy": [STRATEGY, moved, moved],
+        "qe_verifier": [test_fault] * 3,
+    }
+    f, runner = build(repo, tmp_path, script)
+    blackbox = f.workspace.hidden_dir / "blackbox"
+    seen: list[list[str]] = []
+    verify = runner.script["qe_verifier"]
+
+    def verified(call: Any, v: Any) -> Any:
+        seen.append(sorted(p.name for p in blackbox.rglob("*.py")))
+        return v
+
+    runner.script["qe_verifier"] = [(lambda call, v=v: verified(call, v)) for v in verify]
+    f.run()
+    assert len(seen) >= 2 and seen[0] == ["test_calc_hidden.py"]
+    assert seen[1] == ["test_calc_moved.py"]  # el fichero que el QE quitó no vuelve
+
+
 def test_a_style_only_fix_does_not_repeat_the_black_box_verification(repo: Path, tmp_path: Path) -> None:
     """LIGHT-3 (0.108.0, decisión de la persona): en FACT-43 cada arreglo de estilo, cobertura o mutación
     repetía la verificación de caja negra (~15 min por vuelta) sobre una entrega que el QE ya había aprobado.
