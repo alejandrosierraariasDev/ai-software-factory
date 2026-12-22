@@ -1414,7 +1414,15 @@ class Factory:
         fixes = sum(e["kind"] == "skipped_tests" for e in self.registry.events(self.config.item))
         if fixes < MAX_TEST_FIXES:
             return []
-        return self._skipped_only(report)
+        deferred = self._skipped_only(report)
+        # DEFER-1 (0.123.0): en FACT-55 ninguna prueba se ejecutó (el ejecutor no recogió el fichero) y SKIP-2
+        # lo aplazó todo a pro: la parte se integró con 0 requisitos verificados y la CI la paró. Solo se
+        # aplaza lo omitido a propósito, nunca lo que no llegó a ejecutarse, y nunca sin nada verificado.
+        if any(str(t.get("detail") or "").startswith(NOT_COLLECTED) for t in deferred):
+            return []
+        if not any(r.status == "VERIFIED_PASSED" for r in report.payload.requirement_results):
+            return []
+        return deferred
 
     @staticmethod
     def _suite_not_run(report: QualityEvidenceReport) -> list[dict[str, Any]]:
