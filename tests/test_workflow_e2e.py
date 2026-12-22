@@ -890,6 +890,21 @@ def test_marks_the_qe_still_needs_when_fixing_go_to_the_developer(repo: Path, tm
     assert "NEWMARK-1" in str(f.registry.events("CALC-1"))
 
 
+def test_qe_tests_that_use_undefined_helpers_are_sent_back(repo: Path, tmp_path: Path) -> None:
+    """UNDEF-1 (0.118.0): las pruebas que usan un ayudante que no existe se devuelven al QE antes de
+    ejecutarse, con el nombre que falta."""
+    extra = HIDDEN_TESTS + "\n\ndef test_tc_calc_1_extra():\n    settle_baseline()\n"
+    broken = STRATEGY.model_copy(
+        update={"test_files": [HiddenTestFile(path="test_calc_hidden.py", content=extra)]}
+    )
+    script = base_script() | {"qe_strategy": [broken, STRATEGY], "developer": [developer(GOOD_CODE)],
+                              "qe_verifier": [PASS]}  # fmt: skip
+    f, runner = build(repo, tmp_path, script)
+    assert f.run()["status"] == "merged"
+    prompts = [c.prompt for c in runner.calls if c.role == "qe_strategy"]
+    assert len(prompts) == 2 and "UNDEF-1" in prompts[1] and "«settle_baseline»" in prompts[1]
+
+
 def _touch_up(n: int, code: str = GOOD_CODE) -> Any:
     """Un arreglo que solo cambia src/calc.py (y lo declara así)."""
 

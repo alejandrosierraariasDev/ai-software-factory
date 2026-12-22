@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.118.0 — Las pruebas del QE que usan ayudantes inexistentes se devuelven antes de ejecutarse
+FACT-55 (con la 0.117.0, 2 de 3 requisitos en verde) se bloqueó porque la corrección del QE llamaba a `settle_baseline` y `reset_double`, que no estaban definidos: todas sus pruebas acabaron en NameError y ninguna llegó a mirar la app. Se gastaron las dos correcciones sin que el verificador viera nada. El mapa de la app (MAP-1) sí incluía la página «Relaciones», pero la portada salía dos veces.
+- **UNDEF-1:** antes de ejecutar las pruebas del QE, la fábrica busca en cada fichero Python los nombres que se usan sin definirlos ni importarlos (`harness.undefined_names`, con `symtable`; con `import *` no se comprueba). Si hay alguno, la estrategia se devuelve al QE con los nombres que faltan.
+- KEEP-2 no restaura una prueba que ya pasaba si al restaurarla aparecen nombres sin definir (usa ayudantes que el QE ya quitó).
+- MAP-1: cada página sale una sola vez («/» e «/index.html» son la misma).
+- APRENDIZAJE.md: punto 155.
+- Pruebas: `test_a_qe_test_that_calls_an_undefined_helper_is_caught_before_running`, `test_qe_tests_that_use_undefined_helpers_are_sent_back`, `test_the_map_lists_each_page_once`.
+
 ## 0.117.0 — Las marcas que el QE necesita al corregir las pone el Developer
 FACT-55 se bloqueó otra vez («estrategia del QE inválida dos veces»): al corregir sus pruebas, el QE pidió marcas `data-testid` que la app no tiene (`aviso-cambios`, `aviso-ultimo-dato`) y LOCATE-1 se lo rechazó tres veces. Además, el segundo intento se comparaba con las marcas del primero, que ya era un intento rechazado.
 - **NEWMARK-1:** al corregir, si en el segundo intento lo único que falla es que pide marcas nuevas, la fábrica acepta sus pruebas y la parte va al Developer, que recibe las marcas en `developer_view.test_hooks`. Evento `new_marks`.
