@@ -172,3 +172,49 @@ def restore_functions(new: str, old: str, names: set[str]) -> str:
 
 def _first_line(node: ast.FunctionDef | ast.AsyncFunctionDef) -> int:
     return min([node.lineno, *(d.lineno for d in node.decorator_list)])
+
+
+def undefined_names(content: str) -> list[str]:
+    """UNDEF-1 (0.118.0): nombres que una prueba Python usa sin definirlos ni importarlos en su fichero
+    (en FACT-55 la corrección del QE llamaba a `settle_baseline` y `reset_double`, que no existían, y
+    ninguna prueba llegó a mirar la app). Con `import *` no se puede saber: no se comprueba."""
+    import builtins
+    import symtable
+
+    try:
+        top = symtable.symtable(content, "prueba.py", "exec")
+    except SyntaxError:
+        return []
+    star = (n for n in ast.walk(ast.parse(content)) if isinstance(n, ast.ImportFrom))
+    if any(a.name == "*" for n in star for a in n.names):
+        return []
+    defined = {
+        s.get_name() for s in top.get_symbols() if s.is_assigned() or s.is_imported() or s.is_namespace()
+    }
+    known = defined | set(dir(builtins)) | {"__file__", "__name__", "__builtins__"}
+    missing: set[str] = set()
+
+    def declared(table: symtable.SymbolTable) -> set[str]:  # `global X` y X = … dentro de una función
+        names = {x.get_name() for x in table.get_symbols() if x.is_declared_global() and x.is_assigned()}
+        return names.union(*(declared(c) for c in table.get_children()))
+
+    known |= declared(top)
+
+    def walk(table: symtable.SymbolTable) -> None:
+        for sym in table.get_symbols():
+            free = sym.is_referenced() and sym.is_global() and not sym.is_declared_global()
+            if free and sym.get_name() not in known:
+                missing.add(sym.get_name())
+        for child in table.get_children():
+            walk(child)
+
+    for sym in top.get_symbols():
+        if (
+            sym.is_referenced()
+            and not (sym.is_assigned() or sym.is_imported())
+            and sym.get_name() not in known
+        ):
+            missing.add(sym.get_name())
+    for child in top.get_children():
+        walk(child)
+    return sorted(missing)

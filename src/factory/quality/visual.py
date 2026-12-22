@@ -64,8 +64,9 @@ def page_map(browser, url):
         finally:
             page.close()
         p = urlparse(u)
-        pages.append({{"page": (p.path or "/") + ("#" + p.fragment if p.fragment else ""),
-                      **{{k: v for k, v in info.items() if k != "links"}}}})
+        key = (p.path or "/").removesuffix("index.html") + ("#" + p.fragment if p.fragment else "")
+        if key not in {{x["page"] for x in pages}}:  # «/» e «/index.html» son la misma página
+            pages.append({{"page": key, **{{k: v for k, v in info.items() if k != "links"}}}})
         queue += [l for l in info.get("links") or [] if urlparse(l).netloc == origin]
     return pages
 

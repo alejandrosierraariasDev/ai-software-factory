@@ -57,7 +57,7 @@ from factory.integrations.jira import is_design_guide
 from factory.quality import visual
 from factory.quality.container_harness import read_dependencies
 from factory.quality.gates import raise_plan_to_floor
-from factory.quality.harness import restore_functions, tc_key, test_functions
+from factory.quality.harness import restore_functions, tc_key, test_functions, undefined_names
 from factory.quality.metrics import factory_metrics
 from factory.quality.presets import write_revisions, written_revisions
 from factory.quality.ratchet import updated_baseline
@@ -891,6 +891,12 @@ class Factory:
         if marks_before is None:
             marks_before = self._current_marks()
         located = self._locator_problems(res.output, bool(state.get("fixing_tests")), set(marks_before))
+        located += [  # UNDEF-1 (0.118.0)
+            f"UNDEF-1 {f.path}: usa {', '.join(f'«{x}»' for x in names)} sin definirlo ni importarlo en el "
+            "fichero; defínelo o impórtalo (si es un ayudante, en el mismo fichero o en uno que importes)"
+            for f in res.output.test_files
+            if f.path.endswith(".py") and (names := undefined_names(f.content))
+        ]
         strat = QualityStrategy(
             envelope=self._envelope(
                 "C08", f"C08-{self.config.item}", "qe_strategy", res, [spec.envelope.ref]
@@ -980,9 +986,10 @@ class Factory:
             if i is None:
                 out.append(outputs.HiddenTestFile(path=path, content=old[path]))
             else:
-                out[i] = out[i].model_copy(
-                    update={"content": restore_functions(out[i].content, old[path], names)}
-                )
+                content = restore_functions(out[i].content, old[path], names)
+                if set(undefined_names(content)) - set(undefined_names(out[i].content)):
+                    continue  # UNDEF-1: lo restaurado usa ayudantes que el QE ya quitó; se deja su versión
+                out[i] = out[i].model_copy(update={"content": content})
         self._event(
             "tests_kept",
             "orchestrator",
