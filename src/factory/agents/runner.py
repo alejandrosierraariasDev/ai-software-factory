@@ -243,7 +243,16 @@ class ClaudeCodeRunner:
                     {
                         "matcher": "Edit|Write|MultiEdit|NotebookEdit",
                         "hooks": [{"type": "command", "command": command}],
-                    }
+                    },
+                    {  # SLOW-1 (0.115.0): ni la mutación ni las fases de calidad caben en 30 min
+                        "matcher": "Bash",
+                        "hooks": [
+                            {
+                                "type": "command",
+                                "command": f"{self.python} -m factory.agents.guard --commands",
+                            }
+                        ],
+                    },
                 ]
             }
         }

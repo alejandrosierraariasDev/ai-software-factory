@@ -223,3 +223,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Correcciones del QE más fiables (0.113.0, QEFIX-1 y KEEP-1).** Decisión de la persona: la última corrección del QE va con Opus, y ninguna corrección puede tocar una prueba que ya pasaba.
 
 **Una versión nueva repone las correcciones del QE (0.114.0, QUOTA-1).** Los desbloqueos de la misma versión siguen sin reponerlas.
+
+**Ningún agente lanza la mutación y el cupo del QE cuenta por versión (0.115.0, SLOW-1 y QUOTA-2).**
