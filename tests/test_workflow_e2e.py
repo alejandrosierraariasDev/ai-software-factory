@@ -288,12 +288,15 @@ def test_strategy_retry_gets_the_reasons_and_can_fix_it(repo: Path, tmp_path: Pa
     assert "no pasó la verificación" in prompts[1] and "ac_not_covered" in prompts[1]
 
 
-def test_strategy_invalid_twice_says_why(repo: Path, tmp_path: Path) -> None:
+def test_strategy_invalid_three_times_says_why_and_retries_with_opus(repo: Path, tmp_path: Path) -> None:
+    """RETRY-1 (0.121.0, decisión de la persona): en FACT-55 Sonnet, al corregir, repetía descuidos distintos
+    y la parte se bloqueaba tras 2 intentos. Ahora hay 3 y, tras un rechazo, el siguiente lo hace Opus."""
     bad = _strategy_missing_last_case()
-    f, _ = build(repo, tmp_path, base_script() | {"qe_strategy": [bad, bad]})
+    f, runner = build(repo, tmp_path, base_script() | {"qe_strategy": [bad, bad, bad]})
     final = f.run()
     assert final["status"] == "escalated"
     assert "ac_not_covered" in final["escalation_reason"]
+    assert [c.role for c in runner.calls].count("qe_strategy") == 3
 
 
 def test_developer_retry_gets_the_reasons(repo: Path, tmp_path: Path) -> None:
@@ -887,6 +890,9 @@ def test_marks_the_qe_still_needs_when_fixing_go_to_the_developer(repo: Path, tm
     assert final["status"] == "merged", final.get("escalation_reason")
     assert len([c for c in runner.calls if c.role == "qe_strategy"]) == 3
     assert len(seen) == 1 and "aviso" in seen[0]  # el Developer recibe la marca que falta
+    # RETRY-1 (0.121.0): la corrección rechazada la repite Opus
+    models = [c.model for c in runner.calls if c.role == "qe_strategy"]
+    assert models == ["claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
     assert "NEWMARK-1" in str(f.registry.events("CALC-1"))
 
 

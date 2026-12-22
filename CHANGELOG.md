@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.121.0 — Tras un rechazo, la estrategia del QE la repite Opus, con 3 intentos
+FACT-55 se bloqueaba una y otra vez con «estrategia del QE inválida dos veces», cada vez por un descuido distinto de Sonnet al corregir (criterio citado por su texto, criterio sin casos, lo esperado que no sale literal del escenario, localizar por estructura).
+- **RETRY-1 (decisión de la persona):** si la fábrica rechaza la estrategia del QE, el intento siguiente lo hace su modelo (Opus), y hay 3 intentos en vez de 2 (`MAX_STRATEGY_ATTEMPTS`). El primer intento de una corrección sigue con Sonnet (LIGHT-1).
+- APRENDIZAJE.md: punto 158.
+- Pruebas: `test_strategy_invalid_three_times_says_why_and_retries_with_opus` y la de marcas nuevas (modelos).
+
 ## 0.120.0 — Al corregir, el QE no pierde cobertura y puede usar las marcas que la app ya tiene
 FACT-55 (con la 0.119.0) se bloqueó con «estrategia del QE inválida dos veces»: al reescribir su estrategia para corregir, el QE dejó el criterio AC-IPC-3-1 sin casos, y usó la marca «tabla-ipc», que la app ya tenía (sale en su mapa) pero no estaba en la estrategia anterior, así que LOCATE-1 la tomó por nueva.
 - **COVER-1:** al corregir, los casos de la estrategia verificada para los criterios que se quedan sin ninguno se conservan (evento `coverage_kept`).

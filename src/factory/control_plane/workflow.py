@@ -162,6 +162,7 @@ SUITE_NOT_RUN = "los tests no llegaron a ejecutarse"  # lo escribe el arnés de 
 MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas; LIGHT-2 (0.108.0): por parte
 # LIGHT-1 (0.108.0): FACT-43 gastó 16 $ en 10 correcciones del QE con Opus
 NEW_MARK = "LOCATE-1 la marca"
+MAX_STRATEGY_ATTEMPTS = 3
 QE_FIX_MODEL = rules.MODEL_LADDER[0]
 # LIGHT-3 (0.108.0): gates que no miden lo que hace la app
 QUALITY_ONLY = (
@@ -881,7 +882,9 @@ class Factory:
             # LIGHT-1 (0.108.0, decisión de la persona): corregir sus pruebas lo hace el QE con Sonnet.
             # QEFIX-1 (0.113.0, decisión de la persona): la última corrección, con su modelo (Opus).
             last_fix = state.get("test_fixes", 0) >= MAX_TEST_FIXES
-            cheap = state.get("fixing_tests") and not last_fix
+            # RETRY-1 (0.121.0, decisión de la persona): tras un rechazo de la fábrica, el intento siguiente
+            # lo hace Opus (FACT-55: Sonnet repetía descuidos distintos y la parte se bloqueaba).
+            cheap = state.get("fixing_tests") and not last_fix and n == 1
             res = self._call("qe_strategy", prompt, model=QE_FIX_MODEL if cheap else None)
         except AgentError as exc:
             return {"strategy_attempts": n, **self._agent_failure(state, exc, "strategy")}
@@ -926,7 +929,7 @@ class Factory:
         if not ver.ok or located:
             problems = [f"{v.code} {v.field}: {v.message}" for v in ver.violations] + located
             # LOCATE-1: un tercer intento si lo único que falla es cómo localizan las pruebas
-            if n >= (3 if ver.ok else 2):
+            if n >= MAX_STRATEGY_ATTEMPTS:  # RETRY-1: 3 intentos (antes 2, o 3 si solo fallaba LOCATE-1)
                 return {
                     "strategy_attempts": n,
                     "next": "escalate",
