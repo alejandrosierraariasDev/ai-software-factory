@@ -986,22 +986,23 @@ class Factory:
             ),
         )
         kept: dict[str, set[str]] = {}
+        # GONE-1 (0.125.0): en FACT-55 el QE pasó sus casos a otro fichero y KEEP-2 resucitó el antiguo
+        # entero, con un doble que ya no existe: sus casos fallaron al preparar y gastaron dos correcciones.
+        # Un fichero que el QE quitó no vuelve; solo se protege lo que sigue en un fichero que mantiene.
+        new = {f.path: i for i, f in enumerate(files) if f.suite == "blackbox"}
         for name, src in before.items():
             path, fn = name.split("::")
-            if any(k.search(fn.lower()) for k in keys) and after.get(name) != src:
+            if path in new and any(k.search(fn.lower()) for k in keys) and after.get(name) != src:
                 kept.setdefault(path, set()).add(fn)
         if not kept:
             return files
         out = list(files)
         for path, names in kept.items():
-            i = next((j for j, f in enumerate(out) if f.suite == "blackbox" and f.path == path), None)
-            if i is None:
-                out.append(outputs.HiddenTestFile(path=path, content=old[path]))
-            else:
-                content = restore_functions(out[i].content, old[path], names)
-                if set(undefined_names(content)) - set(undefined_names(out[i].content)):
-                    continue  # UNDEF-1: lo restaurado usa ayudantes que el QE ya quitó; se deja su versión
-                out[i] = out[i].model_copy(update={"content": content})
+            i = new[path]
+            content = restore_functions(out[i].content, old[path], names)
+            if set(undefined_names(content)) - set(undefined_names(out[i].content)):
+                continue  # UNDEF-1: lo restaurado usa ayudantes que el QE ya quitó; se deja su versión
+            out[i] = out[i].model_copy(update={"content": content})
         self._event(
             "tests_kept",
             "orchestrator",

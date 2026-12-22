@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.125.0 — Un fichero de pruebas que el QE quitó no vuelve
+FACT-55 (con la 0.124.0): al corregir, el QE pasó sus casos a otro fichero. La protección de las pruebas que ya pasaban (KEEP-2) resucitó entero el fichero antiguo, que usaba un doble que ya no existe; sus casos fallaron al preparar y se gastaron las dos correcciones.
+- **GONE-1:** KEEP-2 solo protege los casos de los ficheros que el QE mantiene; un fichero que el QE quitó no vuelve. Mismo tipo de fallo que UNDEF-1 (punto 157): lo restaurado no puede traer nada que el QE ya quitó.
+- APRENDIZAJE.md: punto 162.
+- Prueba: `test_a_test_file_the_qe_removed_does_not_come_back`.
+
 ## 0.124.0 — Con el cupo gastado, cada desbloqueo da al QE una corrección más
 FACT-55 (con la 0.123.0): la app ya era correcta (el verificador confirmó que el gráfico muestra exactamente los datos recibidos) y solo fallaba la lógica de una prueba del QE (dos meses con el mismo valor se confundían), con el arreglo descrito por el verificador. Con sus 2 correcciones gastadas, la parte iba al Arquitecto, que no puede tocar pruebas, y esperaba a otra versión de la fábrica.
 - **EXTRA-1 (decisión de la persona):** si al reanudar lo que falla es solo de las pruebas del QE y su cupo está gastado, el desbloqueo le da UNA corrección más, con Opus, en vez de pasar al Arquitecto. Como hay como mucho `MAX_AUTO_UNBLOCKS` desbloqueos por versión, son como mucho 2 correcciones extra por versión. Una versión nueva repone el cupo (QUOTA-2).
