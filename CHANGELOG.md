@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.126.0 — Una corrección del QE no pierde la configuración de la app
+FACT-55 (con la 0.125.0): la app ya estaba bien, pero en su corrección extra el QE rehízo sus pruebas y quitó `app.env.json`, que bajaba la caché de la app de 1 hora a 3 segundos. Sus pruebas cambiaban los datos y nunca los veían aparecer, y la parte se bloqueó con los desbloqueos de la versión gastados.
+- **KEEP-3 (decisión de la persona):** si una corrección del QE quita la configuración de la app que ya había, la fábrica conserva la anterior y lo apunta (evento `app_env_kept`). El QE puede cambiarla, pero no perderla sin querer. Es la excepción a GONE-1, que vale para ficheros de pruebas, no para la configuración.
+- APRENDIZAJE.md: punto 163.
+- Prueba: `test_a_qe_fix_keeps_the_app_configuration_it_already_had`.
+
 ## 0.125.0 — Un fichero de pruebas que el QE quitó no vuelve
 FACT-55 (con la 0.124.0): al corregir, el QE pasó sus casos a otro fichero. La protección de las pruebas que ya pasaban (KEEP-2) resucitó entero el fichero antiguo, que usaba un doble que ya no existe; sus casos fallaron al preparar y se gastaron las dos correcciones.
 - **GONE-1:** KEEP-2 solo protege los casos de los ficheros que el QE mantiene; un fichero que el QE quitó no vuelve. Mismo tipo de fallo que UNDEF-1 (punto 157): lo restaurado no puede traer nada que el QE ya quitó.
