@@ -166,3 +166,35 @@ def test_preflight_uses_the_factory_ratchets_not_the_old_copy_in_the_product(tmp
     ):
         subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=True)
     assert preflight.run(repo, "X-1") == ()
+
+
+def test_preflight_names_the_unit_test_that_fails_or_is_flaky(tmp_path: Path) -> None:
+    """UNIT-1 (0.127.0): en FACT-55 la prueba previa dijo solo «flaky_tests 1, unit_test_failures 1» y el
+    Developer no supo qué prueba arreglar. Como DETAIL-1 (0.106.0) con lint, mutación y cobertura: cada
+    prueba que falla lleva su fichero, su nombre y el mensaje, y se dice si es inestable."""
+    reports = tmp_path / "reports" / "typescript" / "F2"
+    reports.mkdir(parents=True)
+    src = str(tmp_path / "src" / "cache.test.ts")
+
+    def run(i: int, flaky: str, broken: str) -> None:
+        tests = [
+            {"fullName": "caché caduca a tiempo", "status": flaky, "failureMessages": ["expected 1 to be 2"]},
+            {"fullName": "caché guarda la serie", "status": broken, "failureMessages": ["boom"]},
+            {"fullName": "caché vacía", "status": "passed", "failureMessages": []},
+        ]
+        (reports / f"vitest-run{i}.json").write_text(
+            json.dumps({"testResults": [{"name": src, "assertionResults": tests}]})
+        )
+
+    run(1, "passed", "failed")
+    run(2, "failed", "failed")
+    found = preflight.annotate(
+        ("flaky_tests: no alcanza el umbral (valor 1.0, umbral 0.0)",
+         "unit_test_failures: no alcanza el umbral (valor 1.0, umbral 0.0)"),
+        preflight.details(tmp_path / "reports", tmp_path),
+    )  # fmt: skip
+    for failure in found:
+        assert "src/cache.test.ts «caché caduca a tiempo» inestable: falla en 1 de 2" in failure
+        assert "expected 1 to be 2" in failure
+        assert "src/cache.test.ts «caché guarda la serie» falla: boom" in failure
+        assert "caché vacía" not in failure
