@@ -227,3 +227,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Ningún agente lanza la mutación y el cupo del QE cuenta por versión (0.115.0, SLOW-1 y QUOTA-2).**
 
 **El QE corrige con el mapa real de la app y las pruebas que ya pasaban se restauran solas (0.116.0, MAP-1 y KEEP-2).**
+
+**Las marcas que el QE necesita al corregir las pone el Developer (0.117.0, NEWMARK-1).**

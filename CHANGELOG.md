@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.117.0 — Las marcas que el QE necesita al corregir las pone el Developer
+FACT-55 se bloqueó otra vez («estrategia del QE inválida dos veces»): al corregir sus pruebas, el QE pidió marcas `data-testid` que la app no tiene (`aviso-cambios`, `aviso-ultimo-dato`) y LOCATE-1 se lo rechazó tres veces. Además, el segundo intento se comparaba con las marcas del primero, que ya era un intento rechazado.
+- **NEWMARK-1:** al corregir, si en el segundo intento lo único que falla es que pide marcas nuevas, la fábrica acepta sus pruebas y la parte va al Developer, que recibe las marcas en `developer_view.test_hooks`. Evento `new_marks`.
+- Las marcas «que ya tenías» son las de la estrategia verificada (`marks_before` en el estado), no las del intento rechazado.
+- APRENDIZAJE.md: punto 154.
+- Prueba: `test_marks_the_qe_still_needs_when_fixing_go_to_the_developer`.
+
 ## 0.116.0 — El QE corrige sus pruebas con el mapa real de la app
 Con la 0.115.0 el QE recuperó sus correcciones, pero FACT-55 y FACT-56 se volvieron a bloquear. FACT-55: el QE se inventó marcas `data-testid` que la app no tiene (LOCATE-1) porque no sabe qué hay en cada página; antes abría la portada y el gráfico está en «Relaciones». FACT-56: KEEP-1 rechazó dos veces la corrección porque el QE insistía en tocar la prueba de TC-CRUCE-8, que ya pasaba.
 - **MAP-1:** la comprobación de la fábrica que corre con la app arrancada (la visual) recorre también sus páginas desde la portada (mismo origen, hasta 12) y guarda `pages.json`: página, título, encabezados y marcas `data-testid`. Al corregir sus pruebas, el QE recibe ese mapa y se le pide abrir la página correcta y localizar solo con lo que aparece.

@@ -107,6 +107,7 @@ class SliceState(TypedDict, total=False):
     app_tests_requests: int
     test_fixes: int  # FIX-11 (0.60.0)
     qe_fix_version: str  # QUOTA-2 (0.115.0): versión de la fábrica con la que se gastó el cupo del QE
+    marks_before: list[str]  # NEWMARK-1 (0.117.0): marcas de la estrategia verificada, al corregir
     quality_only: bool  # LIGHT-3 (0.108.0): el arreglo es solo de estilo, cobertura o mutación
     sync_attempts: int  # SYNC-1 (0.63.0)
     dev_moved: int  # PAR-3 (0.98.0)
@@ -159,6 +160,7 @@ NOT_COLLECTED = "no llegó a ejecutarse: el ejecutor de pruebas no la recogió" 
 SUITE_NOT_RUN = "los tests no llegaron a ejecutarse"  # lo escribe el arnés de caja negra (SUITE-1)
 MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas; LIGHT-2 (0.108.0): por parte
 # LIGHT-1 (0.108.0): FACT-43 gastó 16 $ en 10 correcciones del QE con Opus
+NEW_MARK = "LOCATE-1 la marca"
 QE_FIX_MODEL = rules.MODEL_LADDER[0]
 # LIGHT-3 (0.108.0): gates que no miden lo que hace la app
 QUALITY_ONLY = (
@@ -883,7 +885,12 @@ class Factory:
         except AgentError as exc:
             return {"strategy_attempts": n, **self._agent_failure(state, exc, "strategy")}
         assert isinstance(res.output, outputs.StrategyOutput)
-        located = self._locator_problems(res.output, bool(state.get("fixing_tests")))
+        # NEWMARK-1: las marcas «que ya tenías» son las de la estrategia que se verificó, no las del intento
+        # rechazado (se publica igual y el segundo intento se comparaba con el primero).
+        marks_before = state.get("marks_before") if n > 1 else None
+        if marks_before is None:
+            marks_before = self._current_marks()
+        located = self._locator_problems(res.output, bool(state.get("fixing_tests")), set(marks_before))
         strat = QualityStrategy(
             envelope=self._envelope(
                 "C08", f"C08-{self.config.item}", "qe_strategy", res, [spec.envelope.ref]
@@ -899,6 +906,16 @@ class Factory:
             verified=ver.ok,
             violations=[f"{v.code}:{v.field}" for v in ver.violations],
         )
+        # NEWMARK-1 (0.117.0): en FACT-55 el QE pidió tres veces, al corregir, marcas que la app no tiene
+        # y la parte se bloqueó. Si en el segundo intento lo único que falla es eso, la fábrica acepta las
+        # pruebas y el Developer pone las marcas (van en developer_view.test_hooks), en vez de bloquear.
+        new_marks = bool(located) and all(p.startswith(NEW_MARK) for p in located)
+        if state.get("fixing_tests") and ver.ok and new_marks and n >= 2:
+            self._event("new_marks", "orchestrator", rule="NEWMARK-1", marks=located)
+            self.workspace.write_hidden_tests(self._keep_passing_tests(res.output.test_files))
+            return {"strategy_attempts": 0, "strategy_problems": [], "fixing_tests": False,
+                    "next": "implement", "app_tests_needed": [], "skipped_tests": [], "qe_blamed": "",
+                    "test_findings": [], "contracts_hash": self._contracts_hash()}  # fmt: skip
         if not ver.ok or located:
             problems = [f"{v.code} {v.field}: {v.message}" for v in ver.violations] + located
             # LOCATE-1: un tercer intento si lo único que falla es cómo localizan las pruebas
@@ -908,7 +925,8 @@ class Factory:
                     "next": "escalate",
                     "escalation_reason": "Estrategia del QE inválida dos veces: " + "; ".join(problems),
                 }
-            return {"strategy_attempts": n, "strategy_problems": problems, "next": "strategy"}
+            return {"strategy_attempts": n, "strategy_problems": problems, "next": "strategy",
+                    "marks_before": marks_before}  # fmt: skip
         files = res.output.test_files
         if state.get("fixing_tests"):
             files = self._keep_passing_tests(files)
@@ -973,21 +991,21 @@ class Factory:
         )
         return out
 
-    def _locator_problems(self, out: outputs.StrategyOutput, fixing: bool) -> list[str]:
+    def _current_marks(self) -> list[str]:
+        try:
+            return sorted(h.test_id for h in self._strategy().payload.developer_view.test_hooks)
+        except Exception:  # noqa: BLE001 - sin estrategia anterior no hay marcas puestas
+            return []
+
+    def _locator_problems(self, out: outputs.StrategyOutput, fixing: bool, before: set[str]) -> list[str]:
         """LOCATE-1 (0.84.0): las pruebas de caja negra no localizan por detalles internos de la página."""
         hooks = {h.test_id for h in out.strategy.developer_view.test_hooks}
         files = [(f.path, f.content) for f in out.test_files if f.suite == "blackbox"]
         problems = fragile_locators(files, hooks)
         if fixing:  # al corregir pruebas el código no cambia: no puede pedir marcas que aún no existen
-            try:
-                before = {h.test_id for h in self._strategy().payload.developer_view.test_hooks}
-            except Exception:  # noqa: BLE001 - sin estrategia anterior no hay marcas puestas
-                before = set()
-            problems += [
-                f"LOCATE-1 la marca «{h}» es nueva: al corregir tus pruebas el código no cambia, así que "
-                "solo puedes usar las marcas que ya tenías, el papel accesible o el texto visible"
-                for h in sorted(hooks - before)
-            ]
+            problems += [f"{NEW_MARK} «{h}» es nueva: al corregir tus pruebas el código no cambia, así que "
+                         "solo puedes usar las marcas que ya tenías, el papel accesible o el texto visible"
+                         for h in sorted(hooks - before)]  # fmt: skip
         return problems
 
     def _contracts_section(self) -> str:
