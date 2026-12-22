@@ -1233,6 +1233,29 @@ def test_a_failure_the_app_shows_is_verified_again(repo: Path, tmp_path: Path) -
     assert [c.role for c in runner.calls].count("qe_verifier") == 2
 
 
+def test_tests_that_never_ran_are_not_deferred_to_release(repo: Path, tmp_path: Path) -> None:
+    """DEFER-1 (0.123.0): en FACT-55 el ejecutor no recogió el fichero de pruebas del QE (ninguna se ejecutó)
+    y SKIP-2, con el cupo de correcciones gastado, lo aplazó todo a pro: la parte se integró con 0 requisitos
+    verificados y la CI la paró. Lo que no llegó a ejecutarse vuelve al QE; nunca se aplaza."""
+    unrun = STRATEGY.model_copy(
+        update={"test_files": [HiddenTestFile(path="test_calc_hidden.py", content="import pytest\n")]}
+    )
+    escalate = VerifierOutput(recommendation="ESCALATE", reasoning="ninguna prueba aparece en los resultados")
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE)],
+        "qe_strategy": [unrun, STRATEGY],
+        "qe_verifier": [escalate, PASS],
+        "qe_verifier_2": [escalate],
+    }
+    f, runner = build(repo, tmp_path, script)
+    for _ in range(2):  # el cupo de correcciones de pruebas omitidas ya se gastó (SKIP-2 podría aplazar)
+        f.registry.log_event("CALC-1", "skipped_tests", {"role": "orchestrator"})
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert "deferred_to_release" not in [e["kind"] for e in f.registry.events("CALC-1")]
+    assert [c.role for c in runner.calls].count("qe_strategy") == 2
+
+
 def test_a_qe_test_that_never_ran_goes_back_to_the_qe_not_the_developer(repo: Path, tmp_path: Path) -> None:
     """0.101.0 (RUN-1): en FACT-40 la prueba TC-REGR-1 (un `.spec.ts` que la suite no recoge) no salió en
     los resultados, ni pasada ni fallada. Su requisito quedó sin verificar, el segundo QE pidió escalar y la
