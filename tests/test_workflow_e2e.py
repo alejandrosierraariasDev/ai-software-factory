@@ -1467,6 +1467,11 @@ def test_the_qe_must_cover_the_tests_the_product_domain_requires(repo: Path, tmp
     prompts = [c.prompt for c in runner.calls if c.role == "qe_strategy"]
     assert len(prompts) == 2 and "`source_fidelity`" in prompts[0]
     assert "DOMAIN-1 falta la prueba obligatoria `provenance`" in prompts[1]
+    # 0.137.0 (decisión de la persona): una vez por producto; la parte siguiente ya no las pide
+    covered = [e["data"] for e in f.registry.events("CALC-1") if e["kind"] == "domain_covered"]
+    assert covered and set(covered[0]["covers"]) == set(must)
+    f.config.item = "CALC-2"
+    assert domains.uncovered("datos_publicos", f._domain_done()) == {}
 
 
 def test_tests_that_never_ran_are_not_deferred_to_release(repo: Path, tmp_path: Path) -> None:

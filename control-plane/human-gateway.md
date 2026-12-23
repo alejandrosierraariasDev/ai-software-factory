@@ -267,3 +267,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Zonas de riesgo (0.135.0, ZONE-1, idea de gdd).** La persona declara la zona protegida de cada producto (`protected_paths`); la confianza de las demás solo se propone. Apagado hasta acabar las historias en curso.
 
 **Dominio de negocio del producto (0.136.0, DOMAIN-1).** La persona lo elige al dar de alta el producto, de la lista cerrada de `src/factory/quality/domains.py`; las pruebas de cada dominio las propuso Claude.
+
+**Pruebas del dominio, una vez por producto (0.137.0, DOMAIN-1).** Decisión de la persona; aprueba también las pruebas propuestas para cada dominio.

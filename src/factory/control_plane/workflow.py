@@ -407,6 +407,19 @@ class Factory:
         self._converse(role.name, result.model or call.model, prompt, result.output, None)
         return result
 
+    def _domain_done(self) -> set[str]:
+        """DOMAIN-1 (0.137.0, decisión de la persona): las pruebas del dominio se exigen una vez por producto.
+        Cuentan las que cubrió una parte ya integrada de este producto."""
+        if not self.config.domain:
+            return set()
+        return {
+            c
+            for e in self.registry.events_of_kind("domain_covered")
+            if e["data"].get("product") == self.config.product
+            and e["data"].get("domain") == self.config.domain
+            for c in e["data"].get("covers", [])
+        }
+
     def _zones(self, state: SliceState, head: str) -> set[str]:
         """ZONE-1 (0.135.0): zonas que toca la rama desde su punto de partida (vacío si gdd está apagado)."""
         base = state.get("base_sha")
@@ -472,6 +485,12 @@ class Factory:
 
     def _strategy(self) -> QualityStrategy:
         return self.registry.get_typed(QualityStrategy, f"C08-{self.config.item}")
+
+    def _strategy_or_none(self) -> QualityStrategy | None:
+        try:
+            return self._strategy()
+        except Exception:  # noqa: BLE001 - sin estrategia guardada no hay nada que apuntar
+            return None
 
     def _agent_failure(self, state: SliceState, exc: AgentError, retry_to: str) -> SliceState:
         # COUNT-1 (0.76.0): cada tipo de fallo lleva su contador. En FACT-24 un corte por tiempo (infra) y una
@@ -935,12 +954,12 @@ class Factory:
                 "fallar diciendo qué variable falta y el Developer la añadirá. No vale una prueba `native`.\n"
                 f"{self._dump(needed)}"
             )
-        if must := domains.required(self.config.domain):  # DOMAIN-1 (0.136.0)
+        if must := domains.uncovered(self.config.domain, self._domain_done()):  # DOMAIN-1 (0.136.0)
             prompt += (
                 "\n\n# Pruebas obligatorias por el dominio del producto (DOMAIN-1)\n"
-                "Cada una debe tenerla al menos un caso de prueba que la declare en `covers`. Si esta parte "
-                "no la toca, cúbrela comprobando que lo ya hecho la sigue cumpliendo.\n"
-                + "\n".join(f"- `{k}`: {v}" for k, v in must.items())
+                "El producto aún no tiene estas pruebas. Cada una debe tenerla al menos un caso de prueba "
+                "que la declare en `covers`. Si esta parte no la toca, cúbrela comprobando que lo ya hecho "
+                "la cumple.\n" + "\n".join(f"- `{k}`: {v}" for k, v in must.items())
             )
         try:
             # LIGHT-1 (0.108.0, decisión de la persona): corregir sus pruebas lo hace el QE con Sonnet.
@@ -1014,7 +1033,8 @@ class Factory:
                     "app_tests_needed": [], "skipped_tests": [], "qe_blamed": "", "test_findings": [],
                     "contracts_hash": self._contracts_hash()}  # fmt: skip
         if gaps := domains.uncovered(
-            self.config.domain, {c for tc in strat.payload.test_cases for c in tc.covers}
+            self.config.domain,
+            {c for tc in strat.payload.test_cases for c in tc.covers} | self._domain_done(),
         ):
             last = n >= MAX_STRATEGY_ATTEMPTS
             self._event("domain_tests", "orchestrator", rule="DOMAIN-1", missing=sorted(gaps), accepted=last)
@@ -1868,6 +1888,10 @@ class Factory:
             return self.merge({**state, "dev_moved": n})
         if out.status == "merged":
             self._event("merged", "orchestrator", sha=out.sha, pr=out.pr)
+            if self.config.domain and (strat := self._strategy_or_none()):  # DOMAIN-1 (0.137.0)
+                covers = sorted({c for tc in strat.payload.test_cases for c in tc.covers})
+                self._event("domain_covered", "orchestrator", rule="DOMAIN-1", product=self.config.product,
+                            domain=self.config.domain, covers=covers)  # fmt: skip
             if self.config.gdd:  # ZONE-1 (0.135.0): cada cambio integrado cuenta para la confianza de su zona
                 clean = not any(
                     r.get("result") == "fail" for r in runs_of(self.registry.events(self.config.item))
