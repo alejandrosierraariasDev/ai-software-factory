@@ -36,6 +36,15 @@ RULE = (
 )
 
 
+def used_marks(files: Iterable[tuple[str, str]]) -> dict[str, str]:
+    """Marcas data-testid que usan las pruebas `(ruta, contenido)`, con el primer fichero que usa cada una."""
+    out: dict[str, str] = {}
+    for path, content in files:
+        for m in _HOOK_USE.finditer(content):
+            out.setdefault(m.group(1) or m.group(2), path)
+    return out
+
+
 def fragile_locators(files: Iterable[tuple[str, str]], hooks: set[str]) -> list[str]:
     """Problemas de localización en las pruebas `(ruta, contenido)`; vacío si todo es robusto."""
     problems: list[str] = []

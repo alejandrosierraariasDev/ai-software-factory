@@ -898,6 +898,40 @@ def test_marks_the_qe_still_needs_when_fixing_go_to_the_developer(repo: Path, tm
     assert "NEWMARK-1" in str(f.registry.events("CALC-1"))
 
 
+def test_a_mark_the_qe_uses_without_declaring_it_is_declared_by_the_factory(
+    repo: Path, tmp_path: Path
+) -> None:
+    """MARK-AUTO-1 (0.139.0): en FACT-55 y FACT-62 el QE, al corregir, usó una marca sin declararla en
+    developer_view.test_hooks y la estrategia se rechazó hasta bloquear la parte. Ahora la fábrica la declara
+    y, como la app no la tiene, el Developer la pone (NEWMARK-1)."""
+    fault = VerifierOutput(
+        recommendation="FAIL",
+        findings=[EvidenceFinding(
+            id="FIND-1", test_id="TC-CALC-2", severity="high", root_cause_phase="test",
+            behavior=Behavior(requirement_id="REQ-CALC-2", input="add(2.5, 1)", expected="TypeError",
+                              actual="la prueba mira otra página"),
+        )],
+    )  # fmt: skip
+    undeclared = _strategy_with("assert 'get_by_test_id(\"enlace-contrato\")'", [])
+    seen: list[str] = []
+
+    def dev(call: AgentCall) -> DeveloperOutput:
+        seen.append(call.prompt)
+        return _touch_up(0)(call)  # type: ignore[no-any-return]
+
+    script = base_script() | {
+        "qe_strategy": [STRATEGY, undeclared, undeclared],
+        "developer": [developer(BUGGY_CODE), dev],
+        "qe_verifier": [fault, PASS, PASS],
+    }
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert len(seen) == 1 and "enlace-contrato" in seen[0]  # el Developer recibe la marca
+    events = str(f.registry.events("CALC-1"))
+    assert "MARK-AUTO-1" in events and "NEWMARK-1" in events
+
+
 def test_qe_tests_that_use_undefined_helpers_are_sent_back(repo: Path, tmp_path: Path) -> None:
     """UNDEF-1 (0.118.0): las pruebas que usan un ayudante que no existe se devuelven al QE antes de
     ejecutarse, con el nombre que falta."""

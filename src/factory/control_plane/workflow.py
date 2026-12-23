@@ -13,6 +13,7 @@ Flujo (primera versión, nivel 1):
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
 import re
 from collections import Counter
@@ -170,6 +171,7 @@ SUITE_NOT_RUN = "los tests no llegaron a ejecutarse"  # lo escribe el arnés de 
 MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas; LIGHT-2 (0.108.0): por parte
 # LIGHT-1 (0.108.0): FACT-43 gastó 16 $ en 10 correcciones del QE con Opus
 NEW_MARK = "LOCATE-1 la marca"
+VALID_MARK = re.compile(r"^[a-z0-9][a-z0-9-]*$")  # el mismo patrón que TestHook.test_id
 MAX_STRATEGY_ATTEMPTS = 3
 PRIOR_CHARS = 20000  # PRIOR-1: pruebas de partes anteriores que ve el QE al corregir
 QE_FIX_MODEL = rules.MODEL_LADDER[0]
@@ -977,6 +979,8 @@ class Factory:
         marks_before = state.get("marks_before") if n > 1 else None
         if marks_before is None:
             marks_before = self._current_marks()
+        res = dataclasses.replace(res, output=self._declare_marks(res.output))
+        assert isinstance(res.output, outputs.StrategyOutput)
         located = self._locator_problems(res.output, bool(state.get("fixing_tests")), set(marks_before))
         located += [  # UNDEF-1 (0.118.0)
             f"UNDEF-1 {f.path}: usa {', '.join(f'«{x}»' for x in names)} sin definirlo ni importarlo en el "
@@ -1222,6 +1226,24 @@ class Factory:
         except Exception:  # noqa: BLE001 - sin estrategia anterior no hay marcas puestas
             asked = set()
         return sorted(asked | visual.page_marks(self.workspace.hidden_dir / "visual"))
+
+    def _declare_marks(self, out: outputs.StrategyOutput) -> outputs.StrategyOutput:
+        """MARK-AUTO-1 (0.139.0): en FACT-55 y FACT-62 el QE usó en sus pruebas una marca data-testid sin
+        declararla en developer_view.test_hooks, y la estrategia se rechazó hasta bloquear la parte. La
+        declara la fábrica: si la app aún no la tiene, es nueva y la pone el Developer (NEWMARK-1)."""
+        from factory.contracts.models import TestHook
+        from factory.control_plane.verifiers.locators import used_marks
+
+        view = out.strategy.developer_view
+        have = {h.test_id for h in view.test_hooks}
+        files = [(f.path, f.content) for f in out.test_files if f.suite == "blackbox"]
+        added = [TestHook(test_id=m, marks=f"lo que la prueba {p} localiza con la marca «{m}»")
+                 for m, p in used_marks(files).items() if m not in have and VALID_MARK.match(m)]  # fmt: skip
+        if not added:
+            return out
+        self._event("marks_declared", "orchestrator", rule="MARK-AUTO-1", marks=[h.test_id for h in added])
+        view = view.model_copy(update={"test_hooks": [*view.test_hooks, *added]})
+        return out.model_copy(update={"strategy": out.strategy.model_copy(update={"developer_view": view})})
 
     def _locator_problems(self, out: outputs.StrategyOutput, fixing: bool, before: set[str]) -> list[str]:
         """LOCATE-1 (0.84.0): las pruebas de caja negra no localizan por detalles internos de la página."""

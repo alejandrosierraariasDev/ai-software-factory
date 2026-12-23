@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.139.0 — La fábrica declara las marcas que el QE usa sin declarar
+FACT-62 (con la 0.138.0): al corregir sus pruebas, el QE usó la marca data-testid «enlace-contrato» sin declararla en developer_view.test_hooks. LOCATE-1 rechazó la estrategia tres veces y la parte se bloqueó («estrategia inválida dos veces»). Ya pasó en FACT-55 (punto 154).
+- **MARK-AUTO-1:** antes de comprobar cómo localizan las pruebas, la fábrica declara ella misma cada marca que usan las pruebas de caja negra y que falta en la lista (evento `marks_declared`). Si la app ya la tiene, no pasa nada; si es nueva, la pone el Developer (NEWMARK-1), en vez de rechazar.
+- Aprendizaje general (repite el punto 154): lo que la fábrica puede deducir de las pruebas no se le pide al agente ni se le rechaza; lo completa el orquestador.
+- Prueba: `test_a_mark_the_qe_uses_without_declaring_it_is_declared_by_the_factory`.
+
 ## 0.138.0 — Una parte sustituida y terminada cuenta como trabajo pendiente
 FACT-41 (con la 0.136.0): FACT-58..61, los trozos de FACT-45, terminaron. FACT-45 solo se cierra dentro de una vuelta, pero la comprobación previa de la nube («¿hay trabajo?») no lo contaba. Como FACT-46..53 dependían de FACT-45, decía «nada pendiente» y la historia se quedó parada.
 - **REPLACED-2:** `has_work` cuenta también las partes sustituidas cuyos trozos ya acabaron (`_replaced_ready`, compartido con `close_replaced`).
