@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.138.0 — Una parte sustituida y terminada cuenta como trabajo pendiente
+FACT-41 (con la 0.136.0): FACT-58..61, los trozos de FACT-45, terminaron. FACT-45 solo se cierra dentro de una vuelta, pero la comprobación previa de la nube («¿hay trabajo?») no lo contaba. Como FACT-46..53 dependían de FACT-45, decía «nada pendiente» y la historia se quedó parada.
+- **REPLACED-2:** `has_work` cuenta también las partes sustituidas cuyos trozos ya acabaron (`_replaced_ready`, compartido con `close_replaced`).
+- Repite el aprendizaje del punto 134 y del 171: cada cosa que una vuelta resuelve debe contar en «¿hay trabajo?». La prueba de RESPLIT-1 lo comprueba en `test_an_unstarted_part_bigger_than_the_limit_is_split_again`.
+
 ## 0.137.0 — Las pruebas del dominio se exigen una vez por producto
 Decisión de la persona (23-12): aprueba las pruebas propuestas para cada dominio (0.136.0) y que se exijan **una sola vez por producto**, no en cada historia.
 - **DOMAIN-1:** al integrar una parte, se apunta qué pruebas del dominio cubrió (evento `domain_covered`, con producto y dominio). A las partes siguientes del mismo producto solo se les piden las que aún faltan, y el encargo del QE solo lista esas.

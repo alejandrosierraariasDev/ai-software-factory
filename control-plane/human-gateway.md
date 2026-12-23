@@ -269,3 +269,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Dominio de negocio del producto (0.136.0, DOMAIN-1).** La persona lo elige al dar de alta el producto, de la lista cerrada de `src/factory/quality/domains.py`; las pruebas de cada dominio las propuso Claude.
 
 **Pruebas del dominio, una vez por producto (0.137.0, DOMAIN-1).** Decisión de la persona; aprueba también las pruebas propuestas para cada dominio.
+
+**Una parte sustituida y terminada cuenta como trabajo pendiente (0.138.0, REPLACED-2).**
