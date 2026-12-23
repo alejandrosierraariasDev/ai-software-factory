@@ -1374,6 +1374,21 @@ def test_with_gdd_on_each_judged_check_is_logged_and_blamed(repo: Path, tmp_path
     assert figs["QE REQ-CALC-1"]["fallos"] == 0
 
 
+def test_the_third_time_the_same_check_fails_the_next_try_gets_a_relay(repo: Path, tmp_path: Path) -> None:
+    """REPEAT-1 (0.132.0, idea de gdd): a la tercera vez que falla la misma comprobación, el siguiente intento
+    lleva un relevo corto (qué falla otra vez y qué se intentó) y sube un nivel de modelo."""
+    script = base_script() | {"developer": [developer(GOOD_CODE)], "qe_verifier": [PASS]}
+    f, runner = build(repo, tmp_path, script)
+    f.config.gdd = True
+    for sha in "abc":
+        f.registry.log_event("CALC-1", "gate_run", {"gate": "QE REQ-CALC-2", "result": "fail", "sha": sha})
+    assert f.run()["status"] == "merged"
+    dev = next(c for c in runner.calls if c.role == "developer")
+    assert "Relevo: obstáculo repetido" in dev.prompt and "QE REQ-CALC-2" in dev.prompt
+    assert dev.model == "claude-opus-5-5"  # el Developer va con Sonnet: sube un nivel
+    assert "REPEAT-1" in str(f.registry.events("CALC-1"))
+
+
 def test_tests_that_never_ran_are_not_deferred_to_release(repo: Path, tmp_path: Path) -> None:
     """DEFER-1 (0.123.0): en FACT-55 el ejecutor no recogió el fichero de pruebas del QE (ninguna se ejecutó)
     y SKIP-2, con el cupo de correcciones gastado, lo aplazó todo a pro: la parte se integró con 0 requisitos

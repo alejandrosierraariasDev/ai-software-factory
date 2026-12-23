@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import json
 import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -159,7 +160,12 @@ class SliceState(TypedDict, total=False):
 
 MAX_DEV_MOVED = 3  # PAR-3: veces que se trae dev y se entrega otra vez porque otra parte entró antes
 MAX_SYNC_ATTEMPTS = 2  # SYNC-1: veces que el Arquitecto resuelve conflictos con dev en un item
-NOT_COLLECTED = "no llegó a ejecutarse: el ejecutor de pruebas no la recogió"  # RUN-1 (0.101.0)
+NOT_COLLECTED = "no llegó a ejecutarse: el ejecutor de pruebas no la recogió"
+# REPEAT-1 (0.132.0, idea de gdd): a la tercera vez que falla lo mismo, relevo corto y un modelo más
+REPEAT_AFTER = 3
+RELAY_ROUNDS = 4
+RELAY_ROLES = frozenset({"developer", "architect_fix", "qe_strategy"})
+MODEL_UP = {"claude-sonnet-5-5": "claude-opus-5-5"}  # RUN-1 (0.101.0)
 SUITE_NOT_RUN = "los tests no llegaron a ejecutarse"  # lo escribe el arnés de caja negra (SUITE-1)
 MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas; LIGHT-2 (0.108.0): por parte
 # LIGHT-1 (0.108.0): FACT-43 gastó 16 $ en 10 correcciones del QE con Opus
@@ -369,6 +375,9 @@ class Factory:
         at: Path | None = None,
     ) -> AgentResult:
         role = ROLES[role_name]
+        if self.config.gdd and role_name in RELAY_ROLES and (relay := self._relay()):
+            prompt += relay  # REPEAT-1 (0.132.0, idea de gdd)
+            model = MODEL_UP.get(model or role.model, model or role.model)
         call = AgentCall(
             role=role.name,
             model=model or role.model,
@@ -395,6 +404,29 @@ class Factory:
         self._event("agent_call", role.name, session=call.session_id, model=call.model, usage=result.usage)
         self._converse(role.name, result.model or call.model, prompt, result.output, None)
         return result
+
+    def _relay(self) -> str:
+        """REPEAT-1 (0.132.0, idea de gdd): a la tercera vez que falla la misma comprobación, el siguiente
+        intento no sigue a ciegas. Lleva un relevo corto (qué falla otra vez y qué se intentó) y sube un nivel
+        de modelo. Cada llamada ya empieza con contexto limpio; el relevo es lo único que se arrastra."""
+        events = self.registry.events(self.config.item)
+        fails = Counter(r["gate"] for r in runs_of(events) if r.get("result") == "fail")
+        repeated = sorted(g for g, n in fails.items() if n >= REPEAT_AFTER)
+        if not repeated:
+            return ""
+        self._event("obstacle_repeated", "orchestrator", rule="REPEAT-1", gates=repeated)
+
+        def why(d: dict[str, Any]) -> str:
+            return " ".join(str(d.get("reason") or d.get("detail") or d.get("reasons") or "").split())[:240]
+
+        tried = [f"- {e['kind']} {e.get('rule_id') or ''}: {why(e['data'])}" for e in events
+                 if e["kind"] in ("remediation", "ci_failed", "escalated")][-RELAY_ROUNDS:]  # fmt: skip
+        return (
+            "\n\n# Relevo: obstáculo repetido (REPEAT-1)\n"
+            f"Estas comprobaciones han fallado {REPEAT_AFTER} veces o más: {', '.join(repeated)}. "
+            "No repitas lo que ya se intentó: busca la causa de fondo y cambia de enfoque.\n"
+            "Lo último que se intentó:\n" + "\n".join(tried)
+        )
 
     def _progress(self, pct: int, note: str) -> None:
         if self.on_progress:
