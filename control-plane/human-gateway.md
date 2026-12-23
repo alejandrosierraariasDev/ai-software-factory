@@ -263,3 +263,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Cada prueba nueva del QE debe fallar sin el cambio (0.133.0, PROVE-1, idea de gdd).** Apagado hasta acabar las historias en curso.
 
 **Un conflicto al fusionar la PR se trata como «dev avanzó» (0.134.0, MERGE-CONFLICT-1).**
+
+**Zonas de riesgo (0.135.0, ZONE-1, idea de gdd).** La persona declara la zona protegida de cada producto (`protected_paths`); la confianza de las demás solo se propone. Apagado hasta acabar las historias en curso.

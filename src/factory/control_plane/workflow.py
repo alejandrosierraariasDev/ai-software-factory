@@ -58,7 +58,7 @@ from factory.control_plane.verifiers.spec import priority_quotes_ok, resolve_cri
 from factory.integrations.jira import is_design_guide
 from factory.quality import visual
 from factory.quality.container_harness import APP_ENV_FILE, read_dependencies
-from factory.quality.gate_figures import judge_of, runs_of
+from factory.quality.gate_figures import PROTECTED, judge_of, runs_of, zone_of
 from factory.quality.gates import raise_plan_to_floor
 from factory.quality.harness import restore_functions, tc_key, test_functions, undefined_names
 from factory.quality.metrics import factory_metrics
@@ -194,6 +194,7 @@ class SliceConfig:
     needs_stack: bool = False  # primer item del producto: el Architect fija el stack y el QE el harness
     preflight: bool = False  # PRE-1 (0.56.0): F1–F2 y sus gates antes de abrir la PR (en la nube, sí)
     gdd: bool = False  # 0.131.0: medidas tomadas de gdd (Gate-Driven Development); se activan por producto
+    protected: tuple[str, ...] = ()  # ZONE-1 (0.135.0): zona protegida que declara la persona
 
 
 @dataclass
@@ -404,6 +405,13 @@ class Factory:
         self._event("agent_call", role.name, session=call.session_id, model=call.model, usage=result.usage)
         self._converse(role.name, result.model or call.model, prompt, result.output, None)
         return result
+
+    def _zones(self, state: SliceState, head: str) -> set[str]:
+        """ZONE-1 (0.135.0): zonas que toca la rama desde su punto de partida (vacío si gdd está apagado)."""
+        base = state.get("base_sha")
+        if not self.config.gdd or not base:
+            return set()
+        return {zone_of(f, self.config.protected) for f in self.workspace.changed_files(base, head)}
 
     def _relay(self) -> str:
         """REPEAT-1 (0.132.0, idea de gdd): a la tercera vez que falla la misma comprobación, el siguiente
@@ -1391,6 +1399,10 @@ class Factory:
         # una entrega que el QE ya aprobó, se vuelve a la prueba previa sin repetir la caja negra (~15 min
         # por vuelta en FACT-43). Lo que haga la app lo vuelve a comprobar la CI al integrar.
         nxt_step = "acceptance" if state.get("quality_only") else "verify"
+        if nxt_step == "acceptance" and PROTECTED in self._zones(state, head):
+            # ZONE-1 (0.135.0, idea de gdd): en la zona protegida no hay atajo; la caja negra se repite
+            self._event("zone_protected", "orchestrator", rule="ZONE-1", sha=head)
+            nxt_step = "verify"
         if nxt_step == "acceptance":
             self._event("quality_only_fix", "orchestrator", rule="LIGHT-3", sha=head)
         return {
@@ -1832,6 +1844,12 @@ class Factory:
             return self.merge({**state, "dev_moved": n})
         if out.status == "merged":
             self._event("merged", "orchestrator", sha=out.sha, pr=out.pr)
+            if self.config.gdd:  # ZONE-1 (0.135.0): cada cambio integrado cuenta para la confianza de su zona
+                clean = not any(
+                    r.get("result") == "fail" for r in runs_of(self.registry.events(self.config.item))
+                )
+                touched = sorted(self._zones(state, head))
+                self._event("zone_change", "orchestrator", rule="ZONE-1", zones=touched, clean=clean)
             if out.metrics:
                 old = self.registry.baseline(self.config.product)
                 self.registry.save_baseline(self.config.product, updated_baseline(old, out.metrics))
