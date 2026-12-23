@@ -43,6 +43,9 @@ class Product(BaseModel):
     jira_project: str | None = None
     stacks: list[str] = Field(default_factory=list, description="Lo fija el Architect en el primer item")
     allowed_paths: list[str] = Field(default_factory=lambda: list(DEFAULT_ALLOWED))
+    gdd: bool = Field(
+        False, description="0.131.0: medidas tomadas de gdd activas (se encienden al acabar las historias)"
+    )
 
     @property
     def has_stack(self) -> bool:

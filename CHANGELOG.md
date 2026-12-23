@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.131.0 — Cifras por comprobación y de quién fue cada fallo (idea de gdd, apagada)
+Primera de las cinco medidas tomadas de gdd (Gate-Driven Development, github.com/MarsGotta/gdd), por decisión de la persona. Se activan por producto (`gdd` en products.json) cuando acaben las historias en curso; hasta entonces no cambian nada.
+- **GATE-FIG-1:** cada comprobación juzgada (cada requisito del QE y cada gate de la prueba previa) deja un evento `gate_run` con su resultado, el código (`sha`) y el juez (huella de las pruebas o de `qa/`).
+- **De quién fue cada fallo,** sin agentes y como `attribute_failures` de gdd: cada fallo se empareja con el siguiente pase de la misma comprobación. Si cambió el código, fue del producto; si solo cambió el juez, de la prueba; si no cambió nada, del entorno; sin pase, queda abierto.
+- **Cifras por comprobación** en `delivery_figures` (`comprobaciones`): ejecuciones, fallos por causa, inestable (pasa y falla con el mismo código y el mismo juez) y propuestas. Las propuestas son cuarentena si es inestable, rebajar a «informa» tras 10 ejecuciones seguidas sin cazar nada, y pruebas más fuertes tras 3 fallos de la propia prueba. Las propuestas no cambian nada solas.
+- Pruebas: `tests/test_gate_figures.py` y `test_with_gdd_on_each_judged_check_is_logged_and_blamed`.
+
 ## 0.130.0 — La corrección del QE se ensaya contra la app antes del verificador
 En FACT-55 y FACT-58 la app estaba bien, pero cada corrección del QE arreglaba un fallo de lógica de su prueba y metía otro. FACT-58, por ejemplo, unía las celdas de una fila y después tomaba el último punto del gráfico, que siempre se dibuja distinto, por un segundo resaltado. Cada vuelta costaba unos 20 minutos, un verificador y un desbloqueo.
 - **REHEARSE-1 (decisión de la persona):** al corregir, la fábrica ejecuta las pruebas nuevas del QE contra la app arrancada antes de darlas por buenas. Si siguen fallando las que estaba corrigiendo, el QE ve el resultado y lo arregla en el intento siguiente, sin pasar por el verificador. Se ensaya una vez por vuelta de corrección y nunca en el último intento. Si el fallo es de verdad de la app, el QE entrega la prueba igual y lo juzga el verificador.
