@@ -259,3 +259,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Cifras por comprobación y de quién fue cada fallo (0.131.0, GATE-FIG-1, idea de gdd).** Decisión de la persona; apagada hasta acabar las historias en curso.
 
 **Relevo al tercer fallo de la misma comprobación (0.132.0, REPEAT-1, idea de gdd).** Apagado hasta acabar las historias en curso.
+
+**Cada prueba nueva del QE debe fallar sin el cambio (0.133.0, PROVE-1, idea de gdd).** Apagado hasta acabar las historias en curso.

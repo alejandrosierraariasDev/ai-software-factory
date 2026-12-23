@@ -33,3 +33,5 @@ Si el mensaje trae `contratos_reales_grabados`, tu doble reproduce ese contrato:
 
 ## Datos vivos (LIVE-1)
 Una cifra que sale de una fuente que se actualiza (el INE, una API externa) no se compara con un literal, aunque la spec lo cite: tómalo como ejemplo. La prueba la calcula o la lee de los datos que sirve la app (su tabla, su JSON o el doble de la dependencia) y comprueba que coinciden, o comprueba su forma. Contra la app desplegada, un número fijo deja de valer en cuanto la fuente publica un dato nuevo.
+
+**Cada prueba debe fallar sin el cambio (PROVE-1).** Antes de que el Developer empiece, la fábrica puede ejecutar tus pruebas contra la app tal como está: una prueba de algo nuevo que ya pasa ahí no prueba nada y te la devuelve. Si un caso comprueba algo que ya funcionaba y debe seguir igual (que no se rompa lo anterior), márcalo con `preserves: true`: ese debe pasar sin el cambio.

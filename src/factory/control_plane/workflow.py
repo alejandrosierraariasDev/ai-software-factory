@@ -992,6 +992,9 @@ class Factory:
                     "rehearsed": False,
                     "app_tests_needed": [], "skipped_tests": [], "qe_blamed": "", "test_findings": [],
                     "contracts_hash": self._contracts_hash()}  # fmt: skip
+        if unproved := self._prove(strat, n):
+            return {"strategy_attempts": n, "strategy_problems": unproved, "next": "strategy",
+                    "marks_before": marks_before}  # fmt: skip
         return {
             "contracts_hash": self._contracts_hash(),
             "strategy_attempts": 0,
@@ -1001,6 +1004,33 @@ class Factory:
             "attempt": 0,
             "model_tier": state.get("model_tier", 0),
         }
+
+    def _prove(self, strat: QualityStrategy, n: int) -> list[str]:
+        """PROVE-1 (0.133.0, idea de gdd «probar la puerta antes de fiarse»): antes de que el Developer
+        empiece, la app aún no tiene el cambio. Cada prueba nueva del QE debe fallar ahí; si pasa, no prueba
+        nada. Las marcadas `preserves` comprueban lo que ya funcionaba y deben pasar. En el último intento se
+        aceptan (queda apuntado). No en la primera parte del producto: aún no hay app."""
+        if not self.config.gdd or self.config.needs_stack:
+            return []
+        outcome = {r.test_id: r.outcome for r in self.workspace.run_hidden(strat)}
+        problems = []
+        for tc in strat.payload.test_cases:
+            got = outcome.get(tc.id)
+            if got == "passed" and not tc.preserves:
+                problems.append(f"PROVE-1 {tc.id}: pasa contra la app SIN el cambio, así que no prueba "
+                                "nada nuevo. Hazla fallar sin el cambio, o márcala `preserves` si comprueba "
+                                "algo que ya funcionaba y debe seguir igual")  # fmt: skip
+            elif got in ("failed", "error") and tc.preserves:
+                problems.append(f"PROVE-1 {tc.id}: marcada `preserves` pero falla sin el cambio: o lo que "
+                                "comprueba no funcionaba ya, o la prueba está mal")  # fmt: skip
+        self._event(
+            "proof",
+            "orchestrator",
+            rule="PROVE-1",
+            problems=len(problems),
+            accepted=n >= MAX_STRATEGY_ATTEMPTS,
+        )
+        return problems if n < MAX_STRATEGY_ATTEMPTS else []
 
     def _rehearse(self, strat: QualityStrategy, state: SliceState, n: int) -> list[str]:
         """REHEARSE-1 (0.130.0, decisión de la persona): en FACT-55 y FACT-58 cada corrección del QE arreglaba
