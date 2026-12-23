@@ -1152,6 +1152,14 @@
       "sessions": 1,
       "memories": 1,
       "prompts": 0
+    },
+    {
+      "id": "fcbb4bc3",
+      "created_by": "alex",
+      "created_at": "2026-12-23T12:55:01.623473259Z",
+      "sessions": 1,
+      "memories": 1,
+      "prompts": 0
     }
   ]
 }
