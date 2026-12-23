@@ -64,7 +64,11 @@ TOOL_METRICS = ("vulnerabilities_high_critical", "secrets_found", "sbom_generate
 
 
 # Lo que responde GitHub al fusionar una rama que dev ha dejado atrás (PAR-3).
-BEHIND_MESSAGES = ("required status checks are expected", "is not up to date", "Head branch was modified")
+# MERGE-CONFLICT-1 (0.134.0): en FACT-60 otra parte entró en dev mientras esperaba su CI y dejó conflictos;
+# «has merge conflicts» acababa en «error interno» y bloqueaba la parte. Es lo mismo que ir por detrás:
+# se trae dev (el Arquitecto resuelve los conflictos, SYNC-1) y se entrega otra vez.
+BEHIND_MESSAGES = ("required status checks are expected", "is not up to date", "Head branch was modified",
+                   "has merge conflicts")  # fmt: skip
 
 
 def tool_flake(gates: Iterable[str]) -> bool:

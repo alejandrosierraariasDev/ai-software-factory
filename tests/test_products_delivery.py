@@ -861,8 +861,14 @@ def test_another_part_entering_dev_during_the_ci_brings_dev_and_delivers_again(
 
             raise GitHubError("GraphQL: 5 of 5 required status checks are expected. (mergePullRequest)")
 
+    class Conflicted(FakeGitHub):  # MERGE-CONFLICT-1 (0.134.0): FACT-60
+        def merge(self, pr: str, head: str, base: str, *, head_sha: str, gate_allows: bool) -> None:
+            from factory.integrations.github import GitHubError
+
+            raise GitHubError("GraphQL: Pull Request has merge conflicts (mergePullRequest)")
+
     green = [{"name": "gates de entrada en pre (dev)", "bucket": "pass", "link": ""}]
-    for n, gh_class in enumerate((Behind, Refused)):
+    for n, gh_class in enumerate((Behind, Refused, Conflicted)):
         origin = tmp_path / f"origin{n}.git"
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
         clone = tmp_path / f"clone{n}"
