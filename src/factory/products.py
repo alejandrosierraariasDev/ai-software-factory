@@ -13,6 +13,7 @@ import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -45,6 +46,10 @@ class Product(BaseModel):
     allowed_paths: list[str] = Field(default_factory=lambda: list(DEFAULT_ALLOWED))
     gdd: bool = Field(
         False, description="0.131.0: medidas tomadas de gdd activas (se encienden al acabar las historias)"
+    )
+    domain: Literal["pagos", "salud", "datos_publicos", "interna"] | None = Field(
+        None,
+        description="0.136.0 (DOMAIN-1): dominio que elige la persona; cambia las pruebas obligatorias",
     )
     protected_paths: list[str] = Field(
         default_factory=list,

@@ -228,6 +228,10 @@ class TestCase(Strict):
     requirement_ids: list[str]
     spec_trace: SpecTrace
     path: str  # ruta en el repositorio oculto del QE
+    covers: list[str] = Field(
+        default_factory=list,
+        description="DOMAIN-1 (0.136.0): pruebas obligatorias del dominio del producto que cubre este caso",
+    )
     preserves: bool = Field(
         False,
         description="PROVE-1 (0.133.0): comprueba algo que ya funcionaba y debe seguir igual; pasa sin el "

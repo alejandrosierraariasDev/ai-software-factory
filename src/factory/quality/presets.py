@@ -437,17 +437,22 @@ FACTORY_METRICS: frozenset[str] = frozenset({
 MOBILE: frozenset[Stack] = frozenset({"android", "ios"})
 
 
-def tools_for(stacks: list[Stack]) -> list[Tool]:
+def tools_for(stacks: list[Stack], domain: str | None = None) -> list[Tool]:
+    """Herramientas de los stacks; DOMAIN-1 (0.136.0): sin las que el dominio no exige (herramienta interna)."""
+    from factory.quality.domains import skips
+
+    skip = skips(domain)
     seen: dict[str, Tool] = {}
     for s in stacks:
         for t in PRESETS[s]:
-            seen.setdefault(f"{t.name}|{t.stage}", t)
+            if t.test_type not in skip:
+                seen.setdefault(f"{t.name}|{t.stage}", t)
     return sorted(seen.values(), key=lambda t: (t.stage, t.phase))
 
 
-def phases_for(stacks: list[Stack], stage: StageName) -> dict[PhaseId, list[Tool]]:
+def phases_for(stacks: list[Stack], stage: StageName, domain: str | None = None) -> dict[PhaseId, list[Tool]]:
     out: dict[PhaseId, list[Tool]] = {p: [] for p in PHASES}
-    for t in tools_for(stacks):
+    for t in tools_for(stacks, domain):
         if stage == "main" or t.stage == "dev":
             out[t.phase].append(t)
     return out
@@ -459,10 +464,12 @@ def uncovered_metrics(stacks: list[Stack], metrics: list[str]) -> list[str]:
     return sorted(set(metrics) - covered)
 
 
-def missing_test_types(stacks: list[Stack]) -> dict[StageName, list[str]]:
+def missing_test_types(stacks: list[Stack], domain: str | None = None) -> dict[StageName, list[str]]:
     """Tipologías del estándar greenfield que el preset no cubre (el producto no podría arrancar)."""
-    have = {(t.stage, t.test_type) for t in tools_for(stacks)}
-    factory_types = {"business_acceptance", "regression", "po_blind_acceptance"}
+    from factory.quality.domains import skips
+
+    have = {(t.stage, t.test_type) for t in tools_for(stacks, domain)}
+    factory_types = {"business_acceptance", "regression", "po_blind_acceptance"} | skips(domain)
     out: dict[StageName, list[str]] = {}
     for stage, types in GREENFIELD_STANDARD.items():
         gaps = [x for x in types if x not in factory_types and (stage, x) not in have]
