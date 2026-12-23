@@ -133,6 +133,7 @@ def test_failure_then_fix_then_merge(repo: Path, tmp_path: Path) -> None:
     assert len(dev_calls) == 2 and dev_calls[0].session_id != dev_calls[1].session_id
     rules_used = [e["rule_id"] for e in f.registry.events("CALC-1") if e["kind"] == "merge_gate"]
     assert rules_used == ["MERGE-4", "MERGE-3"]
+    assert "gate_run" not in [e["kind"] for e in f.registry.events("CALC-1")]  # GATE-FIG-1: apagado
 
 
 def test_lying_developer_is_escalated(repo: Path, tmp_path: Path) -> None:
@@ -1346,6 +1347,31 @@ def test_a_deferral_from_an_earlier_round_ends_when_its_tests_pass(repo: Path, t
     assert po and "los comprobará la release" not in po[-1]
     accepted = [e["data"] for e in f.registry.events("CALC-1") if e["kind"] == "po_acceptance"]
     assert accepted and accepted[-1]["app_ratio"] > 0
+
+
+def test_with_gdd_on_each_judged_check_is_logged_and_blamed(repo: Path, tmp_path: Path) -> None:
+    """GATE-FIG-1 (0.131.0, idea de gdd): con las medidas activadas, cada requisito juzgado deja su código y
+    su juez, y las cifras dicen de quién fue cada fallo. Apagadas (por defecto), no se apunta nada."""
+    from factory.cli import delivery_figures
+
+    def fix(call: AgentCall) -> DeveloperOutput:
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE)
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    def flow(gdd: bool) -> Any:
+        script = base_script() | {"developer": [developer(BUGGY_CODE), fix], "qe_verifier": [FAIL, PASS]}
+        f, _ = build(repo, tmp_path / str(gdd), script)
+        f.config.gdd = gdd
+        final = f.run()
+        assert final["status"] == "merged", final.get("escalation_reason")
+        return f
+
+    assert not SliceConfig(item="X").gdd  # apagadas por defecto
+    on = flow(True)
+    figs = delivery_figures(on.registry, "CALC-1")["comprobaciones"]
+    assert figs["QE REQ-CALC-2"]["por_causa"] == {"producto": 1}  # lo arregló el código
+    assert figs["QE REQ-CALC-1"]["fallos"] == 0
 
 
 def test_tests_that_never_ran_are_not_deferred_to_release(repo: Path, tmp_path: Path) -> None:
