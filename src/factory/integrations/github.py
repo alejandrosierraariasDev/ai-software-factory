@@ -150,7 +150,7 @@ class GitHubGateway:
                 ".mergeStateStatus",
             ]
         )
-        return state.strip() == "BEHIND"
+        return state.strip() in ("BEHIND", "DIRTY")  # MERGE-CONFLICT-1: DIRTY = conflictos con dev
 
     def ci_green(self, pr: str) -> bool:
         """RELEASE-12 (0.94.0): la publicación en Pages tampoco cuenta aquí, igual que al esperar la CI

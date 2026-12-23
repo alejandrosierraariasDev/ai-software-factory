@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.134.0 — Un conflicto al fusionar la PR se trata como «dev avanzó»
+FACT-60 (con la 0.130.0): QE y PO de acuerdo y la CI en verde, pero FACT-59 entró en dev mientras FACT-60 esperaba y dejó conflictos. GitHub rechazó la fusión («Pull Request has merge conflicts»), la fábrica lo trató como «error interno» y la parte se bloqueó.
+- **MERGE-CONFLICT-1:** ese rechazo, y el estado `DIRTY` de la PR, se tratan igual que ir por detrás de dev (PAR-3, punto 134): se trae dev, el Arquitecto resuelve los conflictos (SYNC-1) y se entrega otra vez.
+- APRENDIZAJE.md: punto 171.
+- Prueba: `test_products_delivery.py`, caso `Conflicted` dentro de la prueba de PAR-3, que ahora recorre los tres rechazos de GitHub.
+
 ## 0.133.0 — Cada prueba nueva del QE debe fallar sin el cambio (idea de gdd, apagada)
 Tercera medida tomada de gdd («probar la puerta antes de fiarse»). Se activa con `gdd` en el producto.
 - **PROVE-1:** antes de que el Developer empiece, la app aún no tiene el cambio. La fábrica ejecuta ahí las pruebas del QE: una prueba de algo nuevo que ya pasa no prueba nada y vuelve al QE. Los casos marcados con el campo nuevo `preserves` comprueban lo que ya funcionaba y deben pasar; si fallan, también vuelven. En el último intento se aceptan y queda apuntado (evento `proof`). No se aplica en la primera parte de un producto, porque aún no hay app.

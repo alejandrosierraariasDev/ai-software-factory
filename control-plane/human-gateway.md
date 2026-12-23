@@ -261,3 +261,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Relevo al tercer fallo de la misma comprobación (0.132.0, REPEAT-1, idea de gdd).** Apagado hasta acabar las historias en curso.
 
 **Cada prueba nueva del QE debe fallar sin el cambio (0.133.0, PROVE-1, idea de gdd).** Apagado hasta acabar las historias en curso.
+
+**Un conflicto al fusionar la PR se trata como «dev avanzó» (0.134.0, MERGE-CONFLICT-1).**
