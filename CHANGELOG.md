@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.130.0 — La corrección del QE se ensaya contra la app antes del verificador
+En FACT-55 y FACT-58 la app estaba bien, pero cada corrección del QE arreglaba un fallo de lógica de su prueba y metía otro. FACT-58, por ejemplo, unía las celdas de una fila y después tomaba el último punto del gráfico, que siempre se dibuja distinto, por un segundo resaltado. Cada vuelta costaba unos 20 minutos, un verificador y un desbloqueo.
+- **REHEARSE-1 (decisión de la persona):** al corregir, la fábrica ejecuta las pruebas nuevas del QE contra la app arrancada antes de darlas por buenas. Si siguen fallando las que estaba corrigiendo, el QE ve el resultado y lo arregla en el intento siguiente, sin pasar por el verificador. Se ensaya una vez por vuelta de corrección y nunca en el último intento. Si el fallo es de verdad de la app, el QE entrega la prueba igual y lo juzga el verificador.
+- APRENDIZAJE.md: punto 167.
+- Prueba: `test_a_qe_fix_is_rehearsed_against_the_app_before_the_verifier`.
+
 ## 0.129.0 — La prueba previa dice qué pruebas impiden medir la mutación
 FACT-55 (con la 0.127.0): Stryker no pudo medir la mutación porque una prueba unitaria fallaba en su ejecución inicial. En la copia aparte del proyecto que usa Stryker, la portada publicada no coincidía byte a byte, aunque con vitest normal la prueba pasaba. La prueba previa solo cuenta lo que se mide y dio verde, y la CI paró la parte («mutación sin evidencia») tras unos 20 minutos.
 - **DRY-1:** si la mutación no se mide porque hay pruebas que fallan en la ejecución inicial de Stryker, la prueba previa lo da como fallo y nombra esas pruebas, con su mensaje. El Developer lo arregla sin esperar a la CI.

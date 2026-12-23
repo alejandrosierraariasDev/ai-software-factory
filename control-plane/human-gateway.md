@@ -253,3 +253,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Un aplazamiento a producción termina cuando sus pruebas ya pasan (0.128.0, DEFER-2).**
 
 **La prueba previa dice qué pruebas impiden medir la mutación (0.129.0, DRY-1).**
+
+**La corrección del QE se ensaya contra la app antes del verificador (0.130.0, REHEARSE-1).** Decisión de la persona.
