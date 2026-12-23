@@ -16,6 +16,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from factory.quality import standalone_evaluator as ev
 from factory.quality.ratchet import RATCHETS
@@ -97,12 +98,19 @@ def details(reports: Path, root: Path) -> dict[str, list[str]]:
     En FACT-43 al Arquitecto solo le llegaban las cifras («mutación 0.989, ref. 1.0») y volvía a lanzar
     Stryker para saber qué mutantes sobrevivían: agotó cuatro veces los 30 minutos. Formatos estándar:
     ESLint JSON, registro de tsc, informe de mutación (Stryker/Stryker.NET) y lcov."""
-    out: dict[str, list[str]] = {"lint": [], "mutation": [], "coverage": [], "unit": []}
+    out: dict[str, list[str]] = {"lint": [], "mutation": [], "coverage": [], "unit": [], "regression": [],
+                                 "smoke": []}  # fmt: skip
     if not reports.is_dir():
         return out
     # UNIT-1 (0.127.0): qué prueba unitaria falla o es inestable (informes JSON de vitest/jest)
     with contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
         out["unit"] = _unit_runs(sorted(reports.rglob("vitest-run*.json")), root)
+    # E2E-1 (0.140.0): qué prueba de interfaz falla (informe JSON de Playwright de la regresión y del humo)
+    for f in sorted(reports.rglob("results.json")):
+        kind = next((k for k in ("regression", "smoke") if k in str(f.parent.name)), "")
+        if kind:
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
+                out[kind] += _playwright(f)
     for path in sorted(reports.rglob("*")):
         try:
             if path.name == "eslint.json":
@@ -126,7 +134,7 @@ def annotate(found: tuple[str, ...], extra: dict[str, list[str]]) -> tuple[str, 
         kind = (
             "lint" if name == "lint_errors"
             else "unit" if name in UNIT_GATES
-            else next((k for k in ("mutation", "coverage") if k in name), "")
+            else E2E_GATES.get(name) or next((k for k in ("mutation", "coverage") if k in name), "")
         )  # fmt: skip
         items = list(dict.fromkeys(extra.get(kind, [])))
         if items:
@@ -141,6 +149,30 @@ def annotate(found: tuple[str, ...], extra: dict[str, list[str]]) -> tuple[str, 
 
 
 UNIT_GATES = ("unit_test_failures", "flaky_tests")
+E2E_GATES = {"regression_failures": "regression", "ui_smoke_failures": "smoke"}  # E2E-1 (0.140.0)
+
+
+def _playwright(report: Path) -> list[str]:
+    """E2E-1 (0.140.0): en FACT-71 la CI dijo solo «regression_failures 5» y el Developer no supo qué
+    arreglar: la parte se bloqueó. Como UNIT-1 con las unitarias, cada prueba que falla lleva su fichero, su
+    nombre y el mensaje (sin colores)."""
+    out: list[str] = []
+
+    def walk(suite: dict[str, Any], path: list[str]) -> None:
+        for spec in suite.get("specs", []):
+            for test in spec.get("tests", []):
+                for r in test.get("results", []):
+                    if r.get("status") in ("failed", "timedOut", "interrupted"):
+                        msg = " ".join(_ANSI.sub("", str((r.get("error") or {}).get("message", ""))).split())
+                        name = " › ".join([*path, spec.get("title", "?")])
+                        out.append(f"{spec.get('file', '?')} «{name}» falla: {msg[:300]}".rstrip(": "))
+                        break
+        for child in suite.get("suites", []):
+            walk(child, [*path, child.get("title", "")] if child.get("title") != suite.get("file") else path)
+
+    for top in json.loads(report.read_text(encoding="utf-8")).get("suites", []):
+        walk(top, [])
+    return list(dict.fromkeys(out))
 
 
 def _unit_runs(runs: list[Path], root: Path) -> list[str]:

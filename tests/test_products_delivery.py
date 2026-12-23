@@ -349,6 +349,41 @@ def test_github_checks_and_failed_gates(tmp_path: Path) -> None:
     assert gh.checks("3") == [{"name": "externo", "bucket": "pending", "link": ""}]
 
 
+def test_a_red_ci_names_the_ui_test_that_fails(tmp_path: Path, monkeypatch: Any) -> None:
+    """E2E-1 (0.140.0): en FACT-71 la CI dijo solo «regression_failures 5» y el Developer no supo qué prueba
+    arreglar. Como en la prueba previa (DETAIL-1, UNIT-1), cada gate de la CI lleva lo concreto que falla."""
+    evidence = tmp_path / "evidencia-dev"
+    reports = evidence / "reports"
+    (reports / "typescript" / "F7" / "playwright-regression").mkdir(parents=True)
+    (reports / "gates-dev.json").write_text(json.dumps({"results": [
+        {"name": "regression_failures", "passed": False, "reason": "no alcanza el umbral", "value": 5,
+         "threshold": 0}]}))  # fmt: skip
+    spec = {
+        "title": "ratón: año y valores iguales a la tabla",
+        "file": "explore.spec.ts",
+        "tests": [
+            {
+                "results": [
+                    {
+                        "status": "failed",
+                        "error": {"message": "\x1b[31m503 /data/ocupados-sector/espana.json"},
+                    }
+                ]
+            }
+        ],
+    }
+    (reports / "typescript" / "F7" / "playwright-regression" / "results.json").write_text(
+        json.dumps({"suites": [{"title": "explore.spec.ts", "file": "explore.spec.ts", "specs": [spec]}]})
+    )
+    gh = GitHubGateway("me/p", exec=lambda cmd: "")
+    monkeypatch.setattr(gh, "_download", lambda checks: [tmp_path])
+    [gate] = gh.failed_gates([{"name": "gates", "bucket": "fail", "link": ""}])
+    assert gate.startswith("regression_failures")
+    assert (
+        "explore.spec.ts «ratón: año y valores iguales a la tabla» falla: 503 /data/ocupados-sector" in gate
+    )
+
+
 def test_jira_ticket_becomes_authorized_source() -> None:
     issue = {
         "key": "INE-1",
