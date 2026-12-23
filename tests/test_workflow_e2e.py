@@ -1389,6 +1389,31 @@ def test_the_third_time_the_same_check_fails_the_next_try_gets_a_relay(repo: Pat
     assert "REPEAT-1" in str(f.registry.events("CALC-1"))
 
 
+def test_a_new_qe_test_must_fail_against_the_app_without_the_change(repo: Path, tmp_path: Path) -> None:
+    """PROVE-1 (0.133.0, idea de gdd «probar la puerta antes de fiarse»): antes de que el Developer empiece,
+    cada prueba nueva del QE debe fallar contra la app sin el cambio; si pasa, no prueba nada y vuelve al QE.
+    Las marcadas `preserves` (lo que ya funcionaba) deben pasar."""
+    hollow = (  # TC-CALC-1 pasa sin el cambio: no prueba nada
+        "import pytest\n\n\ndef test_tc_calc_1_suma():\n    assert True\n\n\n"
+        "def test_tc_calc_2_tipo():\n    from calc import add\n\n    with pytest.raises(TypeError):\n"
+        "        add(2.5, 1)\n"
+    )
+    empty = STRATEGY.model_copy(
+        update={"test_files": [HiddenTestFile(path="test_calc_hidden.py", content=hollow)]}
+    )
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE)],
+        "qe_strategy": [empty, STRATEGY],
+        "qe_verifier": [PASS],
+    }
+    f, runner = build(repo, tmp_path, script)
+    f.config.gdd = True
+    assert f.run()["status"] == "merged"
+    prompts = [c.prompt for c in runner.calls if c.role == "qe_strategy"]
+    assert len(prompts) == 2 and "PROVE-1 TC-CALC-1: pasa contra la app SIN el cambio" in prompts[1]
+    assert "TC-CALC-2" not in prompts[1].split("PROVE-1")[-1].split("\n")[0]
+
+
 def test_tests_that_never_ran_are_not_deferred_to_release(repo: Path, tmp_path: Path) -> None:
     """DEFER-1 (0.123.0): en FACT-55 el ejecutor no recogió el fichero de pruebas del QE (ninguna se ejecutó)
     y SKIP-2, con el cupo de correcciones gastado, lo aplazó todo a pro: la parte se integró con 0 requisitos

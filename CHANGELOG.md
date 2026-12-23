@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.133.0 — Cada prueba nueva del QE debe fallar sin el cambio (idea de gdd, apagada)
+Tercera medida tomada de gdd («probar la puerta antes de fiarse»). Se activa con `gdd` en el producto.
+- **PROVE-1:** antes de que el Developer empiece, la app aún no tiene el cambio. La fábrica ejecuta ahí las pruebas del QE: una prueba de algo nuevo que ya pasa no prueba nada y vuelve al QE. Los casos marcados con el campo nuevo `preserves` comprueban lo que ya funcionaba y deben pasar; si fallan, también vuelven. En el último intento se aceptan y queda apuntado (evento `proof`). No se aplica en la primera parte de un producto, porque aún no hay app.
+- Contrato C08: campo opcional `preserves` en cada caso de prueba. El prompt del QE lo explica.
+- Prueba: `test_a_new_qe_test_must_fail_against_the_app_without_the_change`.
+
 ## 0.132.0 — Relevo al tercer fallo de la misma comprobación (idea de gdd, apagada)
 Segunda medida tomada de gdd. Se activa con `gdd` en el producto, igual que la 0.131.0.
 - **REPEAT-1:** cuando la misma comprobación ha fallado 3 veces o más (eventos `gate_run`), las siguientes llamadas al Developer, al Arquitecto que programa y al QE que corrige llevan un relevo. El relevo dice qué comprobaciones fallan otra vez, pide cambiar de enfoque en vez de repetir y resume lo último que se intentó, como mucho 4 apuntes de 240 caracteres. Además, el modelo sube un nivel (de Sonnet a Opus). Cada llamada ya empieza con contexto limpio, y el relevo es lo único que se arrastra. Se apunta el evento `obstacle_repeated`.

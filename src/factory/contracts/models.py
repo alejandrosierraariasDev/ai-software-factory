@@ -228,6 +228,11 @@ class TestCase(Strict):
     requirement_ids: list[str]
     spec_trace: SpecTrace
     path: str  # ruta en el repositorio oculto del QE
+    preserves: bool = Field(
+        False,
+        description="PROVE-1 (0.133.0): comprueba algo que ya funcionaba y debe seguir igual; pasa sin el "
+        "cambio. Las demás pruebas deben fallar contra la app sin el cambio",
+    )
 
 
 class TestHook(Strict):
