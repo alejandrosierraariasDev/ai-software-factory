@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.132.0 — Relevo al tercer fallo de la misma comprobación (idea de gdd, apagada)
+Segunda medida tomada de gdd. Se activa con `gdd` en el producto, igual que la 0.131.0.
+- **REPEAT-1:** cuando la misma comprobación ha fallado 3 veces o más (eventos `gate_run`), las siguientes llamadas al Developer, al Arquitecto que programa y al QE que corrige llevan un relevo. El relevo dice qué comprobaciones fallan otra vez, pide cambiar de enfoque en vez de repetir y resume lo último que se intentó, como mucho 4 apuntes de 240 caracteres. Además, el modelo sube un nivel (de Sonnet a Opus). Cada llamada ya empieza con contexto limpio, y el relevo es lo único que se arrastra. Se apunta el evento `obstacle_repeated`.
+- Como en gdd, la firma del obstáculo es el nombre de la comprobación, no un hash.
+- Prueba: `test_the_third_time_the_same_check_fails_the_next_try_gets_a_relay`.
+
 ## 0.131.0 — Cifras por comprobación y de quién fue cada fallo (idea de gdd, apagada)
 Primera de las cinco medidas tomadas de gdd (Gate-Driven Development, github.com/MarsGotta/gdd), por decisión de la persona. Se activan por producto (`gdd` en products.json) cuando acaben las historias en curso; hasta entonces no cambian nada.
 - **GATE-FIG-1:** cada comprobación juzgada (cada requisito del QE y cada gate de la prueba previa) deja un evento `gate_run` con su resultado, el código (`sha`) y el juez (huella de las pruebas o de `qa/`).
