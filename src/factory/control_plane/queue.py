@@ -191,6 +191,9 @@ class WorkQueue:
             bool(self.retry_on_new_version())
             or self.next_issue() is not None
             or bool(self._finished_parents())
+            # REPLACED-2 (0.138.0): en FACT-41 los trozos de FACT-45 acabaron, pero solo una vuelta la
+            # cierra; sin contarla aquí, la nube decía «nada pendiente» y FACT-46..53 se quedaban parados
+            or bool(self._replaced_ready())
         )
 
     # ------------------------------------------------------------------ reintento y vigilante
@@ -436,18 +439,25 @@ class WorkQueue:
         self.log(f"{key}: vuelta a trocear en {', '.join(created)}")
         return TickResult("split", key, detail=", ".join(created))
 
-    def close_replaced(self) -> list[str]:
+    def _replaced_ready(self) -> dict[str, list[str]]:
+        """Partes sustituidas cuyos trozos ya terminaron (se cierran en la próxima vuelta)."""
         old = self.jira.search(
             "po", f'project = "{self.project}" AND labels = {REPLACED} AND statusCategory != Done', "labels"
         )
-        closed: list[str] = []
+        ready: dict[str, list[str]] = {}
         for issue in old:
             parts = self.jira.search(
                 "po", f'project = "{self.project}" AND labels = "{RESPLIT_OF}{issue["key"]}"', "status"
             )
             if parts and all(_done(x) for x in parts):
-                self._move(issue["key"], tablero.DONE, note=f"hecha en {', '.join(x['key'] for x in parts)}")
-                closed.append(issue["key"])
+                ready[issue["key"]] = [x["key"] for x in parts]
+        return ready
+
+    def close_replaced(self) -> list[str]:
+        closed: list[str] = []
+        for key, parts in self._replaced_ready().items():
+            self._move(key, tablero.DONE, note=f"hecha en {', '.join(parts)}")
+            closed.append(key)
         return closed
 
     def _split(self, issue: dict[str, Any], out: outputs.TriageOutput) -> TickResult:
