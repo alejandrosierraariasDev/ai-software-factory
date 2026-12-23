@@ -825,5 +825,7 @@ def test_an_unstarted_part_bigger_than_the_limit_is_split_again() -> None:
     assert built == ["FACT-4"] and depends_on(jira.issues["FACT-5"]) == ["FACT-4"]
     q.tick()
     assert built == ["FACT-4", "FACT-5"] and jira.status(big) != "Finalizada"
+    # REPLACED-2 (0.138.0): cerrar la vieja ya es trabajo; si no, la nube dice «nada pendiente» (FACT-45)
+    assert q.has_work()
     q.tick()  # acabados sus trozos, la vieja se cierra y lo que dependía de ella ya se construye
     assert jira.status(big) == "Finalizada" and built == ["FACT-4", "FACT-5", after]
