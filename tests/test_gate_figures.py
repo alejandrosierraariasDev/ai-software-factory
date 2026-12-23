@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from factory.quality.gate_figures import attribute, figures, judge_of
+from factory.quality.gate_figures import attribute, figures, judge_of, zone_of, zones
 
 
 def run(gate: str, result: str, sha: str, judge: str = "j1") -> dict[str, str]:
@@ -41,3 +41,16 @@ def test_the_judge_changes_when_the_tests_change(tmp_path: Path) -> None:
     (tmp_path / "t.py").write_text("b")
     assert first and judge_of(tmp_path) != first
     assert judge_of(tmp_path / "no") == ""
+
+
+def test_zones_earn_trust_with_clean_changes_and_the_protected_one_never_does() -> None:
+    """ZONE-1 (0.135.0, idea de gdd): la zona protegida la declara la persona y nunca gana confianza; las
+    demás la ganan tras 10 cambios limpios seguidos y la pierden con uno que no lo fue."""
+    assert zone_of("src/pay/card.ts", ("src/pay",)) == "protegida"
+    assert zone_of("src/pay/card.ts", ("src/pay/*",)) == "protegida"
+    assert zone_of("web/app.ts", ("src/pay",)) == "web"
+    changes = [{"zones": ["web", "protegida"], "clean": True}] * 10
+    st = zones(changes)
+    assert st["web"]["estado"] == "verde" and st["web"]["propuestas"]
+    assert st["protegida"]["estado"] == "roja" and not st["protegida"]["propuestas"]
+    assert zones([*changes, {"zones": ["web"], "clean": False}])["web"]["estado"] == "amarilla"

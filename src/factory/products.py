@@ -46,6 +46,10 @@ class Product(BaseModel):
     gdd: bool = Field(
         False, description="0.131.0: medidas tomadas de gdd activas (se encienden al acabar las historias)"
     )
+    protected_paths: list[str] = Field(
+        default_factory=list,
+        description="0.135.0 (ZONE-1): zona protegida que declara la persona; ahí no hay atajos",
+    )
 
     @property
     def has_stack(self) -> bool:

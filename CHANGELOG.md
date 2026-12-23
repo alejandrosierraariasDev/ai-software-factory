@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.135.0 — Zonas de riesgo con confianza que se gana y se pierde (idea de gdd, apagada)
+Cuarta medida tomada de gdd. Se activa con `gdd` en el producto.
+- **ZONE-1:** cada fichero cae en una zona. La **protegida** (`protected_paths` en products.json) la declara la persona: ahí no hay atajo de verificación (LIGHT-3) y la caja negra se repite (evento `zone_protected`). Además nunca gana confianza. Las demás zonas son su carpeta de primer nivel y empiezan en «amarilla».
+- Cada cambio integrado deja un evento `zone_change` con las zonas que tocó y si fue limpio, es decir, si ninguna comprobación falló. Tras 10 cambios limpios seguidos se propone la confianza («verde»); un cambio que no fue limpio la quita. Como en gdd, la confianza solo se propone; no relaja nada sola.
+- `delivery_figures` añade `zonas`, con las cifras de todo el producto.
+- Pruebas: `test_zones_earn_trust_with_clean_changes_and_the_protected_one_never_does` y `test_in_the_protected_zone_a_style_fix_is_verified_again`.
+
 ## 0.134.0 — Un conflicto al fusionar la PR se trata como «dev avanzó»
 FACT-60 (con la 0.130.0): QE y PO de acuerdo y la CI en verde, pero FACT-59 entró en dev mientras FACT-60 esperaba y dejó conflictos. GitHub rechazó la fusión («Pull Request has merge conflicts»), la fábrica lo trató como «error interno» y la parte se bloqueó.
 - **MERGE-CONFLICT-1:** ese rechazo, y el estado `DIRTY` de la PR, se tratan igual que ir por detrás de dev (PAR-3, punto 134): se trae dev, el Arquitecto resuelve los conflictos (SYNC-1) y se entrega otra vez.

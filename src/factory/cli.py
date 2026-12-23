@@ -184,6 +184,7 @@ class _Session:
             needs_stack=not (self.repo / "qa" / "stack.json").is_file(),
             preflight=True,  # PRE-1 (0.56.0)
             gdd=product.gdd,  # 0.131.0: medidas de gdd, solo en los productos que las tengan activadas
+            protected=tuple(product.protected_paths),  # ZONE-1 (0.135.0)
         )
         import sqlite3
 
@@ -319,6 +320,9 @@ def delivery_figures(registry: object, key: str) -> dict[str, object]:
         "verificaciones": calls.get("qe_verifier", 0),
         "fallos_de_agente": sum(1 for e in events if e["kind"] == "exception"),
         "comprobaciones": gate_figures.figures(gate_figures.runs_of(events)),  # GATE-FIG-1 (0.131.0)
+        "zonas": gate_figures.zones(  # ZONE-1 (0.135.0): de todo el producto, no solo de esta historia
+            [e["data"] for e in getattr(registry, "events_of_kind", lambda _k: [])("zone_change")]
+        ),
         "bloqueos_por_causa": dict(
             Counter(block_cause(str(e["data"].get("reason", ""))) for e in events if e["kind"] == "escalated")
         ),

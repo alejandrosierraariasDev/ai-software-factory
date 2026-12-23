@@ -1293,7 +1293,7 @@ def test_a_style_only_fix_does_not_repeat_the_black_box_verification(repo: Path,
     Ahora solo se repite la prueba previa; lo que hace la app lo comprueba la CI al integrar. Si lo que falla
     mide la app (aquí, las pruebas de humo), sí se verifica otra vez."""
 
-    def run(failure: str) -> tuple[list[str], Any]:
+    def run(failure: str, protected: tuple[str, ...] = ()) -> tuple[list[str], Any]:
         checked: list[str] = []
 
         def preflight_run(repo_: Path, item: str, sha: str | None = None) -> tuple[str, ...]:
@@ -1306,15 +1306,47 @@ def test_a_style_only_fix_does_not_repeat_the_black_box_verification(repo: Path,
         }
         runner = FakeRunner(script)
         ws = GitWorkspace(repo, tmp_path / f"qe-hidden-{len(failure)}", SOURCES)
-        f = Factory(
-            runner, Registry(), ws, SliceConfig(item="CALC-1", preflight=True), preflight_run=preflight_run
-        )
-        assert f.run()["status"] == "merged"
+        config = SliceConfig(item="CALC-1", preflight=True, gdd=bool(protected), protected=protected)
+        f = Factory(runner, Registry(), ws, config, preflight_run=preflight_run)
+        final = f.run()
+        assert final["status"] == "merged", final.get("escalation_reason")
         return [c.role for c in runner.calls], f
 
-    roles, f = run("trinquete mutation_score_global: 0.98 (ref. 1.0) — arregla en concreto: src/calc.py:3")
+    mutation = "trinquete mutation_score_global: 0.98 (ref. 1.0) — arregla en concreto: src/calc.py:3"
+    roles, f = run(mutation)
     assert roles.count("qe_verifier") == 1 and roles.count("po_acceptance") == 1
     assert any(e["kind"] == "quality_only_fix" for e in f.registry.events("CALC-1"))
+
+
+def test_in_the_protected_zone_a_style_fix_is_verified_again(repo: Path, tmp_path: Path) -> None:
+    """ZONE-1 (0.135.0, idea de gdd): en la zona protegida que declara la persona no hay atajo (LIGHT-3).
+    Cada cambio integrado deja sus zonas y si fue limpio, para la confianza de cada zona."""
+
+    def run(failure: str, protected: tuple[str, ...] = ()) -> tuple[list[str], Any]:
+        checked: list[str] = []
+
+        def preflight_run(repo_: Path, item: str, sha: str | None = None) -> tuple[str, ...]:
+            checked.append(str(sha))
+            return (failure,) if len(checked) == 1 else ()
+
+        script = base_script() | {
+            "developer": [developer(GOOD_CODE), _touch_up(1)],
+            "qe_verifier": [PASS] * 2,
+        }
+        runner = FakeRunner(script)
+        ws = GitWorkspace(repo, tmp_path / f"qe-hidden-{len(failure)}", SOURCES)
+        config = SliceConfig(item="CALC-1", preflight=True, gdd=bool(protected), protected=protected)
+        f = Factory(runner, Registry(), ws, config, preflight_run=preflight_run)
+        final = f.run()
+        assert final["status"] == "merged", final.get("escalation_reason")
+        return [c.role for c in runner.calls], f
+
+    mutation = "trinquete mutation_score_global: 0.98 (ref. 1.0) — arregla en concreto: src/calc.py:3"
+    roles, f = run(mutation, protected=("src/*",))
+    assert roles.count("qe_verifier") == 2
+    assert "zone_protected" in [e["kind"] for e in f.registry.events("CALC-1")]
+    change = next(e["data"] for e in f.registry.events("CALC-1") if e["kind"] == "zone_change")
+    assert "protegida" in change["zones"] and not change["clean"]  # la prueba previa falló una vez
 
 
 def test_a_failure_the_app_shows_is_verified_again(repo: Path, tmp_path: Path) -> None:
