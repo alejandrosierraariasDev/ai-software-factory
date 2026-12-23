@@ -183,6 +183,7 @@ class _Session:
             # Manda el repositorio (dev): el stack solo cuenta si su item llegó a integrarse.
             needs_stack=not (self.repo / "qa" / "stack.json").is_file(),
             preflight=True,  # PRE-1 (0.56.0)
+            gdd=product.gdd,  # 0.131.0: medidas de gdd, solo en los productos que las tengan activadas
         )
         import sqlite3
 
@@ -294,6 +295,8 @@ def delivery_figures(registry: object, key: str) -> dict[str, object]:
     """Entrega: cifras de una historia a partir del registro (las calcula el orquestador, sin IA)."""
     from collections import Counter
 
+    from factory.quality import gate_figures
+
     events = registry.events(key)  # type: ignore[attr-defined]
     agent = [e["data"] for e in events if e["kind"] == "agent_call"]
     calls = Counter(d.get("role") for d in agent)
@@ -315,6 +318,7 @@ def delivery_figures(registry: object, key: str) -> dict[str, object]:
         "vueltas_al_developer": sum(1 for e in events if e["kind"] == "remediation"),
         "verificaciones": calls.get("qe_verifier", 0),
         "fallos_de_agente": sum(1 for e in events if e["kind"] == "exception"),
+        "comprobaciones": gate_figures.figures(gate_figures.runs_of(events)),  # GATE-FIG-1 (0.131.0)
         "bloqueos_por_causa": dict(
             Counter(block_cause(str(e["data"].get("reason", ""))) for e in events if e["kind"] == "escalated")
         ),

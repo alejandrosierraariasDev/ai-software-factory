@@ -255,3 +255,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **La prueba previa dice qué pruebas impiden medir la mutación (0.129.0, DRY-1).**
 
 **La corrección del QE se ensaya contra la app antes del verificador (0.130.0, REHEARSE-1).** Decisión de la persona.
+
+**Cifras por comprobación y de quién fue cada fallo (0.131.0, GATE-FIG-1, idea de gdd).** Decisión de la persona; apagada hasta acabar las historias en curso.

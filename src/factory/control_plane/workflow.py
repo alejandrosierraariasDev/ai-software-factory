@@ -57,6 +57,7 @@ from factory.control_plane.verifiers.spec import priority_quotes_ok, resolve_cri
 from factory.integrations.jira import is_design_guide
 from factory.quality import visual
 from factory.quality.container_harness import APP_ENV_FILE, read_dependencies
+from factory.quality.gate_figures import judge_of, runs_of
 from factory.quality.gates import raise_plan_to_floor
 from factory.quality.harness import restore_functions, tc_key, test_functions, undefined_names
 from factory.quality.metrics import factory_metrics
@@ -186,6 +187,7 @@ class SliceConfig:
     has_design: bool = False
     needs_stack: bool = False  # primer item del producto: el Architect fija el stack y el QE el harness
     preflight: bool = False  # PRE-1 (0.56.0): F1–F2 y sus gates antes de abrir la PR (en la nube, sí)
+    gdd: bool = False  # 0.131.0: medidas tomadas de gdd (Gate-Driven Development); se activan por producto
 
 
 @dataclass
@@ -1377,6 +1379,12 @@ class Factory:
         )
         ver = verify_evidence(report, spec, strat, state["head_sha"])
         self.registry.publish(report)
+        if self.config.gdd:  # GATE-FIG-1 (0.131.0): cada requisito juzgado, con su código y su juez
+            judge = judge_of(self.workspace.hidden_dir)
+            for r in req_results:
+                self._gate_run(
+                    f"QE {r.requirement_id}", r.status == "VERIFIED_PASSED", state["head_sha"], judge
+                )
         self._event(
             "contract",
             role_tag,
@@ -1742,6 +1750,7 @@ class Factory:
 
             found = (self.preflight_run or preflight.run)(self.workspace.repo, self.config.item)
             self._event("preflight", "orchestrator", ran=found is not None, failures=list(found or ()))
+            self._preflight_runs(found, str(state.get("head_sha") or ""))
             if found:
                 pre = DeliveryOutcome(
                     "ci_failed", detail="Prueba previa a la PR (F1–F2) en rojo", failures=found
@@ -1924,6 +1933,23 @@ class Factory:
         self.early[sha] = pool.submit(run, self.workspace.repo, self.config.item, sha=sha)
         pool.shutdown(wait=False)
 
+    def _gate_run(self, gate: str, passed: bool, sha: str, judge: str) -> None:
+        """GATE-FIG-1 (0.131.0, idea de gdd): una comprobación juzgada, para saber de quién fue cada fallo."""
+        self._event("gate_run", "orchestrator", gate=gate, result="pass" if passed else "fail", sha=sha,
+                    judge=judge)  # fmt: skip
+
+    def _preflight_runs(self, found: tuple[str, ...] | None, sha: str) -> None:
+        """Cada gate de la prueba previa que falla, y las que fallaron antes y ahora pasan. El juez es la
+        configuración de calidad del producto (`qa/`) con que se midió."""
+        if not self.config.gdd or found is None:
+            return
+        judge = judge_of(self.workspace.repo / "qa")
+        failing = {f.removeprefix("trinquete ").split(":")[0] for f in found}
+        before = {r["gate"] for r in runs_of(self.registry.events(self.config.item))
+                  if r["gate"].startswith("previa ")}  # fmt: skip
+        for gate in sorted(failing | {g.removeprefix("previa ") for g in before}):
+            self._gate_run(f"previa {gate}", gate not in failing, sha, judge)
+
     def _early_failures(self, sha: str | None) -> tuple[str, ...]:
         """Lo que falla en la prueba previa de esta entrega (espera a que acabe); vacío si pasa o no se pudo
         hacer. Se mira una sola vez por entrega."""
@@ -1937,6 +1963,7 @@ class Factory:
         self._event(
             "preflight", "orchestrator", ran=found is not None, failures=list(found or ()), early=True
         )
+        self._preflight_runs(found, str(sha or ""))
         if found == ():
             self.green_sha = str(sha)
         return tuple(found or ())
