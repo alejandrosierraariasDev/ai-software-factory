@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.142.0 — Borrar una carpeta temporal nunca bloquea una parte
+FACT-62 (con la 0.140.0): QE y PO de acuerdo, pero al terminar la prueba previa no se pudo borrar su copia del repositorio («OSError: Directory not empty»: un proceso de las fases seguía escribiendo). La parte se bloqueó por «error interno».
+- **TEMP-1:** todas las carpetas temporales de la fábrica toleran errores al borrarse (`ignore_cleanup_errors=True`), como ya hacía la del QE: la prueba previa y el arnés de calidad.
+- Prueba general (aprendizaje que se repite): `tests/test_temp_dirs.py` recorre todo `src/factory` y falla si alguna carpeta temporal no lo tolera.
+
 ## 0.141.0 — Sin prueba en la app, el QE la añade antes de entregar
 FACT-67 (con la 0.138.0): el PO aceptó los 8 criterios, pero uno solo tenía pruebas fuera de la app arrancada. La CI exige todos comprobados en la app («acceptance_criteria_verified_on_app_ratio» 0.875 y «ui_smoke_failures» 1, cifras que calcula la propia fábrica). La parte se bloqueó tras gastar Developer y Arquitecto, que no pueden arreglarlo con código.
 - **ACCEPT-6:** si el PO acepta pero algún criterio no aplazado no tiene una prueba de caja negra en verde, la fábrica no entrega. El QE añade esas pruebas, por el mismo camino y con el mismo cupo que ACCEPT-5 (punto del rechazo del PO por falta de pruebas en la app).

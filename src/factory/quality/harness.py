@@ -48,7 +48,7 @@ def run_hidden_tests(
     timeout_s: int = 900,
 ) -> list[TestResult]:
     """Ejecuta pytest sobre el directorio oculto contra el código del repositorio."""
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         report = Path(tmp) / "junit.xml"
         env = {
             **os.environ,
