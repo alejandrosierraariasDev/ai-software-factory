@@ -185,6 +185,7 @@ class _Session:
             preflight=True,  # PRE-1 (0.56.0)
             gdd=product.gdd,  # 0.131.0: medidas de gdd, solo en los productos que las tengan activadas
             protected=tuple(product.protected_paths),  # ZONE-1 (0.135.0)
+            domain=product.domain,  # DOMAIN-1 (0.136.0)
         )
         import sqlite3
 

@@ -25,6 +25,7 @@ from factory.contracts.models import (
 from factory.control_plane.registry import Registry
 from factory.control_plane.workflow import Factory, SliceConfig
 from factory.demo import po_accepts
+from factory.quality import domains
 from factory.workspace import GitWorkspace
 from tests.conftest import (
     BUGGY_CODE,
@@ -1444,6 +1445,28 @@ def test_a_new_qe_test_must_fail_against_the_app_without_the_change(repo: Path, 
     prompts = [c.prompt for c in runner.calls if c.role == "qe_strategy"]
     assert len(prompts) == 2 and "PROVE-1 TC-CALC-1: pasa contra la app SIN el cambio" in prompts[1]
     assert "TC-CALC-2" not in prompts[1].split("PROVE-1")[-1].split("\n")[0]
+
+
+def test_the_qe_must_cover_the_tests_the_product_domain_requires(repo: Path, tmp_path: Path) -> None:
+    """DOMAIN-1 (0.136.0, decisión de la persona): el dominio de negocio del producto añade pruebas
+    obligatorias. La estrategia que no las cubre vuelve al QE diciendo cuáles faltan."""
+    must = list(domains.required("datos_publicos"))
+    base = strategy_payload()
+    first = base.test_cases[0].model_copy(update={"covers": must})
+    full = STRATEGY.model_copy(
+        update={"strategy": base.model_copy(update={"test_cases": [first, *base.test_cases[1:]]})}
+    )
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE)],
+        "qe_strategy": [STRATEGY, full],
+        "qe_verifier": [PASS],
+    }
+    f, runner = build(repo, tmp_path, script)
+    f.config.domain = "datos_publicos"
+    assert f.run()["status"] == "merged"
+    prompts = [c.prompt for c in runner.calls if c.role == "qe_strategy"]
+    assert len(prompts) == 2 and "`source_fidelity`" in prompts[0]
+    assert "DOMAIN-1 falta la prueba obligatoria `provenance`" in prompts[1]
 
 
 def test_tests_that_never_ran_are_not_deferred_to_release(repo: Path, tmp_path: Path) -> None:

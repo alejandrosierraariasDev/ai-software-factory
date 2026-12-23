@@ -13,6 +13,16 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.136.0 — La calidad se adapta al dominio de negocio del producto
+Decisión de la persona (23-12): en entornos agénticos la calidad debe aclimatarse al dominio de cada producto. Sin dominio declarado, nada cambia; ine-explorer recibirá «datos públicos» al acabar la FACT-41.
+- **DOMAIN-1:** la persona elige el dominio al dar de alta el producto (`domain` en products.json), de una lista cerrada (`src/factory/quality/domains.py`). Lo que cambia son los tipos de prueba obligatorios:
+  - **Dinero y pagos:** importes exactos, operaciones que no se duplican al repetirse, rastro de cada movimiento y que nadie toque el dinero de otro.
+  - **Salud o datos personales:** ningún dato personal se filtra, consentimiento, borrado real y que cada persona solo vea lo suyo.
+  - **Datos públicos y estadística:** cifras fieles a la fuente oficial, procedencia y fecha de cada dato, datos que faltan mostrados como tales (nunca como cero), y unidades y periodos sin mezclar.
+  - **Herramienta interna o prototipo:** la única que baja del estándar. No exige el rendimiento exhaustivo y de regresión, ni la seguridad dinámica completa, al pasar a producción.
+- El QE recibe la lista y declara en `covers` (campo nuevo del caso de prueba en C08) qué caso cubre cada prueba. Si falta alguna, la estrategia vuelve diciendo cuál (evento `domain_tests`); en el último intento se acepta y queda apuntado.
+- Pruebas: `tests/test_domains.py` (también comprueba que solo la herramienta interna baja del estándar) y `test_the_qe_must_cover_the_tests_the_product_domain_requires`.
+
 ## 0.135.0 — Zonas de riesgo con confianza que se gana y se pierde (idea de gdd, apagada)
 Cuarta medida tomada de gdd. Se activa con `gdd` en el producto.
 - **ZONE-1:** cada fichero cae en una zona. La **protegida** (`protected_paths` en products.json) la declara la persona: ahí no hay atajo de verificación (LIGHT-3) y la caja negra se repite (evento `zone_protected`). Además nunca gana confianza. Las demás zonas son su carpeta de primer nivel y empiezan en «amarilla».
