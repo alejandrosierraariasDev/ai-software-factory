@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.137.0 — Las pruebas del dominio se exigen una vez por producto
+Decisión de la persona (23-12): aprueba las pruebas propuestas para cada dominio (0.136.0) y que se exijan **una sola vez por producto**, no en cada historia.
+- **DOMAIN-1:** al integrar una parte, se apunta qué pruebas del dominio cubrió (evento `domain_covered`, con producto y dominio). A las partes siguientes del mismo producto solo se les piden las que aún faltan, y el encargo del QE solo lista esas.
+- Prueba: `test_the_qe_must_cover_the_tests_the_product_domain_requires`, ampliada con la parte siguiente.
+
 ## 0.136.0 — La calidad se adapta al dominio de negocio del producto
 Decisión de la persona (23-12): en entornos agénticos la calidad debe aclimatarse al dominio de cada producto. Sin dominio declarado, nada cambia; ine-explorer recibirá «datos públicos» al acabar la FACT-41.
 - **DOMAIN-1:** la persona elige el dominio al dar de alta el producto (`domain` en products.json), de una lista cerrada (`src/factory/quality/domains.py`). Lo que cambia son los tipos de prueba obligatorios:
