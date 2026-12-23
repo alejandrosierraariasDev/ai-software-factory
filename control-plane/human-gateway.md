@@ -275,3 +275,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **La fábrica declara las marcas que el QE usa sin declarar (0.139.0, MARK-AUTO-1).**
 
 **La CI en rojo dice qué prueba falla (0.140.0, E2E-1).**
+
+**Sin prueba en la app, el QE la añade antes de entregar (0.141.0, ACCEPT-6).**

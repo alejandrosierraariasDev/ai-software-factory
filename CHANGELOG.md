@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.141.0 — Sin prueba en la app, el QE la añade antes de entregar
+FACT-67 (con la 0.138.0): el PO aceptó los 8 criterios, pero uno solo tenía pruebas fuera de la app arrancada. La CI exige todos comprobados en la app («acceptance_criteria_verified_on_app_ratio» 0.875 y «ui_smoke_failures» 1, cifras que calcula la propia fábrica). La parte se bloqueó tras gastar Developer y Arquitecto, que no pueden arreglarlo con código.
+- **ACCEPT-6:** si el PO acepta pero algún criterio no aplazado no tiene una prueba de caja negra en verde, la fábrica no entrega. El QE añade esas pruebas, por el mismo camino y con el mismo cupo que ACCEPT-5 (punto del rechazo del PO por falta de pruebas en la app).
+- Aprendizaje general: lo que la fábrica sabe que su CI va a rechazar no se entrega; se manda antes a quien puede arreglarlo.
+- Prueba: `test_an_acceptance_without_tests_on_the_app_gets_them_before_delivery`.
+
 ## 0.140.0 — La CI en rojo dice qué prueba falla, como la prueba previa
 FACT-71 (con la 0.138.0): QE y PO dijeron que sí, pero la CI paró la parte con «regression_failures 5». El Developer y el Arquitecto ya habían gastado sus intentos y no sabían qué arreglar. La causa: la página pedía `/data/ocupados-sector/espana.json`, que respondía 503, y cinco pruebas anteriores (explorar el gráfico del IPC y tipografía) exigen una consola limpia.
 - **E2E-1:** la prueba previa ya decía qué falla en lint, mutación, cobertura y pruebas unitarias (DETAIL-1, UNIT-1, punto 165). Ahora la CI usa el mismo extractor (`preflight.details` + `annotate`) sobre la evidencia que ya descarga. Así cada gate que falla en la CI lleva lo concreto que falla.

@@ -2229,6 +2229,27 @@ class Factory:
             )
         if v.accepted and looks and (out := self._visual_rejection(state, looks)):
             return {**out, "po_accepted": False, "app_ratio": v.app_ratio, "acceptance_missed": []}
+        off_app = [
+            a
+            for a in spec.acceptance_criteria()
+            if a not in deferred
+            and not any(
+                e["criterio"] == a and e["en_la_app"] and e["resultado"] == "passed" for e in evidence
+            )
+        ]
+        asked = state.get("app_tests_requests", 0)
+        if v.accepted and off_app and asked < APP_TESTS_REQUESTS:
+            # ACCEPT-6 (0.141.0): en FACT-67 el PO aceptó 8 criterios, pero uno solo tenía pruebas fuera de la
+            # app; la CI exige todos en la app («acceptance_criteria_verified_on_app_ratio» 0.875) y la parte
+            # se bloqueó tras gastar Developer y Arquitecto, que no pueden arreglarlo. Antes de entregar, el
+            # QE añade esas pruebas, igual que cuando el PO rechaza por eso (ACCEPT-5).
+            d6 = rules.Decision("deny", "fix_test", "ACCEPT-6", tuple(off_app))
+            self._event("exception", "orchestrator", d6)
+            self._notify(f"Sin prueba en la app {', '.join(off_app)}: el QE la añade antes de entregar.")
+            return {
+                "next": "strategy", "fixing_tests": True, "app_tests_needed": off_app,
+                "app_tests_requests": asked + 1, "po_accepted": False, "app_ratio": v.app_ratio,
+            }  # fmt: skip
         if v.accepted:
             self._progress(CHECKS_PCT, "el PO acepta: quedan las comprobaciones automáticas")
             return {"next": "merge", "po_accepted": True, "app_ratio": v.app_ratio, "acceptance_missed": []}
@@ -2240,7 +2261,6 @@ class Factory:
             return {"next": "acceptance", "acceptance_missed": missed}
         rejected = [a for a, _ in v.rejected if a != "global"]
         untested = [a for a in rejected if not any(e["criterio"] == a and e["en_la_app"] for e in evidence)]
-        asked = state.get("app_tests_requests", 0)
         if rejected and untested == rejected and asked < APP_TESTS_REQUESTS:
             # ACCEPT-5 (0.57.0): el PO rechaza porque nada prueba esos criterios EN LA APP desplegada. No es
             # fallo del código (el Developer no puede arreglarlo): el QE añade pruebas de caja negra.

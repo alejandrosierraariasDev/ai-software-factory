@@ -1508,6 +1508,29 @@ def test_the_qe_must_cover_the_tests_the_product_domain_requires(repo: Path, tmp
     assert domains.uncovered("datos_publicos", f._domain_done()) == {}
 
 
+def test_an_acceptance_without_tests_on_the_app_gets_them_before_delivery(repo: Path, tmp_path: Path) -> None:
+    """ACCEPT-6 (0.141.0): en FACT-67 el PO aceptó criterios que solo tenían pruebas fuera de la app; la CI
+    exige todos comprobados en la app y la parte se bloqueó tras gastar Developer y Arquitecto. Antes de
+    entregar, el QE añade esas pruebas de caja negra."""
+    native = STRATEGY.model_copy(
+        update={"test_files": [f.model_copy(update={"suite": "native"}) for f in STRATEGY.test_files]}
+    )
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE)],
+        "qe_verifier": [PASS, PASS],
+        "qe_strategy": [native, STRATEGY],
+        "po_acceptance": [po_accepts, po_accepts],
+    }
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert any(e["rule_id"] == "ACCEPT-6" for e in f.registry.events("CALC-1"))
+    second = [c for c in runner.calls if c.role == "qe_strategy"][1]
+    assert "CONTRA LA APP" in second.prompt
+    assert [c.role for c in runner.calls].count("developer") == 1
+    assert final.get("app_ratio") == 1.0
+
+
 def test_tests_that_never_ran_are_not_deferred_to_release(repo: Path, tmp_path: Path) -> None:
     """DEFER-1 (0.123.0): en FACT-55 el ejecutor no recogió el fichero de pruebas del QE (ninguna se ejecutó)
     y SKIP-2, con el cupo de correcciones gastado, lo aplazó todo a pro: la parte se integró con 0 requisitos
