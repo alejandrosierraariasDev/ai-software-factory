@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 from collections import Counter
 from collections.abc import Iterable
+from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
@@ -94,4 +95,37 @@ def figures(runs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
             "inestable": flaky,
             "propuestas": proposals,
         }
+    return out
+
+
+# ZONE-1 (0.135.0, idea de gdd): zonas de riesgo por carpeta. La protegida la declara la persona y nunca gana
+# confianza; las demás la ganan con cambios limpios seguidos y la pierden con uno que falle.
+TRUST_AFTER = 10
+PROTECTED = "protegida"
+
+
+def zone_of(path: str, protected: tuple[str, ...]) -> str:
+    """Zona de un fichero: «protegida» si cae bajo una ruta declarada; si no, su carpeta de primer nivel."""
+    if any(fnmatch(path, p) or path.startswith(p.rstrip("*").rstrip("/") + "/") for p in protected):
+        return PROTECTED
+    return path.split("/", 1)[0] if "/" in path else "."
+
+
+def zones(changes: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Estado de cada zona a partir de los cambios integrados (`zone_change`: zonas tocadas y si fue limpio).
+    Un cambio limpio no necesitó ninguna corrección; uno que no lo fue devuelve la zona a «amarilla»."""
+    out: dict[str, dict[str, Any]] = {}
+    for c in changes:
+        for z in c.get("zones", []):
+            st = out.setdefault(
+                z, {"cambios": 0, "limpios_seguidos": 0, "estado": "amarilla", "propuestas": []}
+            )
+            st["cambios"] += 1
+            st["limpios_seguidos"] = st["limpios_seguidos"] + 1 if c.get("clean") else 0
+    for z, st in out.items():
+        if z == PROTECTED:
+            st["estado"] = "roja"  # en la protegida no hay atajos, ni cuarentena ni rebajas
+        elif st["limpios_seguidos"] >= TRUST_AFTER:
+            st["estado"] = "verde"
+            st["propuestas"].append(f"confianza: {st['limpios_seguidos']} cambios limpios seguidos")
     return out
