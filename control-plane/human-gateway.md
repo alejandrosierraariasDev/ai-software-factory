@@ -271,3 +271,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Pruebas del dominio, una vez por producto (0.137.0, DOMAIN-1).** Decisión de la persona; aprueba también las pruebas propuestas para cada dominio.
 
 **Una parte sustituida y terminada cuenta como trabajo pendiente (0.138.0, REPLACED-2).**
+
+**La fábrica declara las marcas que el QE usa sin declarar (0.139.0, MARK-AUTO-1).**
