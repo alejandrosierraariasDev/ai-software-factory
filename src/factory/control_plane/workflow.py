@@ -141,6 +141,7 @@ class SliceState(TypedDict, total=False):
     stack_attempts: int
     stack_problems: list[str]
     strategy_problems: list[str]
+    rehearsed: bool  # REHEARSE-1 (0.130.0): la corrección del QE ya se ensayó contra la app en esta vuelta
     submission_problems: list[str]
     previous_ci: list[str]
     ci_attempt: int  # vueltas de CI en rojo (cupo propio, 0.27.0)
@@ -949,8 +950,12 @@ class Factory:
         if state.get("fixing_tests"):
             files = self._keep_passing_tests(files)
         self.workspace.write_hidden_tests(files)
+        if state.get("fixing_tests") and (failing := self._rehearse(strat, state, n)):
+            return {"strategy_attempts": n, "strategy_problems": failing, "next": "strategy",
+                    "rehearsed": True, "marks_before": marks_before}  # fmt: skip
         if state.get("fixing_tests"):  # se corrigió un test: el código no cambia, se vuelve a verificar
             return {"strategy_attempts": 0, "strategy_problems": [], "fixing_tests": False, "next": "verify",
+                    "rehearsed": False,
                     "app_tests_needed": [], "skipped_tests": [], "qe_blamed": "", "test_findings": [],
                     "contracts_hash": self._contracts_hash()}  # fmt: skip
         return {
@@ -962,6 +967,27 @@ class Factory:
             "attempt": 0,
             "model_tier": state.get("model_tier", 0),
         }
+
+    def _rehearse(self, strat: QualityStrategy, state: SliceState, n: int) -> list[str]:
+        """REHEARSE-1 (0.130.0, decisión de la persona): en FACT-55 y FACT-58 cada corrección del QE arreglaba
+        un fallo de lógica de su prueba y metía otro; cada vuelta costaba ~20 min, un verificador y un
+        desbloqueo. Ahora la corrección se ensaya contra la app arrancada antes de darla por buena: si algo
+        falla, el QE ve el resultado y lo arregla en el intento siguiente, sin pasar por el verificador.
+        Solo las pruebas que el QE estaba corrigiendo; una vez por vuelta, y nunca en el último intento."""
+        if state.get("rehearsed") or n >= MAX_STRATEGY_ATTEMPTS:
+            return []
+        blamed = {str(t.get("test_id")) for t in state.get("test_findings") or []}
+        results = self.workspace.run_hidden(strat)
+        bad = [r for r in results if r.outcome in ("failed", "error") and r.test_id in blamed]
+        if not bad:
+            return []
+        self._event("rehearsal", "orchestrator", rule="REHEARSE-1", failed=[r.test_id for r in bad])
+        return [
+            "REHEARSE-1 ensayo de tu corrección contra la app arrancada: estas pruebas fallan. Revisa la "
+            "lógica de cada una (cómo lee la página, qué compara, cuánto espera). Si de verdad el fallo es "
+            "de la app y no de tu prueba, entrégala igual: la verá el verificador.",
+            *(f"{r.test_id} ({r.outcome}): {' '.join((r.detail or '').split())[:800]}" for r in bad),
+        ]
 
     def _keep_app_env(self, files: list[outputs.HiddenTestFile]) -> list[outputs.HiddenTestFile]:
         """KEEP-3 (0.126.0, decisión de la persona): en FACT-55 una corrección del QE rehízo sus pruebas y

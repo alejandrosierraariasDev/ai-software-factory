@@ -932,6 +932,7 @@ def test_a_qe_fix_keeps_coverage_and_may_use_marks_the_app_already_has(repo: Pat
         "qe_verifier": [fault, fault, fault],
     }
     f, runner = build(repo, tmp_path, script)
+    f._rehearse = lambda *a: []  # type: ignore[method-assign]  # este caso no trata del ensayo (REHEARSE-1)
     pages = f.workspace.hidden_dir / "visual" / "pages.json"
     verify = runner.script["qe_verifier"]
 
@@ -1077,6 +1078,7 @@ def test_before_the_architect_a_quick_look_sends_test_faults_to_the_qe(repo: Pat
         "qe_strategy": [STRATEGY, STRATEGY],
     }
     f, runner = build(repo, tmp_path, script)
+    f._rehearse = lambda *a: []  # type: ignore[method-assign]  # este caso no trata del ensayo (REHEARSE-1)
     final = f.run()
     roles = [c.role for c in runner.calls]
     assert "architect_fix" not in roles and roles.count("qe_triage") == 1
@@ -1163,6 +1165,7 @@ def test_a_qe_fix_may_not_touch_a_test_that_already_passed(repo: Path, tmp_path:
         "qe_verifier": [test_fault] * 3,
     }
     f, runner = build(repo, tmp_path, script)
+    f._rehearse = lambda *a: []  # type: ignore[method-assign]  # este caso no trata del ensayo (REHEARSE-1)
     hidden = f.workspace.hidden_dir / "blackbox" / "test_calc_hidden.py"
     seen: list[str] = []
     verify = runner.script["qe_verifier"]
@@ -1250,6 +1253,37 @@ def test_a_qe_fix_keeps_the_app_configuration_it_already_had(repo: Path, tmp_pat
     f.run()
     assert len(seen) >= 2 and all(seen)
     assert "KEEP-3" in str(f.registry.events("CALC-1"))
+
+
+def test_a_qe_fix_is_rehearsed_against_the_app_before_the_verifier(repo: Path, tmp_path: Path) -> None:
+    """REHEARSE-1 (0.130.0, decisión de la persona): en FACT-55 y FACT-58 cada corrección del QE arreglaba
+    un fallo de lógica de su prueba y metía otro, y cada vuelta pasaba por el verificador. Ahora la
+    corrección se ensaya contra la app antes: el QE ve lo que falla y lo arregla sin otra verificación."""
+    test_fault = VerifierOutput(
+        recommendation="FAIL",
+        findings=[EvidenceFinding(
+            id="FIND-1", test_id="TC-CALC-1", severity="high", root_cause_phase="test",
+            behavior=Behavior(requirement_id="REQ-CALC-1", input="add(2, 3)", expected="5",
+                              actual="la prueba espera 6: el fallo está en la prueba"),
+        )],
+    )  # fmt: skip
+    broken = HIDDEN_TESTS.replace("add(2, 3) == 5", "add(2, 3) == 6")
+    wrong = STRATEGY.model_copy(
+        update={"test_files": [HiddenTestFile(path="test_calc_hidden.py", content=broken)]}
+    )
+    script = base_script() | {
+        "developer": [developer(GOOD_CODE)],
+        "qe_strategy": [wrong, wrong, STRATEGY],  # la primera corrección sigue mal; el ensayo lo ve
+        "qe_verifier": [test_fault, PASS],
+    }
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    roles = [c.role for c in runner.calls]
+    assert roles.count("qe_strategy") == 3 and roles.count("qe_verifier") == 2
+    fixes = [c.prompt for c in runner.calls if c.role == "qe_strategy"]
+    assert "REHEARSE-1" in fixes[2] and "TC-CALC-1" in fixes[2]
+    assert "REHEARSE-1" in str(f.registry.events("CALC-1"))
 
 
 def test_a_style_only_fix_does_not_repeat_the_black_box_verification(repo: Path, tmp_path: Path) -> None:
