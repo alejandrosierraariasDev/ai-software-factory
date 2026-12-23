@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.140.0 — La CI en rojo dice qué prueba falla, como la prueba previa
+FACT-71 (con la 0.138.0): QE y PO dijeron que sí, pero la CI paró la parte con «regression_failures 5». El Developer y el Arquitecto ya habían gastado sus intentos y no sabían qué arreglar. La causa: la página pedía `/data/ocupados-sector/espana.json`, que respondía 503, y cinco pruebas anteriores (explorar el gráfico del IPC y tipografía) exigen una consola limpia.
+- **E2E-1:** la prueba previa ya decía qué falla en lint, mutación, cobertura y pruebas unitarias (DETAIL-1, UNIT-1, punto 165). Ahora la CI usa el mismo extractor (`preflight.details` + `annotate`) sobre la evidencia que ya descarga. Así cada gate que falla en la CI lleva lo concreto que falla.
+- **Informe de Playwright:** se lee el de la regresión y el del humo. Cada prueba que falla lleva su fichero, su nombre y el mensaje sin colores, para `regression_failures` y `ui_smoke_failures`.
+- Repite el aprendizaje del punto 165: «nombrar lo que falla» ya no depende del paso (prueba previa o CI) ni del tipo de gate.
+- Prueba: `test_a_red_ci_names_the_ui_test_that_fails`.
+
 ## 0.139.0 — La fábrica declara las marcas que el QE usa sin declarar
 FACT-62 (con la 0.138.0): al corregir sus pruebas, el QE usó la marca data-testid «enlace-contrato» sin declararla en developer_view.test_hooks. LOCATE-1 rechazó la estrategia tres veces y la parte se bloqueó («estrategia inválida dos veces»). Ya pasó en FACT-55 (punto 154).
 - **MARK-AUTO-1:** antes de comprobar cómo localizan las pruebas, la fábrica declara ella misma cada marca que usan las pruebas de caja negra y que falta en la lista (evento `marks_declared`). Si la app ya la tiene, no pasa nada; si es nueva, la pone el Developer (NEWMARK-1), en vez de rechazar.

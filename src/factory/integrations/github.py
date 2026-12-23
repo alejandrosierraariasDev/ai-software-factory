@@ -184,9 +184,13 @@ class GitHubGateway:
 
     def failed_gates(self, failed_checks: list[dict[str, str]]) -> list[str]:
         """Descarga la evidencia de la CI y devuelve qué gates fallaron (lista vacía si no hay informe)."""
+        from factory.control_plane.preflight import annotate, details
         from factory.control_plane.publisher import read_gate_report
 
-        gates = [line for d in self._download(failed_checks) for line in read_gate_report(d)]
+        # E2E-1 (0.140.0): igual que la prueba previa (DETAIL-1, UNIT-1), cada gate que falla en la CI lleva
+        # lo concreto que falla (prueba, mutante, línea), sacado de la evidencia que ya se descarga
+        gates = [line for d in self._download(failed_checks)
+                 for line in annotate(tuple(read_gate_report(d)), details(d, d))]  # fmt: skip
         return gates + self.log_errors(failed_checks)
 
     def log_errors(self, failed_checks: list[dict[str, str]], limit: int = 25) -> list[str]:
