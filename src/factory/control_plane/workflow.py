@@ -56,7 +56,7 @@ from factory.control_plane.verifiers.evidence import derive_requirement_results
 from factory.control_plane.verifiers.locators import fragile_locators
 from factory.control_plane.verifiers.spec import priority_quotes_ok, resolve_criteria
 from factory.integrations.jira import is_design_guide
-from factory.quality import visual
+from factory.quality import domains, visual
 from factory.quality.container_harness import APP_ENV_FILE, read_dependencies
 from factory.quality.gate_figures import PROTECTED, judge_of, runs_of, zone_of
 from factory.quality.gates import raise_plan_to_floor
@@ -195,6 +195,7 @@ class SliceConfig:
     preflight: bool = False  # PRE-1 (0.56.0): F1–F2 y sus gates antes de abrir la PR (en la nube, sí)
     gdd: bool = False  # 0.131.0: medidas tomadas de gdd (Gate-Driven Development); se activan por producto
     protected: tuple[str, ...] = ()  # ZONE-1 (0.135.0): zona protegida que declara la persona
+    domain: str | None = None  # DOMAIN-1 (0.136.0): dominio de negocio del producto (pruebas obligatorias)
 
 
 @dataclass
@@ -559,7 +560,8 @@ class Factory:
         problems = [f"stack desconocido: {x}" for x in stacks if x not in PRESETS]
         if not problems:
             problems += validate_stacks(stacks)  # type: ignore[arg-type]
-            problems += [f"{k}: faltan {v}" for k, v in missing_test_types(stacks).items()]  # type: ignore[arg-type]
+            gaps = missing_test_types(stacks, self.config.domain)  # type: ignore[arg-type]
+            problems += [f"{k}: faltan {v}" for k, v in gaps.items()]
         problems += [f"ruta prohibida para el Developer: {p}" for p in developer_paths_ok(paths)]
         if not res.output.publish_build.strip() or not res.output.publish_dir.strip():
             problems.append(
@@ -622,7 +624,11 @@ class Factory:
         self.workspace.discard_changes()  # lo que dejara a medias un intento cortado no cuenta
         typed = cast("list[Stack]", stacks)
         tools = {
-            stage: {ph: [t.model_dump() for t in ts] for ph, ts in phases_for(typed, stage).items() if ts}
+            stage: {
+                ph: [t.model_dump() for t in ts]
+                for ph, ts in phases_for(typed, stage, self.config.domain).items()
+                if ts
+            }  # fmt: skip
             for stage in ("dev", "main")
         }
         refresh = list(state.get("refresh_tools") or [])
@@ -929,6 +935,13 @@ class Factory:
                 "fallar diciendo qué variable falta y el Developer la añadirá. No vale una prueba `native`.\n"
                 f"{self._dump(needed)}"
             )
+        if must := domains.required(self.config.domain):  # DOMAIN-1 (0.136.0)
+            prompt += (
+                "\n\n# Pruebas obligatorias por el dominio del producto (DOMAIN-1)\n"
+                "Cada una debe tenerla al menos un caso de prueba que la declare en `covers`. Si esta parte "
+                "no la toca, cúbrela comprobando que lo ya hecho la sigue cumpliendo.\n"
+                + "\n".join(f"- `{k}`: {v}" for k, v in must.items())
+            )
         try:
             # LIGHT-1 (0.108.0, decisión de la persona): corregir sus pruebas lo hace el QE con Sonnet.
             # QEFIX-1 (0.113.0, decisión de la persona): la última corrección, con su modelo (Opus).
@@ -1000,6 +1013,17 @@ class Factory:
                     "rehearsed": False,
                     "app_tests_needed": [], "skipped_tests": [], "qe_blamed": "", "test_findings": [],
                     "contracts_hash": self._contracts_hash()}  # fmt: skip
+        if gaps := domains.uncovered(
+            self.config.domain, {c for tc in strat.payload.test_cases for c in tc.covers}
+        ):
+            last = n >= MAX_STRATEGY_ATTEMPTS
+            self._event("domain_tests", "orchestrator", rule="DOMAIN-1", missing=sorted(gaps), accepted=last)
+            if not last:
+                problems = [
+                    f"DOMAIN-1 falta la prueba obligatoria `{k}` del dominio: {v}" for k, v in gaps.items()
+                ]
+                return {"strategy_attempts": n, "strategy_problems": problems, "next": "strategy",
+                        "marks_before": marks_before}  # fmt: skip
         if unproved := self._prove(strat, n):
             return {"strategy_attempts": n, "strategy_problems": unproved, "next": "strategy",
                     "marks_before": marks_before}  # fmt: skip
