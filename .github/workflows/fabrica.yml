@@ -1,7 +1,9 @@
 # La fábrica trabajando sola: cada 15 minutos mira la cola de Jira y, si hay algo, lo trocea, lo construye
 # y lo sube a producción. De uno en uno (un solo trabajo a la vez en todo el repositorio).
 # El cron de GitHub se salta muchas ejecuciones: por eso cada vuelta que acaba bien lanza la siguiente si queda
-# trabajo (y no hay pausa por cupo). El cron queda como red de seguridad.
+# trabajo (y no hay pausa por cupo). El cron queda como red de seguridad, y también despierta a la fábrica
+# cuando el cupo de Claude se renueva o una historia bloqueada cumple su espera (COST-1, 0.147.0: ya no hay
+# despertador aparte, que ocupaba una máquina dormida hasta 5 h 40 min: ~4 100 min en diciembre).
 # Los registros públicos solo llevan el resumen; el detalle de auditoría viaja cifrado en `fabrica-estado`.
 name: fabrica
 
@@ -111,17 +113,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run fabrica.yml --repo "$GITHUB_REPOSITORY" --ref main
-
-      - name: ¿Cuándo volver a mirar?
-        id: despertar
-        # WAKE-1 (0.53.0): sin trabajo ahora, pero con el cupo de Claude en pausa o una historia bloqueada que
-        # cumplirá sus 2 h: el despertador (otro flujo, para no ocupar la fábrica mientras espera) la relanza
-        if: always() && steps.listo.outputs.ok == 'si' && steps.queda.outputs.trabajo != 'si'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          uv run factory cola --despertar --github-output || true
-          espera=$(grep '^espera=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2)
-          if [ -n "$espera" ]; then
-            gh workflow run despertador.yml --repo "$GITHUB_REPOSITORY" --ref main -f espera="$espera"
-          fi

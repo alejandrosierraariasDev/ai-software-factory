@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.147.0 — Sin máquinas dormidas en GitHub
+En diciembre se gastaron unos 31 000 min de Actions. Unos 4 100 fueron del despertador (WAKE-1, 0.53.0), que ocupaba una máquina dormida hasta 5 h 40 min para lanzar la siguiente vuelta. Una máquina que espera se cobra igual que una que trabaja.
+- **COST-1:** se quita `despertador.yml` y el paso que lo lanzaba. El cron de cada 15 min ya mira la cola, y con ella el cupo renovado y las historias bloqueadas que cumplen su espera. Avisa hasta 15 min más tarde, sin máquina dormida.
+- La fábrica sigue 24 h (decisión de la persona). Las comprobaciones del producto ya solo corren en las PR, sin repetirse al integrar.
+- Prueba: `test_no_workflow_keeps_a_machine_asleep` recorre todos los flujos y no deja `sleep` de más de 60 s.
+
 ## 0.146.0 — La fase cortada guarda lo que ya midió
 La 0.145.0 juzga lo ya medido cuando la mutación se pasa de tiempo, pero solo llegaba lo de F1. La cobertura de pruebas se mide en F2 antes de la mutación, y la fase la guarda al salir (`trap EXIT`). La fábrica la mataba de golpe y la perdía. Por eso FACT-64 llevó a la CI ramas sin probar que la prueba previa ya había medido.
 - **KEEP-1:** al pasarse de tiempo, la fábrica pide parar a la fase (SIGTERM a todo su grupo de procesos). La fase guarda lo medido y PART-1 lo juzga. Si no para en 2 min, se mata.
