@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.146.0 — La fase cortada guarda lo que ya midió
+La 0.145.0 juzga lo ya medido cuando la mutación se pasa de tiempo, pero solo llegaba lo de F1. La cobertura de pruebas se mide en F2 antes de la mutación, y la fase la guarda al salir (`trap EXIT`). La fábrica la mataba de golpe y la perdía. Por eso FACT-64 llevó a la CI ramas sin probar que la prueba previa ya había medido.
+- **KEEP-1:** al pasarse de tiempo, la fábrica pide parar a la fase (SIGTERM a todo su grupo de procesos). La fase guarda lo medido y PART-1 lo juzga. Si no para en 2 min, se mata.
+- Prueba: `test_a_preflight_that_cannot_finish_says_why` (ampliada).
+
 ## 0.145.0 — La prueba previa cortada aprovecha lo que ya midió
 Con la 0.143.0, el registro ya dice por qué no se pudo hacer la prueba previa. En la vuelta del 24-12 por la tarde se cortaron las 11, todas en la mutación (F2) y aun con 45 min. Al cortarse se tiraba también lo que F1 ya había medido. Así, los 19 avisos de lint de FACT-69 llegaron a la CI. Encima, al entregar se lanzaba otra vez sobre el mismo código, y el PO y la entrega esperaban ese corte.
 - **PART-1:** si F2 se pasa de tiempo, se juzga lo ya medido (lint, complejidad, duplicación…). Si algo falla, vuelve al equipo como cualquier fallo de la prueba previa. Si nada falla, decide la CI (no cuenta como verde).
