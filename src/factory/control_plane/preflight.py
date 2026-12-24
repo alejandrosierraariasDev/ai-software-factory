@@ -13,6 +13,7 @@ import contextlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -56,8 +57,7 @@ def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = Non
                         _skipped(item, f"falta {script.relative_to(work)}")
                         return None
                     try:
-                        done = subprocess.run(["bash", str(script)], cwd=work, env=env, timeout=timeout_s,
-                                              capture_output=True, check=False)  # fmt: skip
+                        done = _phase(script, work, env, timeout_s)
                     except subprocess.TimeoutExpired:
                         _skipped(item, f"{phase} ({stack}) superó {timeout_s // 60} min")
                         # PART-1 (0.145.0): lo ya medido (lint, complejidad…) vale; si algo falla, se dice
@@ -72,6 +72,29 @@ def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = Non
         except (subprocess.SubprocessError, OSError, ValueError, KeyError, SystemExit) as exc:
             _skipped(item, f"{type(exc).__name__}: {exc}"[:300])
             return None
+
+
+def _phase(
+    script: Path, work: Path, env: dict[str, str], timeout_s: int
+) -> subprocess.CompletedProcess[bytes]:
+    """Ejecuta una fase. KEEP-1 (0.146.0): al pasarse de tiempo se le pide parar (SIGTERM a todo su grupo)
+    en vez de matarla: así su `trap EXIT` guarda lo ya medido (cobertura antes de la mutación) y PART-1 lo
+    juzga. Si no para en 2 min, se mata."""
+    proc = subprocess.Popen(["bash", str(script)], cwd=work, env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, start_new_session=True)  # fmt: skip
+    try:
+        out, err = proc.communicate(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGTERM)
+        try:
+            proc.communicate(timeout=120)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            proc.communicate()
+        raise
+    return subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
 
 
 def _judge(work: Path, logs: list[str]) -> tuple[str, ...]:

@@ -285,3 +285,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Una PR con conflictos no espera la CI (0.144.0, WAIT-1).** Se trae dev y se entrega otra vez.
 
 **La prueba previa cortada aprovecha lo medido (0.145.0, PART-1).** No se repite al entregar el mismo código; límite de 30 min por fase.
+
+**La fase cortada guarda lo medido (0.146.0, KEEP-1).** Se le pide parar antes de matarla.
