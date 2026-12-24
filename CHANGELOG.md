@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.150.0 — El aviso de marca nueva dice cuáles se parecen
+FACT-73 se bloqueó porque el QE usó en sus pruebas la marca «ocupados-detalle», y la app tiene «grafico-ocupados-detalle». Al corregir pruebas el código no cambia y no puede pedir marcas nuevas (LOCATE-1). El aviso solo decía que era nueva, y el QE volvió a fallar.
+- **MARK-HINT-1:** el aviso propone las marcas existentes que más se parecen (hasta 3).
+- Prueba: `test_a_new_mark_while_fixing_tests_names_the_existing_ones_that_look_alike`.
+
 ## 0.149.0 — Cualquier rechazo de unión con la rama atrasada es un choque
 FACT-69 pasó la CI, pero FACT-63 entró en dev mientras tanto. GitHub rechazó la unión con un mensaje nuevo, «is not mergeable: the merge commit cannot be cleanly created», y la parte se bloqueó por «error interno». Es la tercera vez con un mensaje distinto para lo mismo: PAR-3 (0.98.0) y MERGE-CONFLICT-1 (0.134.0) ya lo habían arreglado con su propio mensaje.
 - **MERGE-CONFLICT-2:** se añaden los dos mensajes nuevos. Además, como comprobación general, tras cualquier unión rechazada se pregunta a GitHub si la rama va por detrás o choca con dev (3 lecturas, porque tarda en recalcularlo). Si es así, se trae dev y se entrega otra vez, sin depender del mensaje.

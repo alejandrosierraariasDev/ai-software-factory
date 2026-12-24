@@ -1254,6 +1254,7 @@ class Factory:
         if fixing:  # al corregir pruebas el código no cambia: no puede pedir marcas que aún no existen
             problems += [f"{NEW_MARK} «{h}» es nueva: al corregir tus pruebas el código no cambia, así que "
                          "solo puedes usar las marcas que ya tenías, el papel accesible o el texto visible"
+                         + _closest(h, before)
                          for h in sorted(hooks - before)]  # fmt: skip
         return problems
 
@@ -2623,3 +2624,13 @@ ENV_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,60}")
 
 def contract_json(c: Contract | BaseModel) -> str:
     return c.model_dump_json(indent=2)
+
+
+def _closest(mark: str, existing: set[str]) -> str:
+    """MARK-HINT-1 (0.150.0): FACT-73 usó «ocupados-detalle» y la app tiene «grafico-ocupados-detalle»; el
+    aviso solo decía que era nueva y el QE falló otra vez. Ahora dice cuáles se parecen."""
+    import difflib
+
+    near = difflib.get_close_matches(mark, sorted(existing), n=3, cutoff=0.6)
+    near += [m for m in sorted(existing) if mark in m and m not in near][: 3 - len(near)]
+    return f". ¿Querías decir {', '.join(f'«{m}»' for m in near)}?" if near else ""
