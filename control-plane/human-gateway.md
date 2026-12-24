@@ -277,3 +277,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **La CI en rojo dice qué prueba falla (0.140.0, E2E-1).**
 
 **Sin prueba en la app, el QE la añade antes de entregar (0.141.0, ACCEPT-6).**
+
+**Borrar una carpeta temporal nunca bloquea una parte (0.142.0, TEMP-1).**

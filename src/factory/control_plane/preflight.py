@@ -33,7 +33,7 @@ def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = Non
     Con `sha` (PRE-2), se prueba ese commit aunque la rama siga avanzando mientras tanto."""
     if not all((repo / p).is_file() for p in ("qa/stack.json", "qa/gates.json")):
         return None
-    with tempfile.TemporaryDirectory(prefix="preflight-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="preflight-", ignore_cleanup_errors=True) as tmp:
         work = Path(tmp) / "repo"
         try:
             subprocess.run(["git", "clone", "-q", str(repo), str(work)], check=True, timeout=300)
