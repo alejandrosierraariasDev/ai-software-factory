@@ -104,6 +104,8 @@ def verify_submission(
         )
 
     real = git.changed_files(repo, p.base_sha, p.commit_sha)
+    mine = git.authored_paths(repo, p.base_sha, p.commit_sha)  # CLAIM-2: sin lo que llega de dev
+    real = {k: c for k, c in real.items() if k in mine}
     declared = {f.path: f.change for f in p.files_changed}
 
     # 1. files_changed == git diff. El tipo (add/modify) lo sabe git: equivocarlo no es mentir sobre lo
@@ -150,7 +152,7 @@ def verify_submission(
             )
 
     # 3. tests desactivados o debilitados sin declarar
-    lines = git.changed_lines(repo, p.base_sha, p.commit_sha)
+    lines = {k: fl for k, fl in git.changed_lines(repo, p.base_sha, p.commit_sha).items() if k in mine}
     touched = {t.test.split("::")[0] for t in p.tests_skipped_or_modified}
     suspicious: list[str] = []
     for path, fl in lines.items():

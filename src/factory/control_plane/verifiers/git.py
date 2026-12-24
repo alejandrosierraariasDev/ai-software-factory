@@ -36,6 +36,22 @@ def changed_files(repo: Path, base: str, head: str) -> dict[str, str]:
     return result
 
 
+def authored_paths(repo: Path, base: str, head: str) -> set[str]:
+    """CLAIM-2 (0.151.0): rutas que tocan los commits propios de la rama en el tramo (`--first-parent`, sin
+    fusiones) que no son de la fábrica (`Factory-Role: orchestrator`). Al traer dev, lo que llega de otras
+    partes no es de quien entrega."""
+    fmt = "--format=%x00%(trailers:key=Factory-Role,valueonly)"
+    out = _git(
+        repo, "log", "--first-parent", "--no-merges", "--no-renames", fmt, "--name-only", f"{base}..{head}"
+    )
+    paths: set[str] = set()
+    for block in out.split("\x00")[1:]:
+        role, _, names = block.partition("\n")
+        if role.strip() != "orchestrator":
+            paths.update(n for n in names.splitlines() if n.strip())
+    return paths
+
+
 @dataclass(frozen=True)
 class FileLines:
     added: tuple[str, ...]
