@@ -829,3 +829,50 @@ def test_an_unstarted_part_bigger_than_the_limit_is_split_again() -> None:
     assert q.has_work()
     q.tick()  # acabados sus trozos, la vieja se cierra y lo que dependía de ella ya se construye
     assert jira.status(big) == "Finalizada" and built == ["FACT-4", "FACT-5", after]
+
+
+def test_a_blocked_part_is_unblocked_while_the_other_keeps_working(monkeypatch: Any) -> None:
+    """UNBLOCK-3 (0.148.0): el vigilante solo miraba al empezar la vuelta. Con dos partes encadenando huecos,
+    FACT-62 y FACT-63 estuvieron 4–5 h bloqueadas en vez de 10 min. Ahora el hueco libre también lo mira."""
+    import threading
+
+    from factory.control_plane import queue as queue_mod
+
+    monkeypatch.setattr(queue_mod, "REFILL_S", 0.05)
+    jira = FakeJira()
+    slow = jira.add("Gráfico (lento)", labels=(TRIAGED,), priority="Highest")
+    flaky = jira.add("Tabla (se bloquea)", labels=(TRIAGED,), priority="High")
+    events: list[tuple[str, str, dict[str, Any]]] = []
+    clock = [1_000_000.0]
+    blocked: dict[str, float] = {}
+    retried = threading.Event()
+    q, _ = _queue(jira, [])
+
+    def event(k: str, kind: str, data: dict[str, Any]) -> None:
+        events.append((k, kind, data))
+        if kind == "build_escalated":
+            blocked[k] = clock[0]
+            clock[0] += queue_mod.STUCK_S + 60  # pasan los 10 min mientras la lenta sigue
+
+    tries: list[str] = []
+
+    def run_item(key: str, sources: dict[str, str]) -> str:
+        if key == slow:
+            assert retried.wait(5), "la bloqueada esperó a que acabara la otra parte"
+            return "released"
+        tries.append(key)
+        if len(tries) == 1:
+            return "escalated"
+        retried.set()
+        return "released"
+
+    q.event, q.run_item, q.parallel = event, run_item, 2
+    q.now = lambda: clock[0]
+    q.blocked_at = lambda k: blocked.get(k)
+    q.escalated_version = lambda k: q.version if k in blocked else None
+    q.auto_unblocks = lambda k, v: sum(1 for kk, kind, d in events if kk == k and kind == "auto_unblock")
+    q.diagnose = lambda k: "EX-10"
+    q.tick()
+    assert (
+        tries == [flaky, flaky] and jira.status(flaky) == "Finalizada" and jira.status(slow) == "Finalizada"
+    )
