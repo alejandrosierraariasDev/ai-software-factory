@@ -218,6 +218,7 @@ class Factory:
     preflight_run: Callable[..., tuple[str, ...] | None] | None = None  # por defecto, preflight.run
     early: dict[str, Any] = field(default_factory=dict, repr=False)  # sha → Future con su resultado
     green_sha: str = ""  # la última entrega cuya prueba previa salió en verde
+    cut_sha: str = ""  # PART-1 (0.145.0): la última entrega cuya prueba previa se cortó sin hallar nada
 
     @property
     def pub(self) -> Publisher:
@@ -1885,6 +1886,10 @@ class Factory:
         )
         if self.config.preflight and self._code_unchanged_since_green():  # PRE-2: ya pasó con este código
             self._event("preflight", "orchestrator", ran=False, failures=[], reused=self.green_sha)
+        elif self.config.preflight and self._code_unchanged_since(self.cut_sha):  # PART-1: se cortaría igual
+            self._event(
+                "preflight", "orchestrator", ran=False, failures=[], skipped="ya se cortó con este código"
+            )
         elif self.config.preflight:  # PRE-1: lo que más tumba la CI, antes de abrir la PR
             from factory.control_plane import preflight
 
@@ -2123,6 +2128,8 @@ class Factory:
         self._preflight_runs(found, str(sha or ""))
         if found == ():
             self.green_sha = str(sha)
+        if found is None and sha:  # PART-1: al entregar este mismo código no se espera otra vez el corte
+            self.cut_sha = str(sha)
         return tuple(found or ())
 
     def _new_version_since_blocked(self) -> bool:
@@ -2145,11 +2152,15 @@ class Factory:
 
     def _code_unchanged_since_green(self) -> bool:
         """¿Desde la entrega que pasó la prueba previa solo cambió la evidencia de la fábrica?"""
-        if not self.green_sha:
+        return self._code_unchanged_since(self.green_sha)
+
+    def _code_unchanged_since(self, sha: str) -> bool:
+        """¿Desde `sha` solo cambió la evidencia de la fábrica?"""
+        if not sha:
             return False
         try:
             self.workspace._git(  # noqa: SLF001
-                "diff", "--quiet", self.green_sha, "HEAD", "--", ".", ":(exclude)qa/evidence"
+                "diff", "--quiet", sha, "HEAD", "--", ".", ":(exclude)qa/evidence"
             )
         except Exception:  # noqa: BLE001 - hay cambios (o no se puede saber): se repite la prueba
             return False

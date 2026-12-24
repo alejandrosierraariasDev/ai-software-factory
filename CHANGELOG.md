@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.145.0 — La prueba previa cortada aprovecha lo que ya midió
+Con la 0.143.0, el registro ya dice por qué no se pudo hacer la prueba previa. En la vuelta del 24-12 por la tarde se cortaron las 11, todas en la mutación (F2) y aun con 45 min. Al cortarse se tiraba también lo que F1 ya había medido. Así, los 19 avisos de lint de FACT-69 llegaron a la CI. Encima, al entregar se lanzaba otra vez sobre el mismo código, y el PO y la entrega esperaban ese corte.
+- **PART-1:** si F2 se pasa de tiempo, se juzga lo ya medido (lint, complejidad, duplicación…). Si algo falla, vuelve al equipo como cualquier fallo de la prueba previa. Si nada falla, decide la CI (no cuenta como verde).
+- Al entregar no se repite una prueba previa que ya se cortó con ese mismo código (evento `preflight`, `skipped`).
+- El límite por fase pasa de 45 a 30 min: las que terminan lo hacen en 15–25 min.
+- Pruebas: `test_a_preflight_that_cannot_finish_says_why` (ampliada) y `test_a_preflight_cut_short_is_not_waited_for_again_at_delivery`.
+
 ## 0.144.0 — Una PR con conflictos no espera una CI que no llega
 FACT-69 tenía el visto bueno del PO, pero FACT-62 entró en dev justo antes y su PR quedó en conflicto. GitHub no lanza la CI de una PR con conflictos, y la fábrica la esperó hasta el límite de una hora para luego darla por fallida. La 0.134.0 ya trataba el conflicto como «dev avanzó», pero solo después de la CI.
 - **WAIT-1:** mientras espera la CI, si la PR no tiene ninguna comprobación y GitHub dice que choca con dev (`DIRTY`), la fábrica deja de esperar. Trae dev y vuelve a entregar, como con PAR-3.
