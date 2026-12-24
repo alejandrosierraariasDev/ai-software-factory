@@ -561,14 +561,19 @@ class WorkQueue:
             for key in keys:
                 start(key)
             while running:
-                done, _ = wait(running, return_when=FIRST_COMPLETED)
+                # UNBLOCK-3 (0.148.0): se despierta también cada REFILL_S para mirar las bloqueadas con un
+                # hueco libre, sin esperar a que acabe la otra parte
+                done, _ = wait(running, timeout=REFILL_S, return_when=FIRST_COMPLETED)
                 for f in done:
                     self.slots.pop(running.pop(f), None)
                     if (exc := f.exception()) is not None:
                         stops.append(exc)
                     else:
                         results.append(f.result())
-                if not stops:  # PAR-2: el hueco libre coge la siguiente parte lista
+                if not stops and len(running) < self.parallel:  # PAR-2: el hueco libre coge la siguiente
+                    # UNBLOCK-3: el vigilante también mira aquí. Antes solo lo hacía al empezar la vuelta: con
+                    # dos partes encadenando huecos, FACT-62 y FACT-63 esperaron 4–5 h y no 10 min.
+                    seen.difference_update(set(self.retry_on_new_version()) - set(running.values()))
                     for key in self._partners(frozenset(seen), self.parallel - len(running)):
                         seen.add(key)
                         self.log(f"en paralelo, se suma: {key}")
@@ -659,6 +664,7 @@ class WorkQueue:
 MAX_HOPS = 20
 SUBTASK = "Subtarea"
 STUCK_S = 10 * 60  # vigilante: >10 min bloqueado (LIGHT-4, 0.108.0; 30 min desde UNBLOCK-2, antes 2 h)
+REFILL_S = 120  # UNBLOCK-3: cada cuánto mira un hueco libre si hay algo que coger
 MAX_AUTO_UNBLOCKS = 2  # desbloqueos automáticos por historia y versión de la fábrica
 PAUSES_NOTE = "sin contar pausas por cupo de Claude ni esperas entre vueltas"
 

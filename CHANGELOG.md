@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.148.0 — Una parte bloqueada se reanuda aunque la otra siga trabajando
+El vigilante reanuda a los 10 min una parte bloqueada (LIGHT-4, 0.108.0), pero solo miraba al empezar cada vuelta de la cola. Con dos partes a la vez, cada hueco libre cogía la siguiente parte lista sin mirar las bloqueadas (PAR-2). Así, la vuelta duraba horas y FACT-62 y FACT-63 estuvieron 4–5 h bloqueadas en vez de 10 min. En las últimas 8 tareas, el 18 % del tiempo fue espera bloqueada.
+- **UNBLOCK-3:** al llenar un hueco libre, el vigilante revisa también las bloqueadas. Un hueco vacío se despierta cada 2 min (`REFILL_S`) para mirar, sin esperar a que acabe la otra parte. El límite de 2 desbloqueos por versión no cambia.
+- Prueba: `test_a_blocked_part_is_unblocked_while_the_other_keeps_working`.
+
 ## 0.147.0 — Sin máquinas dormidas en GitHub
 En diciembre se gastaron unos 31 000 min de Actions. Unos 4 100 fueron del despertador (WAKE-1, 0.53.0), que ocupaba una máquina dormida hasta 5 h 40 min para lanzar la siguiente vuelta. Una máquina que espera se cobra igual que una que trabaja.
 - **COST-1:** se quita `despertador.yml` y el paso que lo lanzaba. El cron de cada 15 min ya mira la cola, y con ella el cupo renovado y las historias bloqueadas que cumplen su espera. Avisa hasta 15 min más tarde, sin máquina dormida.
