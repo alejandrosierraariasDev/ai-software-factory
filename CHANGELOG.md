@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.151.0 — Lo que llega de dev no es de quien entrega
+FACT-70 trajo dev, que ya incluía FACT-63, y la entrega siguiente del Arquitecto se rechazó por «false_claim». Los ficheros de FACT-63 salían «sin declarar»: la comprobación contaba todo lo cambiado desde el punto de partida, también lo que trajo la fusión y lo que escribió la fábrica. La parte se bloqueó.
+- **CLAIM-2:** la comprobación de la entrega (ficheros, rutas, pruebas debilitadas y dependencias) solo cuenta los commits propios de la rama (`--first-parent`, sin fusiones) que no son de la fábrica (`Factory-Role: orchestrator`). Lo que escribe quien entrega se sigue exigiendo igual.
+- Prueba: `test_what_arrives_from_dev_is_not_claimed_by_whoever_delivers`.
+
 ## 0.150.0 — El aviso de marca nueva dice cuáles se parecen
 FACT-73 se bloqueó porque el QE usó en sus pruebas la marca «ocupados-detalle», y la app tiene «grafico-ocupados-detalle». Al corregir pruebas el código no cambia y no puede pedir marcas nuevas (LOCATE-1). El aviso solo decía que era nueva, y el QE volvió a fallar.
 - **MARK-HINT-1:** el aviso propone las marcas existentes que más se parecen (hasta 3).
