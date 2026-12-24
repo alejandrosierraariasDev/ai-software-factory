@@ -86,6 +86,32 @@ def test_preflight_tests_the_exact_commit_even_if_the_branch_moved_on(tmp_path: 
     assert preflight.run(repo, "X-1", sha=shas[1]) == preflight.run(repo, "X-1") == ()
 
 
+def test_a_preflight_that_cannot_finish_says_why(tmp_path: Path) -> None:
+    """TIME-2 (0.143.0): en FACT-62, 67 y 72 la prueba previa se cortó 14 veces a los 25 min, en silencio, y
+    la CI tuvo que cazar lo que ella debía. Ahora el límite es de 45 min y, si no se puede hacer, dice por qué
+    (qué fase y si se pasó de tiempo o salió con error)."""
+    import subprocess
+
+    assert preflight.TIMEOUT_S >= 45 * 60
+    repo = tmp_path / "repo"
+    (repo / "qa" / "phases" / "py").mkdir(parents=True)
+    (repo / "qa" / "stack.json").write_text(json.dumps({"stacks": ["py"]}))
+    (repo / "qa" / "gates.json").write_text(json.dumps(PLAN))
+    (repo / "qa" / "phases" / "py" / "F1.sh").write_text("true\n")
+    (repo / "qa" / "phases" / "py" / "F2.sh").write_text("sleep 5\n")
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m",
+                    "x"], check=True)  # fmt: skip
+    assert preflight.run(repo, "X-1", timeout_s=1) is None
+    assert "F2 (py) superó" in preflight.LAST_SKIP.pop("X-1")
+    (repo / "qa" / "phases" / "py" / "F2.sh").write_text("echo se rompe la fase; exit 3\n")
+    who = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "-C", str(repo), *who, "commit", "-qam", "y"], check=True)
+    assert preflight.run(repo, "X-1") is None
+    assert "F2 (py) salió con 3: se rompe la fase" in preflight.LAST_SKIP.pop("X-1")
+
+
 def test_preflight_says_exactly_what_to_fix_so_nobody_measures_again(tmp_path: Path) -> None:
     """DETAIL-1 (0.106.0): FACT-43 bloqueada: el Arquitecto solo veía «mutación 0.989 (ref. 1.0)», volvía a
     lanzar Stryker para saber qué mutantes sobrevivían y agotaba los 30 minutos. La prueba previa ya tiene

@@ -14,6 +14,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -22,7 +23,10 @@ from factory.quality import standalone_evaluator as ev
 from factory.quality.ratchet import RATCHETS
 
 PHASES = ("F1", "F2")
-TIMEOUT_S = 1500
+# TIME-2 (0.143.0): en FACT-62, 67 y 72 la prueba previa se cortó 14 veces a los ~26 min (25 por fase): la
+# mutación ya tarda ~20 min en la CI y en la nube dos partes se reparten la máquina. Cortada, decide la CI
+# (~25 min más por vuelta) y un lint en rojo llegó hasta ella (FACT-67).
+TIMEOUT_S = 2700
 _FATE = {"Survived": "sobrevive", "NoCoverage": "sin prueba que lo cubra"}
 MAX_DETAILS = 25  # por tipo: lo justo para arreglar sin volver a medir
 _TSC = re.compile(r"^(?P<file>[^\s(]+)\((?P<line>\d+),\d+\): error (?P<msg>TS\d+: .*)$")
@@ -47,12 +51,20 @@ def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = Non
                 for phase in PHASES:
                     script = work / "qa" / "phases" / stack / f"{phase}.sh"
                     if not script.is_file():
+                        _skipped(item, f"falta {script.relative_to(work)}")
                         return None
-                    done = subprocess.run(["bash", str(script)], cwd=work, env=env, timeout=timeout_s,
-                                          capture_output=True, check=False)  # fmt: skip
-                    logs.append(done.stdout.decode(errors="replace") + done.stderr.decode(errors="replace"))
-                    if done.returncode != 0:
-                        return None  # la fase misma rompe: puede ser el entorno; que lo diga la CI
+                    try:
+                        done = subprocess.run(["bash", str(script)], cwd=work, env=env, timeout=timeout_s,
+                                              capture_output=True, check=False)  # fmt: skip
+                    except subprocess.TimeoutExpired:
+                        _skipped(item, f"{phase} ({stack}) superó {timeout_s // 60} min")
+                        return None
+                    out = done.stdout.decode(errors="replace") + done.stderr.decode(errors="replace")
+                    logs.append(out)
+                    if done.returncode != 0:  # la fase misma rompe: puede ser el entorno; que lo diga la CI
+                        tail = " | ".join(out.strip().splitlines()[-3:])[-300:]
+                        _skipped(item, f"{phase} ({stack}) salió con {done.returncode}: {tail}")
+                        return None
             metrics = ev.load_metrics(str(p) for p in sorted((work / "metrics").glob("*.json")))
             plan = json.loads((work / "qa" / "gates.json").read_text(encoding="utf-8"))
             plan["ratchets"] = [r.model_dump() for r in RATCHETS]  # MUT-1: los vigentes de la fábrica
@@ -61,10 +73,19 @@ def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = Non
                 json.loads(baseline_file.read_text(encoding="utf-8")) if baseline_file.is_file() else {}
             )
             found = details(work / "reports", work)
-        except (subprocess.SubprocessError, OSError, ValueError, KeyError, SystemExit):
+        except (subprocess.SubprocessError, OSError, ValueError, KeyError, SystemExit) as exc:
+            _skipped(item, f"{type(exc).__name__}: {exc}"[:300])
             return None
     return annotate(failures(plan, metrics, baseline), found) + unmeasured("\n".join(logs), metrics)
 
+
+def _skipped(item: str, why: str) -> None:
+    """TIME-2 (0.143.0): una prueba previa que no se pudo hacer dice por qué (antes fallaba en silencio)."""
+    print(f"prueba previa de {item}: no se pudo hacer ({why}); decide la CI", file=sys.stderr, flush=True)
+    LAST_SKIP[item] = why
+
+
+LAST_SKIP: dict[str, str] = {}
 
 DRY_RUN_FAILED = "One or more tests failed in the initial test run"
 _ANSI = re.compile(r"\x1b\[[0-9;]*m|\^\[\[[0-9;]*m")
