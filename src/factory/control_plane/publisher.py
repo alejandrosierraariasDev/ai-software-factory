@@ -67,8 +67,11 @@ TOOL_METRICS = ("vulnerabilities_high_critical", "secrets_found", "sbom_generate
 # MERGE-CONFLICT-1 (0.134.0): en FACT-60 otra parte entró en dev mientras esperaba su CI y dejó conflictos;
 # «has merge conflicts» acababa en «error interno» y bloqueaba la parte. Es lo mismo que ir por detrás:
 # se trae dev (el Arquitecto resuelve los conflictos, SYNC-1) y se entrega otra vez.
+# MERGE-CONFLICT-2 (0.149.0): FACT-69, «is not mergeable: the merge commit cannot be cleanly created». Cada
+# mensaje nuevo bloqueaba otra vez: además de la lista, tras un merge rechazado se pregunta a GitHub si la
+# rama va por detrás o choca con dev.
 BEHIND_MESSAGES = ("required status checks are expected", "is not up to date", "Head branch was modified",
-                   "has merge conflicts")  # fmt: skip
+                   "has merge conflicts", "is not mergeable", "cannot be cleanly created")  # fmt: skip
 
 
 def tool_flake(gates: Iterable[str]) -> bool:
@@ -121,6 +124,14 @@ class GitHubPublisher:
                 return
             self.sleep(self.poll_s)
 
+    def _behind_after_refusal(self, pr: str, tries: int = 3) -> bool:
+        """MERGE-CONFLICT-2: GitHub tarda unos segundos en recalcular el estado tras moverse dev."""
+        for _ in range(tries):
+            if self.github.behind(pr):
+                return True
+            self.sleep(self.poll_s)
+        return False
+
     def deliver(self, item: str, *, head_sha: str, events: Iterable[Mapping[str, Any]]) -> DeliveryOutcome:
         head = f"feature/{item}"
         self.github.push_branch(str(self.workspace.repo), head, item=item)
@@ -156,7 +167,7 @@ class GitHubPublisher:
         try:
             self.github.merge(pr, head, "dev", head_sha=head_sha, gate_allows=True)
         except GitHubError as e:
-            if not any(m in str(e) for m in BEHIND_MESSAGES):
+            if not any(m in str(e) for m in BEHIND_MESSAGES) and not self._behind_after_refusal(pr):
                 raise
             return DeliveryOutcome("behind", detail=str(e)[:200], pr=pr)
         self._git("fetch", "--prune", "origin")
