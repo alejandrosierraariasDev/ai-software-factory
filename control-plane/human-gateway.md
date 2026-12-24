@@ -283,3 +283,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **La prueba previa no se corta en silencio (0.143.0, TIME-2).** Límite de 45 min por fase.
 
 **Una PR con conflictos no espera la CI (0.144.0, WAIT-1).** Se trae dev y se entrega otra vez.
+
+**La prueba previa cortada aprovecha lo medido (0.145.0, PART-1).** No se repite al entregar el mismo código; límite de 30 min por fase.
