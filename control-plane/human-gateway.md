@@ -279,3 +279,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Sin prueba en la app, el QE la añade antes de entregar (0.141.0, ACCEPT-6).**
 
 **Borrar una carpeta temporal nunca bloquea una parte (0.142.0, TEMP-1).**
+
+**La prueba previa no se corta en silencio (0.143.0, TIME-2).** Límite de 45 min por fase.

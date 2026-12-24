@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.143.0 — La prueba previa no se corta en silencio
+Entre el 23 y el 24-12, la prueba previa se cortó 14 veces (FACT-62, 67 y 72), siempre a los ~26 min. El límite era de 25 min por fase, y la de mutación ya tarda ~20 min en la CI; en la nube, dos partes a la vez se reparten la máquina. Cortada, decide la CI, que cuesta ~25 min más por vuelta. Así un lint en rojo de FACT-67 llegó hasta la CI. Las que terminaron tardaron entre 15 y 25 min.
+- **TIME-2:** el límite por fase pasa a 45 min.
+- Si no se puede hacer, la prueba previa dice por qué: qué fase, si se pasó de tiempo o con qué salió. Queda en el evento `preflight` (`skipped`) y en el registro de la nube. Antes fallaba en silencio.
+- Prueba: `test_a_preflight_that_cannot_finish_says_why`.
+
 ## 0.142.0 — Borrar una carpeta temporal nunca bloquea una parte
 FACT-62 (con la 0.140.0): QE y PO de acuerdo, pero al terminar la prueba previa no se pudo borrar su copia del repositorio («OSError: Directory not empty»: un proceso de las fases seguía escribiendo). La parte se bloqueó por «error interno».
 - **TEMP-1:** todas las carpetas temporales de la fábrica toleran errores al borrarse (`ignore_cleanup_errors=True`), como ya hacía la del QE: la prueba previa y el arnés de calidad.
