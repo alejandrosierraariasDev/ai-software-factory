@@ -307,3 +307,23 @@ def test_a_qe_test_that_calls_an_undefined_helper_is_caught_before_running() -> 
     assert undefined_names(fine) == []
     assert undefined_names("from helpers import *\n\n\ndef test_x():\n    anything()\n") == []
     assert undefined_names("def f():\n    global G\n    G = 1\n\n\ndef test_x():\n    assert G\n") == []
+
+
+def test_what_arrives_from_dev_is_not_claimed_by_whoever_delivers(repo: Path) -> None:
+    """CLAIM-2 (0.151.0): FACT-70 trajo dev (con FACT-63) y la entrega del Arquitecto salió «sin declarar»
+    con los ficheros de FACT-63. Lo que llega por una fusión o lo escribe la fábrica no es de quien entrega;
+    lo suyo sí se sigue exigiendo."""
+    base = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "-b", "otra")
+    _commit(repo, {"src/otra_parte.py": "z = 3\n", "tests/test_otra.py": "def test_z():\n    assert 3\n"})
+    git(repo, "checkout", "-q", "-")
+    git(repo, "merge", "-q", "--no-ff", "-m", "integra dev", "otra")
+    (repo / "qa").mkdir(exist_ok=True)
+    (repo / "qa" / "evidencia.json").write_text("{}\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "evidencia", "--trailer", "Factory-Role: orchestrator")
+    _, head = _commit(repo, {"src/calc.py": "x = 1\n"})
+    mine = [FileChange(path="src/calc.py", change="add")]
+    assert verify_submission(_sub(base, head, mine), repo, allowed_paths=["src/calc.py"]).ok
+    _, head = _commit(repo, {"src/calc.py": "x = 2\n", "src/extra.py": "y = 2\n"})
+    assert "false_claim" in verify_submission(_sub(base, head, mine), repo).codes()
