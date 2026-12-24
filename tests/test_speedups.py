@@ -115,7 +115,16 @@ def test_a_preflight_that_cannot_finish_says_why(tmp_path: Path) -> None:
     assert preflight.run(repo, "X-1", timeout_s=1) == (
         "mutation_score_new_code: no alcanza el umbral (valor 0.5, umbral 0.9)",
     )
+    # KEEP-1 (0.146.0): la cobertura se mide en F2 antes de la mutación y la fase la guarda al salir (`trap
+    # EXIT`). Matarla de golpe la perdía; pedirle que pare la conserva.
     (repo / "qa" / "phases" / "py" / "F1.sh").write_text("true\n")
+    (repo / "qa" / "phases" / "py" / "F2.sh").write_text(
+        'trap \'echo "{\\"mutation_score_new_code\\": 0.4}" > metrics/m.json\' EXIT\nsleep 30\n'
+    )
+    subprocess.run(["git", "-C", str(repo), *who, "commit", "-qam", "trap"], check=True)
+    assert preflight.run(repo, "X-1", timeout_s=2) == (
+        "mutation_score_new_code: no alcanza el umbral (valor 0.4, umbral 0.9)",
+    )
     (repo / "qa" / "phases" / "py" / "F2.sh").write_text("echo se rompe la fase; exit 3\n")
     subprocess.run(["git", "-C", str(repo), *who, "commit", "-qam", "y"], check=True)
     assert preflight.run(repo, "X-1") is None
