@@ -92,7 +92,7 @@ def test_a_preflight_that_cannot_finish_says_why(tmp_path: Path) -> None:
     (qué fase y si se pasó de tiempo o salió con error)."""
     import subprocess
 
-    assert preflight.TIMEOUT_S >= 45 * 60
+    assert preflight.TIMEOUT_S >= 30 * 60
     repo = tmp_path / "repo"
     (repo / "qa" / "phases" / "py").mkdir(parents=True)
     (repo / "qa" / "stack.json").write_text(json.dumps({"stacks": ["py"]}))
@@ -105,8 +105,18 @@ def test_a_preflight_that_cannot_finish_says_why(tmp_path: Path) -> None:
                     "x"], check=True)  # fmt: skip
     assert preflight.run(repo, "X-1", timeout_s=1) is None
     assert "F2 (py) superó" in preflight.LAST_SKIP.pop("X-1")
-    (repo / "qa" / "phases" / "py" / "F2.sh").write_text("echo se rompe la fase; exit 3\n")
+    # PART-1 (0.145.0): FACT-69 llevó 19 avisos de lint a la CI porque la mutación (F2) se cortó y se tiraba
+    # también lo que F1 ya había medido. Ahora lo medido se juzga; si algo falla, se dice.
+    (repo / "qa" / "phases" / "py" / "F1.sh").write_text(
+        'echo "{\\"mutation_score_new_code\\": 0.5}" > metrics/m.json\n'
+    )
     who = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "-C", str(repo), *who, "commit", "-qam", "f1"], check=True)
+    assert preflight.run(repo, "X-1", timeout_s=1) == (
+        "mutation_score_new_code: no alcanza el umbral (valor 0.5, umbral 0.9)",
+    )
+    (repo / "qa" / "phases" / "py" / "F1.sh").write_text("true\n")
+    (repo / "qa" / "phases" / "py" / "F2.sh").write_text("echo se rompe la fase; exit 3\n")
     subprocess.run(["git", "-C", str(repo), *who, "commit", "-qam", "y"], check=True)
     assert preflight.run(repo, "X-1") is None
     assert "F2 (py) salió con 3: se rompe la fase" in preflight.LAST_SKIP.pop("X-1")

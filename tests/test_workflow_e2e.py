@@ -1580,3 +1580,23 @@ def test_a_qe_test_that_never_ran_goes_back_to_the_qe_not_the_developer(repo: Pa
     assert final["status"] == "merged", final.get("escalation_reason")
     assert [c.role for c in runner.calls].count("developer") == 1
     assert "NO SE EJECUTARON" in seen[0] and "TC-CALC-2" in seen[0]
+
+
+def test_a_preflight_cut_short_is_not_waited_for_again_at_delivery(repo: Path, tmp_path: Path) -> None:
+    """PART-1 (0.145.0): en la nube, la prueba previa de FACT-64, 65, 69 y 70 se cortó 11 veces en la
+    mutación. Al entregar se lanzaba otra vez sobre el mismo código y la entrega esperaba otros 45 min para
+    cortarse igual. Si ya se cortó con este código, decide la CI sin esperar."""
+    checked: list[str] = []
+
+    def preflight_run(repo_: Path, item: str, sha: str | None = None) -> tuple[str, ...] | None:
+        checked.append(str(sha))
+        return None
+
+    script = base_script() | {"developer": [developer(GOOD_CODE)], "qe_verifier": [PASS]}
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    f = Factory(FakeRunner(script), Registry(), ws, SliceConfig(item="CALC-1", preflight=True),
+                preflight_run=preflight_run)  # fmt: skip
+    assert f.run()["status"] == "merged"
+    assert len(checked) == 1
+    events = [e for e in f.registry.events("CALC-1") if e["kind"] == "preflight"]
+    assert events[-1]["data"]["skipped"] == "ya se cortó con este código"

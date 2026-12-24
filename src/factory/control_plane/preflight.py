@@ -26,7 +26,9 @@ PHASES = ("F1", "F2")
 # TIME-2 (0.143.0): en FACT-62, 67 y 72 la prueba previa se cortó 14 veces a los ~26 min (25 por fase): la
 # mutación ya tarda ~20 min en la CI y en la nube dos partes se reparten la máquina. Cortada, decide la CI
 # (~25 min más por vuelta) y un lint en rojo llegó hasta ella (FACT-67).
-TIMEOUT_S = 2700
+# PART-1 (0.145.0): con 45 min, las 11 de la vuelta del 24-12 por la tarde se cortaron igual en la mutación,
+# y el PO esperaba ese corte. Las que terminan lo hacen en 15–25 min; cortada, F1 se juzga igual.
+TIMEOUT_S = 1800
 _FATE = {"Survived": "sobrevive", "NoCoverage": "sin prueba que lo cubra"}
 MAX_DETAILS = 25  # por tipo: lo justo para arreglar sin volver a medir
 _TSC = re.compile(r"^(?P<file>[^\s(]+)\((?P<line>\d+),\d+\): error (?P<msg>TS\d+: .*)$")
@@ -58,24 +60,28 @@ def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = Non
                                               capture_output=True, check=False)  # fmt: skip
                     except subprocess.TimeoutExpired:
                         _skipped(item, f"{phase} ({stack}) superó {timeout_s // 60} min")
-                        return None
+                        # PART-1 (0.145.0): lo ya medido (lint, complejidad…) vale; si algo falla, se dice
+                        return _judge(work, logs) or None
                     out = done.stdout.decode(errors="replace") + done.stderr.decode(errors="replace")
                     logs.append(out)
                     if done.returncode != 0:  # la fase misma rompe: puede ser el entorno; que lo diga la CI
                         tail = " | ".join(out.strip().splitlines()[-3:])[-300:]
                         _skipped(item, f"{phase} ({stack}) salió con {done.returncode}: {tail}")
                         return None
-            metrics = ev.load_metrics(str(p) for p in sorted((work / "metrics").glob("*.json")))
-            plan = json.loads((work / "qa" / "gates.json").read_text(encoding="utf-8"))
-            plan["ratchets"] = [r.model_dump() for r in RATCHETS]  # MUT-1: los vigentes de la fábrica
-            baseline_file = work / "qa" / "baseline.json"
-            baseline = (
-                json.loads(baseline_file.read_text(encoding="utf-8")) if baseline_file.is_file() else {}
-            )
-            found = details(work / "reports", work)
+            return _judge(work, logs)
         except (subprocess.SubprocessError, OSError, ValueError, KeyError, SystemExit) as exc:
             _skipped(item, f"{type(exc).__name__}: {exc}"[:300])
             return None
+
+
+def _judge(work: Path, logs: list[str]) -> tuple[str, ...]:
+    """Las gates que fallan con lo medido hasta ahora (solo se juzga lo que se midió)."""
+    metrics = ev.load_metrics(str(p) for p in sorted((work / "metrics").glob("*.json")))
+    plan = json.loads((work / "qa" / "gates.json").read_text(encoding="utf-8"))
+    plan["ratchets"] = [r.model_dump() for r in RATCHETS]  # MUT-1: los vigentes de la fábrica
+    baseline_file = work / "qa" / "baseline.json"
+    baseline = json.loads(baseline_file.read_text(encoding="utf-8")) if baseline_file.is_file() else {}
+    found = details(work / "reports", work)
     return annotate(failures(plan, metrics, baseline), found) + unmeasured("\n".join(logs), metrics)
 
 
