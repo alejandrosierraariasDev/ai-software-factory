@@ -297,3 +297,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **El aviso de marca nueva propone las parecidas (0.150.0, MARK-HINT-1).**
 
 **Lo que llega de dev no es de quien entrega (0.151.0, CLAIM-2).**
+
+**Los ficheros de la fábrica no bloquean al traer dev (0.152.0, MERGE-UNION-1).**
