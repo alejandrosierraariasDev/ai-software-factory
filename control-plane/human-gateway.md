@@ -291,3 +291,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Sin máquinas dormidas (0.147.0, COST-1).** Sin despertador: lo despierta el cron de cada 15 min.
 
 **Desbloqueo sin esperar a la otra parte (0.148.0, UNBLOCK-3).** El hueco libre mira las bloqueadas cada 2 min.
+
+**Cualquier rechazo de unión con la rama atrasada es un choque (0.149.0, MERGE-CONFLICT-2).**
