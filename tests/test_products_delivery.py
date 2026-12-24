@@ -902,8 +902,16 @@ def test_another_part_entering_dev_during_the_ci_brings_dev_and_delivers_again(
 
             raise GitHubError("GraphQL: Pull Request has merge conflicts (mergePullRequest)")
 
+    class NoCi(FakeGitHub):  # WAIT-1 (0.144.0): FACT-69, una hora esperando una CI que GitHub no lanza
+        def checks(self, pr: str) -> list[dict[str, str]]:
+            self.polls = getattr(self, "polls", 0) + 1
+            return []
+
+        def conflicted(self, pr: str) -> bool:
+            return True
+
     green = [{"name": "gates de entrada en pre (dev)", "bucket": "pass", "link": ""}]
-    for n, gh_class in enumerate((Behind, Refused, Conflicted)):
+    for n, gh_class in enumerate((Behind, Refused, Conflicted, NoCi)):
         origin = tmp_path / f"origin{n}.git"
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
         clone = tmp_path / f"clone{n}"
@@ -920,3 +928,4 @@ def test_another_part_entering_dev_during_the_ci_brings_dev_and_delivers_again(
         head = ws.commit_all(role="developer", item="X-1", message="a", session_id="s", model=None)
         out = publisher.deliver("X-1", head_sha=head, events=[])
         assert out.status == "behind" and gh.merged == []
+        assert getattr(gh, "polls", 1) == 1  # con conflictos no se espera a la CI

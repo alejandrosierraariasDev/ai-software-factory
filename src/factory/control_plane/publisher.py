@@ -93,7 +93,7 @@ class GitHubPublisher:
         self._git("checkout", "-B", "dev", "origin/dev")
         return self.workspace.start_feature(item, base="origin/dev")
 
-    def _wait(self, pr: str, head_sha: str | None = None) -> list[dict[str, str]]:
+    def _wait(self, pr: str, head_sha: str | None = None) -> list[dict[str, str]] | None:
         """Checks de la PR cuando acaban (GIT-4, 0.42.6): del commit subido y con la misma lista en dos
         lecturas seguidas. Al empezar una CI, GitHub enseña solo los trabajos rápidos ya en verde; los que
         dependen de ellos aún no existen."""
@@ -101,6 +101,9 @@ class GitHubPublisher:
         while True:
             fresh = head_sha is None or self.github.pr_head(pr) == head_sha
             checks = self.github.checks(pr) if fresh else []
+            conflicted = getattr(self.github, "conflicted", None)
+            if fresh and not checks and conflicted and conflicted(pr):
+                return None  # WAIT-1: con conflictos no hay CI; esperarla era perder una hora (FACT-69)
             done = bool(checks) and all(c["bucket"] not in ("pending", "") for c in checks)
             names = sorted(c["name"] for c in checks) if done else None
             if done and names == last:
@@ -124,12 +127,14 @@ class GitHubPublisher:
         body = pr_body(item, "Entrega del item por la fábrica.", events)
         pr = self.github.find_pr(head, "dev") or self.github.open_pr(head, "dev", f"{item}: entrega", body)
         checks = self._wait(pr, head_sha)
+        if checks is None:
+            return DeliveryOutcome("behind", detail="la rama choca con dev y GitHub no lanza su CI", pr=pr)
         failed = [c for c in checks if c["bucket"] not in ("pass", "skipping")]
         gates = self.github.failed_gates(failed) if failed else []
         if failed and tool_flake(gates):  # CI-RETRY-1: una herramienta no pudo medir; se relanza una vez
             self.github.rerun_failed(pr, failed)
             self._restarted(pr)
-            checks = self._wait(pr, head_sha)
+            checks = self._wait(pr, head_sha) or []
             failed = [c for c in checks if c["bucket"] not in ("pass", "skipping")]
             gates = self.github.failed_gates(failed) if failed else []
         if failed:
