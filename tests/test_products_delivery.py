@@ -947,3 +947,37 @@ def test_another_part_entering_dev_during_the_ci_brings_dev_and_delivers_again(
         out = publisher.deliver("X-1", head_sha=head, events=[])
         assert out.status == "behind" and gh.merged == []
         assert getattr(gh, "polls", 1) == 1  # con conflictos no se espera a la CI
+
+
+def test_factory_files_that_clash_with_dev_are_resolved_by_the_factory(tmp_path: Path) -> None:
+    """MERGE-UNION-1 (0.152.0): FACT-69 se bloqueó con «SYNC-1: no se pudo resolver el conflicto con dev en
+    qa/lecciones-developer.md»: dos partes añadieron a la vez su lección al final. Es de la fábrica (el
+    Arquitecto no puede tocarlo): se conservan las lecciones de los dos lados. La evidencia, la de la rama."""
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", str(origin), str(clone)], check=True, capture_output=True)
+    who = ["-c", "user.name=t", "-c", "user.email=t@x"]
+    lessons, evidence = clone / "qa" / "lecciones-developer.md", clone / "qa" / "evidence" / "X-1.json"
+    evidence.parent.mkdir(parents=True)
+    lessons.write_text("# Lecciones\n")
+    evidence.write_text("{}\n")
+    git(clone, "add", "-A")
+    git(clone, *who, "commit", "-q", "-m", "init")
+    git(clone, "push", "-q", "origin", "HEAD:main", "HEAD:dev")
+    git(clone, "checkout", "-q", "-b", "feature/X-1")
+    lessons.write_text("# Lecciones\n- X-1: cierra los servidores\n")
+    evidence.write_text('{"item": "X-1"}\n')
+    git(clone, *who, "commit", "-qam", "x1")
+    git(clone, "checkout", "-q", "dev")
+    lessons.write_text("# Lecciones\n- X-2: espera a la red\n")
+    evidence.write_text('{"item": "X-2"}\n')
+    git(clone, *who, "commit", "-qam", "x2")
+    git(clone, "push", "-q", "origin", "dev")
+    git(clone, "checkout", "-q", "feature/X-1")
+    ws = GitWorkspace(clone, tmp_path / "h", {})
+    assert ws.integrate("origin/dev", item="X-1") == []
+    text = lessons.read_text()
+    assert "X-1: cierra los servidores" in text and "X-2: espera a la red" in text and "<<<<<<<" not in text
+    assert evidence.read_text() == '{"item": "X-1"}\n'
+    git(clone, "merge-base", "--is-ancestor", "origin/dev", "HEAD")  # la fusión quedó hecha
