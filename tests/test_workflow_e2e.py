@@ -1600,3 +1600,14 @@ def test_a_preflight_cut_short_is_not_waited_for_again_at_delivery(repo: Path, t
     assert len(checked) == 1
     events = [e for e in f.registry.events("CALC-1") if e["kind"] == "preflight"]
     assert events[-1]["data"]["skipped"] == "ya se cortó con este código"
+
+
+def test_a_new_mark_while_fixing_tests_names_the_existing_ones_that_look_alike() -> None:
+    """MARK-HINT-1 (0.150.0): FACT-73 se bloqueó porque el QE usó «ocupados-detalle» y la app tiene
+    «grafico-ocupados-detalle». El aviso solo decía que era nueva; ahora dice cuáles se parecen."""
+    from factory.control_plane.workflow import _closest
+
+    existing = {"grafico-ocupados-detalle", "grafico-ocupados-detalle-trimestre", "tabla-ipc"}
+    assert "«grafico-ocupados-detalle»" in _closest("ocupados-detalle", existing)
+    assert "tabla-ipc" not in _closest("ocupados-detalle", existing)
+    assert _closest("nada-que-ver", {"tabla-ipc"}) == ""
