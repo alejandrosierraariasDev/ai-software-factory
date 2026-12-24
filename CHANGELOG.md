@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.149.0 — Cualquier rechazo de unión con la rama atrasada es un choque
+FACT-69 pasó la CI, pero FACT-63 entró en dev mientras tanto. GitHub rechazó la unión con un mensaje nuevo, «is not mergeable: the merge commit cannot be cleanly created», y la parte se bloqueó por «error interno». Es la tercera vez con un mensaje distinto para lo mismo: PAR-3 (0.98.0) y MERGE-CONFLICT-1 (0.134.0) ya lo habían arreglado con su propio mensaje.
+- **MERGE-CONFLICT-2:** se añaden los dos mensajes nuevos. Además, como comprobación general, tras cualquier unión rechazada se pregunta a GitHub si la rama va por detrás o choca con dev (3 lecturas, porque tarda en recalcularlo). Si es así, se trae dev y se entrega otra vez, sin depender del mensaje.
+- Prueba: `test_another_part_entering_dev_during_the_ci_brings_dev_and_delivers_again`, con los casos `Unmergeable` y `NewWording` (un mensaje desconocido).
+
 ## 0.148.0 — Una parte bloqueada se reanuda aunque la otra siga trabajando
 El vigilante reanuda a los 10 min una parte bloqueada (LIGHT-4, 0.108.0), pero solo miraba al empezar cada vuelta de la cola. Con dos partes a la vez, cada hueco libre cogía la siguiente parte lista sin mirar las bloqueadas (PAR-2). Así, la vuelta duraba horas y FACT-62 y FACT-63 estuvieron 4–5 h bloqueadas en vez de 10 min. En las últimas 8 tareas, el 18 % del tiempo fue espera bloqueada.
 - **UNBLOCK-3:** al llenar un hueco libre, el vigilante revisa también las bloqueadas. Un hueco vacío se despierta cada 2 min (`REFILL_S`) para mirar, sin esperar a que acabe la otra parte. El límite de 2 desbloqueos por versión no cambia.

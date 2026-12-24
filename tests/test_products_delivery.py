@@ -902,6 +902,24 @@ def test_another_part_entering_dev_during_the_ci_brings_dev_and_delivers_again(
 
             raise GitHubError("GraphQL: Pull Request has merge conflicts (mergePullRequest)")
 
+    class Unmergeable(FakeGitHub):  # MERGE-CONFLICT-2 (0.149.0): FACT-69, otro mensaje para lo mismo
+        def merge(self, pr: str, head: str, base: str, *, head_sha: str, gate_allows: bool) -> None:
+            from factory.integrations.github import GitHubError
+
+            raise GitHubError(
+                "X Pull request #64 is not mergeable: the merge commit cannot be cleanly created."
+            )
+
+    class NewWording(FakeGitHub):  # MERGE-CONFLICT-2: un mensaje que no se conoce; GitHub dice que va detrás
+        def merge(self, pr: str, head: str, base: str, *, head_sha: str, gate_allows: bool) -> None:
+            from factory.integrations.github import GitHubError
+
+            self.refused = True
+            raise GitHubError("algo que GitHub dirá mañana")
+
+        def behind(self, pr: str) -> bool:
+            return getattr(self, "refused", False)
+
     class NoCi(FakeGitHub):  # WAIT-1 (0.144.0): FACT-69, una hora esperando una CI que GitHub no lanza
         def checks(self, pr: str) -> list[dict[str, str]]:
             self.polls = getattr(self, "polls", 0) + 1
@@ -911,7 +929,7 @@ def test_another_part_entering_dev_during_the_ci_brings_dev_and_delivers_again(
             return True
 
     green = [{"name": "gates de entrada en pre (dev)", "bucket": "pass", "link": ""}]
-    for n, gh_class in enumerate((Behind, Refused, Conflicted, NoCi)):
+    for n, gh_class in enumerate((Behind, Refused, Conflicted, Unmergeable, NewWording, NoCi)):
         origin = tmp_path / f"origin{n}.git"
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
         clone = tmp_path / f"clone{n}"
