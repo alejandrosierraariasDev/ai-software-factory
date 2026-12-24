@@ -1889,7 +1889,8 @@ class Factory:
             from factory.control_plane import preflight
 
             found = (self.preflight_run or preflight.run)(self.workspace.repo, self.config.item)
-            self._event("preflight", "orchestrator", ran=found is not None, failures=list(found or ()))
+            self._event("preflight", "orchestrator", ran=found is not None, failures=list(found or ()),
+                        **self._skip_reason(found))  # fmt: skip
             self._preflight_runs(found, str(state.get("head_sha") or ""))
             if found:
                 pre = DeliveryOutcome(
@@ -2100,6 +2101,13 @@ class Factory:
         for gate in sorted(failing | {g.removeprefix("previa ") for g in before}):
             self._gate_run(f"previa {gate}", gate not in failing, sha, judge)
 
+    def _skip_reason(self, found: tuple[str, ...] | None) -> dict[str, Any]:
+        """TIME-2 (0.143.0): por qué no se pudo hacer la prueba previa, para que no falle en silencio."""
+        from factory.control_plane import preflight
+
+        why = preflight.LAST_SKIP.pop(self.config.item, "") if found is None else ""
+        return {"skipped": why} if why else {}
+
     def _early_failures(self, sha: str | None) -> tuple[str, ...]:
         """Lo que falla en la prueba previa de esta entrega (espera a que acabe); vacío si pasa o no se pudo
         hacer. Se mira una sola vez por entrega."""
@@ -2110,9 +2118,8 @@ class Factory:
             found = future.result()
         except Exception:  # noqa: BLE001 - si la prueba misma rompe, decide la CI como siempre
             found = None
-        self._event(
-            "preflight", "orchestrator", ran=found is not None, failures=list(found or ()), early=True
-        )
+        self._event("preflight", "orchestrator", ran=found is not None, failures=list(found or ()),
+                    early=True, **self._skip_reason(found))  # fmt: skip
         self._preflight_runs(found, str(sha or ""))
         if found == ():
             self.green_sha = str(sha)
