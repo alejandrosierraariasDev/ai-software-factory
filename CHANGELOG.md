@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.144.0 — Una PR con conflictos no espera una CI que no llega
+FACT-69 tenía el visto bueno del PO, pero FACT-62 entró en dev justo antes y su PR quedó en conflicto. GitHub no lanza la CI de una PR con conflictos, y la fábrica la esperó hasta el límite de una hora para luego darla por fallida. La 0.134.0 ya trataba el conflicto como «dev avanzó», pero solo después de la CI.
+- **WAIT-1:** mientras espera la CI, si la PR no tiene ninguna comprobación y GitHub dice que choca con dev (`DIRTY`), la fábrica deja de esperar. Trae dev y vuelve a entregar, como con PAR-3.
+- `GitHubGateway.conflicted()`.
+- Prueba: el caso `NoCi` en `test_another_part_entering_dev_during_the_ci_brings_dev_and_delivers_again`.
+
 ## 0.143.0 — La prueba previa no se corta en silencio
 Entre el 23 y el 24-12, la prueba previa se cortó 14 veces (FACT-62, 67 y 72), siempre a los ~26 min. El límite era de 25 min por fase, y la de mutación ya tarda ~20 min en la CI; en la nube, dos partes a la vez se reparten la máquina. Cortada, decide la CI, que cuesta ~25 min más por vuelta. Así un lint en rojo de FACT-67 llegó hasta la CI. Las que terminaron tardaron entre 15 y 25 min.
 - **TIME-2:** el límite por fase pasa a 45 min.

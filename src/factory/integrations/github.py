@@ -152,6 +152,12 @@ class GitHubGateway:
         )
         return state.strip() in ("BEHIND", "DIRTY")  # MERGE-CONFLICT-1: DIRTY = conflictos con dev
 
+    def conflicted(self, pr: str) -> bool:
+        """WAIT-1 (0.144.0): la PR choca con dev. GitHub no lanza la CI de una PR con conflictos."""
+        state = self.exec(["gh", "pr", "view", pr, "--repo", self.repo, "--json", "mergeStateStatus",
+                           "-q", ".mergeStateStatus"])  # fmt: skip
+        return state.strip() == "DIRTY"
+
     def ci_green(self, pr: str) -> bool:
         """RELEASE-12 (0.94.0): la publicación en Pages tampoco cuenta aquí, igual que al esperar la CI
         (RELEASE-9). FACT-25 tenía todas sus gates en verde y no pasaba a producción por un fallo pasajero de

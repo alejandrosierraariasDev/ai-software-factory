@@ -281,3 +281,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Borrar una carpeta temporal nunca bloquea una parte (0.142.0, TEMP-1).**
 
 **La prueba previa no se corta en silencio (0.143.0, TIME-2).** Límite de 45 min por fase.
+
+**Una PR con conflictos no espera la CI (0.144.0, WAIT-1).** Se trae dev y se entrega otra vez.
