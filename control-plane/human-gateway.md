@@ -287,3 +287,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **La prueba previa cortada aprovecha lo medido (0.145.0, PART-1).** No se repite al entregar el mismo código; límite de 30 min por fase.
 
 **La fase cortada guarda lo medido (0.146.0, KEEP-1).** Se le pide parar antes de matarla.
+
+**Sin máquinas dormidas (0.147.0, COST-1).** Sin despertador: lo despierta el cron de cada 15 min.
