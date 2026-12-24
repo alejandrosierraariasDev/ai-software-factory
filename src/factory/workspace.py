@@ -8,6 +8,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -16,6 +17,8 @@ from factory.agents.outputs import HiddenTestFile
 from factory.contracts.models import QualityStrategy, TestResult
 from factory.control_plane import identity
 from factory.quality.harness import run_hidden_tests
+
+UNION_FILES = frozenset({"qa/lecciones-developer.md"})  # MERGE-UNION-1: se suman los dos lados
 
 
 class HiddenHarness(Protocol):
@@ -208,7 +211,36 @@ class GitWorkspace:
             if not files:
                 self._git("merge", "--abort")
                 raise
-            return files
+            left = [f for f in files if not self._resolve_factory_file(f)]
+            if not left:  # MERGE-UNION-1: solo chocaban ficheros de la fábrica, ya resueltos
+                self._git("commit", "--no-edit", env=identity.git_env(orch))
+            return left
+
+    def _resolve_factory_file(self, path: str) -> bool:
+        """MERGE-UNION-1 (0.152.0): FACT-69 se bloqueó porque dos partes añadieron a la vez su lección al
+        final de qa/lecciones-developer.md; es de la fábrica y el Arquitecto no puede tocarlo. Las lecciones
+        se suman (se conservan las de los dos lados) y la evidencia de cada parte es la de esta rama."""
+        if path in UNION_FILES:
+            stages = []
+            for n in (2, 1, 3):  # nuestra, común, la de dev
+                try:
+                    stages.append(self._git("show", f":{n}:{path}") + "\n")  # _git recorta el último salto
+                except WorkspaceError:
+                    stages.append("")
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+                names = []
+                for name, text in zip(("ours", "base", "theirs"), stages, strict=True):
+                    (Path(tmp) / name).write_text(text, encoding="utf-8")
+                    names.append(str(Path(tmp) / name))
+                merged = subprocess.run(["git", "merge-file", "-p", "--union", *names], capture_output=True,
+                                        text=True, check=False).stdout  # fmt: skip
+            (self.repo / path).write_text(merged, encoding="utf-8")
+        elif path.startswith("qa/evidence/"):
+            self._git("checkout", "--ours", "--", path)
+        else:
+            return False
+        self._git("add", "--", path)
+        return True
 
     def unresolved(self, files: list[str]) -> list[str]:
         """Ficheros que aún tienen marcadores de conflicto."""

@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.152.0 — Los ficheros de la fábrica no bloquean al traer dev
+FACT-69, desbloqueada sola a los 10 min (UNBLOCK-3), chocó al traer dev en `qa/lecciones-developer.md`. Dos partes habían añadido a la vez su lección al final (ARCH-2). El fichero es de la fábrica y el Arquitecto no puede tocarlo, así que se bloqueó con «SYNC-1: no se pudo resolver el conflicto».
+- **MERGE-UNION-1:** al traer dev, la fábrica resuelve sola sus ficheros. Las lecciones se suman (`git merge-file --union`, se quedan las de los dos lados). La evidencia de cada parte (`qa/evidence/`) es la de esta rama. Si solo chocaban esos, la fusión se cierra sin llamar al Arquitecto.
+- Prueba: `test_factory_files_that_clash_with_dev_are_resolved_by_the_factory`.
+
 ## 0.151.0 — Lo que llega de dev no es de quien entrega
 FACT-70 trajo dev, que ya incluía FACT-63, y la entrega siguiente del Arquitecto se rechazó por «false_claim». Los ficheros de FACT-63 salían «sin declarar»: la comprobación contaba todo lo cambiado desde el punto de partida, también lo que trajo la fusión y lo que escribió la fábrica. La parte se bloqueó.
 - **CLAIM-2:** la comprobación de la entrega (ficheros, rutas, pruebas debilitadas y dependencias) solo cuenta los commits propios de la rama (`--first-parent`, sin fusiones) que no son de la fábrica (`Factory-Role: orchestrator`). Lo que escribe quien entrega se sigue exigiendo igual.
