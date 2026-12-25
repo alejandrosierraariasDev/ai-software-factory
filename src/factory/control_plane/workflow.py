@@ -2018,7 +2018,9 @@ class Factory:
         if left:
             self._git_abort_merge()
             reason = f"SYNC-1: no se pudo resolver el conflicto con dev en {', '.join(left)}"
-            return {"next": "escalate", "resume_at": None, "escalation_reason": reason}
+            # SYNC-3 (0.158.0): QE y PO ya dijeron que sí; al reanudar solo falta integrar dev otra vez.
+            best = {"failed": 0, "sha": self.workspace.head(), "behaviors": []}
+            return {"next": "escalate", "resume_at": "implement", "best": best, "escalation_reason": reason}
         head = self.workspace.commit_all(
             role="architect", item=self.config.item,
             message=f"{self.config.item}: integra dev (conflictos resueltos)",
@@ -2599,6 +2601,13 @@ class Factory:
                      "architect_attempts": saved.get("architect_attempts", 0) + 1}  # fmt: skip
             self._event("architect_takeover", "orchestrator", rules.Decision(
                 "allow", "architect_fix", "ARCH-1", ("se reanuda con el Arquitecto",)))  # fmt: skip
+        if why.startswith("SYNC-"):
+            # SYNC-3 (0.158.0): FACT-76 se bloqueó al integrar dev con todo aceptado (90 %) y al reanudar
+            # empezó de cero (análisis, pruebas, desarrollo). Solo faltaba integrar: se reanuda ahí.
+            fresh = {**fresh, "next": "merge", "behaviors": []}
+            graph.update_state(config, fresh, as_node="acceptance")
+            self._event("resumed", "orchestrator", rule="SYNC-3", at="merge", failed=0)
+            return True
         graph.update_state(config, fresh, as_node="remediate")
         self._event("resumed", "orchestrator", rule="RESUME-1", at="implement", failed=best["failed"])
         return True
