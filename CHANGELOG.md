@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.157.0 — Una marca compuesta cuenta como familia
+FACT-75 se bloqueó con «Estrategia del QE inválida dos veces: la marca data-testid "leyenda-entrada-%s" no está en developer_view.test_hooks». La prueba componía la marca con el nombre de cada sector. Una marca así no se podía declarar (no es un nombre válido) y se rechazaba siempre, sin salida para el QE.
+- **MARK-FAMILY-1:** una marca compuesta (`"x-%s"`, `f"x-{i}"`, `"x-{}".format(…)`) cuenta por su prefijo fijo. Vale si está declarada la familia o alguna de sus marcas. Si no, la fábrica declara la familia y el Developer recibe que cada elemento lleva el prefijo más su valor. Es un caso más de MARK-AUTO-1 (FACT-55 y FACT-62).
+- Pruebas: `test_a_mark_composed_with_a_value_counts_as_its_family` (las cuatro formas de componer) y `test_a_composed_mark_is_declared_as_a_family_for_the_developer`.
+
 ## 0.156.0 — Un fallo de GitHub al bajar el estado no se toma por «no hay estado»
 El 25-12 una vuelta de la fábrica tardó dos minutos en bajar el estado, falló por un problema pasajero de GitHub (ese día también falló la publicación de la web) y lo tomó por «aún no hay estado guardado». Arrancó sin productos y paró. Si hubiera seguido y guardado al final, habría borrado el estado de verdad.
 - **STATE-1:** solo un 404 significa que no hay estado. Cualquier otro error se reintenta (4 veces, con pausas crecientes) y, si sigue, la vuelta para con un error claro.

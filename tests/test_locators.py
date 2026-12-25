@@ -37,3 +37,26 @@ def test_every_fragile_way_to_locate_is_rejected(code: str) -> None:
 @pytest.mark.parametrize("code", ROBUST)
 def test_role_text_and_declared_marks_are_accepted(code: str) -> None:
     assert fragile_locators([("test_x.py", code)], {"tarjeta-cifra"}) == []
+
+
+COMPOSED = [
+    'page.get_by_test_id("leyenda-entrada-%s" % sector)',
+    'page.get_by_test_id(f"leyenda-entrada-{sector}")',
+    'page.get_by_test_id("leyenda-entrada-{}".format(sector))',
+    "page.locator('[data-testid=\"leyenda-entrada-%s\"]' % sector)",
+]
+
+
+@pytest.mark.parametrize("code", COMPOSED)
+def test_a_mark_composed_with_a_value_counts_as_its_family(code: str) -> None:
+    """MARK-FAMILY-1 (0.157.0): FACT-75 se bloqueó con «la marca data-testid "leyenda-entrada-%s" no está en
+    developer_view.test_hooks». Una marca compuesta no se podía declarar (no es un nombre válido) y se
+    rechazaba siempre. Mismo tipo que MARK-AUTO-1 (FACT-55 y FACT-62): cuenta por su prefijo fijo, y vale si
+    está declarada la familia o alguna de sus marcas."""
+    from factory.control_plane.verifiers.locators import used_marks
+
+    files = [("test_x.py", code)]
+    assert used_marks(files) == {"leyenda-entrada-": "test_x.py"}
+    assert fragile_locators(files, {"leyenda-entrada-"}) == []
+    assert fragile_locators(files, {"leyenda-entrada-industria"}) == []
+    assert fragile_locators(files, {"leyenda"}), "otra marca no vale por la familia"
