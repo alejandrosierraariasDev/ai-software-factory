@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.153.0 — Un cambio en el doble solo cuenta si la app lo pide después
+FACT-70 se bloqueó dos veces (Developer y QE) en REQ-FILT-3. La prueba ponía el doble del INE en modo `missing` (Madrid sin dato del último trimestre) con la app ya arrancada. La app había descargado y guardado los datos al arrancar (precarga, desde FACT-62) y nunca vio el cambio: «el null de Madrid nunca llega al navegador». Es el mismo tipo que FACT-55 (aprendizaje 163): las pruebas cambiaban los datos y la app nunca los veía.
+- **SEEN-1:** las instrucciones del QE llevan la regla general. Tras cambiar el modo de un doble, hay que hacer que la app vuelva a pedir los datos por la vía que ella ofrece (ruta de actualizar o caché corta en `app.env.json`). Después se comprueba en `/__qe/calls` que la llamada llegó, antes de mirar la página.
+- Prueba: `test_the_qe_knows_a_double_change_only_counts_if_the_app_asks_again`.
+
 ## 0.152.0 — Los ficheros de la fábrica no bloquean al traer dev
 FACT-69, desbloqueada sola a los 10 min (UNBLOCK-3), chocó al traer dev en `qa/lecciones-developer.md`. Dos partes habían añadido a la vez su lección al final (ARCH-2). El fichero es de la fábrica y el Arquitecto no puede tocarlo, así que se bloqueó con «SYNC-1: no se pudo resolver el conflicto».
 - **MERGE-UNION-1:** al traer dev, la fábrica resuelve sola sus ficheros. Las lecciones se suman (`git merge-file --union`, se quedan las de los dos lados). La evidencia de cada parte (`qa/evidence/`) es la de esta rama. Si solo chocaban esos, la fusión se cierra sin llamar al Arquitecto.
