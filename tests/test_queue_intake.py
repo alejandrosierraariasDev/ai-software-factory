@@ -876,3 +876,37 @@ def test_a_blocked_part_is_unblocked_while_the_other_keeps_working(monkeypatch: 
     assert (
         tries == [flaky, flaky] and jira.status(flaky) == "Finalizada" and jira.status(slow) == "Finalizada"
     )
+
+
+def test_a_passing_github_error_is_not_taken_for_no_saved_state(tmp_path: Path) -> None:
+    """STATE-1 (0.156.0): el 25-12 un fallo pasajero de GitHub al bajar el estado se tomó por «aún no hay
+    estado» y la vuelta arrancó sin productos. Solo un 404 significa que no hay estado; lo demás se
+    reintenta y, si sigue, para la vuelta en vez de seguir con el estado vacío."""
+    import pytest
+
+    from factory import cloud
+
+    def fails(message: str, times: int):
+        calls = []
+
+        def run(cmd, data=None):
+            calls.append(cmd)
+            if len(calls) <= times:
+                raise cloud.CloudError(f"gh api: {message}")
+            if len(calls) == times + 1:
+                return b"estado cifrado"
+            raise cloud.CloudError("descifrado no previsto en esta prueba")
+
+        return run, calls
+
+    run, calls = fails("HTTP 404: Not Found", 9)
+    assert cloud.download_state(tmp_path, "k", "o/r", run, pause_s=0) == []
+    assert len(calls) == 1
+    run, calls = fails("HTTP 502: Bad Gateway", 9)
+    with pytest.raises(cloud.CloudError, match="no se pudo bajar el estado"):
+        cloud.download_state(tmp_path, "k", "o/r", run, pause_s=0)
+    assert len(calls) == cloud.STATE_TRIES
+    run, calls = fails("HTTP 502: Bad Gateway", 1)
+    with pytest.raises(cloud.CloudError, match="descifrar"):
+        cloud.download_state(tmp_path, "k", "o/r", run, pause_s=0)
+    assert len(calls) == 3  # falló, bajó al segundo intento y siguió con el descifrado
