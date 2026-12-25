@@ -644,6 +644,45 @@ def test_dev_moved_and_conflicts_the_architect_merges_and_the_qe_verifies_again(
     assert any(e["rule_id"] == "SYNC-1" for e in f.registry.events("CALC-1"))
 
 
+def test_each_new_clash_with_dev_gets_its_own_attempts(repo: Path, tmp_path: Path) -> None:
+    """SYNC-2 (0.155.0): FACT-76 chocó con dev tres veces en un día, cada una por otra parte que acababa de
+    entrar, y la tercera se bloqueó sin intentarlo: el tope de dos contaba todos los choques de la parte. El
+    tope es para un mismo choque; si dev avanzó, vuelve a empezar."""
+    import subprocess
+
+    def git(*a: str) -> str:
+        return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                              check=True, capture_output=True, text=True).stdout.strip()  # fmt: skip
+
+    here = git("rev-parse", "--abbrev-ref", "HEAD")
+    (repo / "src").mkdir(exist_ok=True)
+    git("checkout", "-q", "-b", "otro-item")
+    (repo / "src" / "calc.py").write_text("def otra() -> int:\n    return 1\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "otro item ya en dev")
+    git("update-ref", "refs/remotes/origin/dev", "HEAD")
+    dev = git("rev-parse", "HEAD")
+    git("checkout", "-q", here)
+    (repo / "src" / "calc.py").write_text(GOOD_CODE)
+    git("add", "-A")
+    git("commit", "-q", "-m", "este item")
+
+    def resolve(call: AgentCall) -> DeveloperOutput:
+        assert call.cwd is not None
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE + "\n\ndef otra() -> int:\n    return 1\n")
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    f, runner = build(repo, tmp_path, base_script() | {"architect_fix": [resolve]})
+    conflicts = f.workspace.integrate("origin/dev", item="CALC-1")
+    assert conflicts == ["src/calc.py"]
+    same = f._resolve_conflicts({"sync_attempts": 2, "sync_dev": dev}, conflicts)  # noqa: SLF001
+    assert same["next"] == "escalate" and not [c for c in runner.calls if c.role == "architect_fix"]
+    conflicts = f.workspace.integrate("origin/dev", item="CALC-1")
+    moved = f._resolve_conflicts({"sync_attempts": 2, "sync_dev": "otro-dev"}, conflicts)  # noqa: SLF001
+    assert moved["next"] == "verify", moved.get("escalation_reason")
+    assert moved["sync_attempts"] == 1 and moved["sync_dev"] == dev
+
+
 def test_a_release_fix_for_performance_is_judged_by_the_release_ci(repo: Path, tmp_path: Path) -> None:
     """0.67.0 (REL-3): el arreglo de la memoria de FACT-1 no se podía comprobar en dev (la prueba de
     resistencia solo corre al pasar a pro); el QE pedía escalar sin fin y el código daba vueltas."""

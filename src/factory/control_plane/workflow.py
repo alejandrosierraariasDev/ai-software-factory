@@ -114,6 +114,7 @@ class SliceState(TypedDict, total=False):
     marks_before: list[str]  # NEWMARK-1 (0.117.0): marcas de la estrategia verificada, al corregir
     quality_only: bool  # LIGHT-3 (0.108.0): el arreglo es solo de estilo, cobertura o mutación
     sync_attempts: int  # SYNC-1 (0.63.0)
+    sync_dev: str  # SYNC-2 (0.155.0): dev con el que se resolvió el último choque
     dev_moved: int  # PAR-3 (0.98.0)
     blind: list[dict[str, Any]]
     blind_at: str
@@ -1979,8 +1980,15 @@ class Factory:
     def _resolve_conflicts(self, state: SliceState, files: list[str]) -> SliceState:
         """SYNC-1 (0.63.0): dev avanzó mientras se hacía el item (FACT-11 tras FACT-14 y 15) y la PR chocaba:
         GitHub no lanza la CI y la entrega esperaba una hora. El Arquitecto resuelve la fusión conservando
-        lo de los dos lados; el QE vuelve a verificar el resultado antes de entregar."""
-        n = state.get("sync_attempts", 0) + 1
+        lo de los dos lados; el QE vuelve a verificar el resultado antes de entregar.
+        SYNC-2 (0.155.0): FACT-76 chocó tres veces en un día, cada una con otra parte que entró en dev, y la
+        tercera se bloqueó sin que nadie lo intentara. El tope es para un mismo choque: si dev avanzó desde
+        el último que se resolvió, la cuenta vuelve a empezar."""
+        dev = ""
+        with contextlib.suppress(Exception):
+            dev = self.workspace._git("rev-parse", "MERGE_HEAD")  # noqa: SLF001
+        same = bool(dev) and dev == state.get("sync_dev")
+        n = (state.get("sync_attempts", 0) if same or not dev else 0) + 1
         why = (f"conflictos con dev en {', '.join(files)}",)
         self._event("dev_conflicts", "orchestrator", rules.Decision("allow", "architect_fix", "SYNC-1", why),
                     files=files, attempt=n)  # fmt: skip
@@ -2008,7 +2016,7 @@ class Factory:
             message=f"{self.config.item}: integra dev (conflictos resueltos)",
             session_id="orchestrator", model=None,
         )  # fmt: skip
-        return {"next": "verify", "head_sha": head, "sync_attempts": n}
+        return {"next": "verify", "head_sha": head, "sync_attempts": n, "sync_dev": dev}
 
     def _git_abort_merge(self) -> None:
         with contextlib.suppress(Exception):
