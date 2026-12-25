@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.155.0 — Cada choque nuevo con dev tiene sus propios intentos
+FACT-76 chocó con dev tres veces en un día, cada vez porque acababa de entrar otra parte (FACT-73, FACT-74). La tercera vez se bloqueó con «SYNC-1: no se pudo resolver el conflicto con dev en src/server.ts» sin que el Arquitecto lo intentara. El tope de dos resoluciones contaba todos los choques de la parte, no los intentos sobre un mismo choque.
+- **SYNC-2:** la parte guarda con qué dev resolvió el último choque. Si dev avanzó desde entonces, la cuenta vuelve a empezar; el tope solo frena los reintentos sobre el mismo choque.
+- Prueba: `test_each_new_clash_with_dev_gets_its_own_attempts`.
+
 ## 0.154.0 — Los `import *` entre pruebas ya no esconden ayudantes que no existen
 FACT-70 se bloqueó tres veces más, cada vez por un fallo distinto de las pruebas del QE, no de la app:
 - **Un ayudante renombrado.** La fábrica conservó un caso que ya pasaba y que llamaba a `assert_rows_are`, pero el QE había renombrado ese ayudante a `check_rows_are` en el fichero que traía con `import *`. La comprobación de nombres sin definir (UNDEF-1) se rendía ante cualquier `import *`, así que la prueba falló con NameError.
