@@ -68,6 +68,10 @@ def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = Non
                         tail = " | ".join(out.strip().splitlines()[-3:])[-300:]
                         _skipped(item, f"{phase} ({stack}) salió con {done.returncode}: {tail}")
                         return None
+                    # FAST-1 (0.159.0): si una fase ya deja algo en rojo, se dice ya. En FACT-76 y FACT-69
+                    # tres avisos de lint (F1, 2 min) esperaban ~28 min a que acabara la mutación (F2).
+                    if phase != PHASES[-1] and (found := _judge(work, logs)):
+                        return found
             return _judge(work, logs)
         except (subprocess.SubprocessError, OSError, ValueError, KeyError, SystemExit) as exc:
             _skipped(item, f"{type(exc).__name__}: {exc}"[:300])
