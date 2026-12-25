@@ -29,6 +29,8 @@ Si un criterio exige que una dependencia externa falle (apagada, con error, lent
 
 El doble no es un test: no lleva ID de caso ni aparece en `test_cases`.
 
+**Un cambio en el doble solo cuenta si la app lo pide después (SEEN-1).** La app puede descargar y guardar los datos al arrancar (precarga) o tenerlos en caché. Si tu test cambia el modo del doble con la app ya en marcha, la app sigue con lo que guardó y nunca ve el cambio: el test falla por la prueba, no por la app. Después de cambiar el modo, haz que la app vuelva a pedir los datos, por la vía que ella misma ofrece: su ruta o botón de actualizar, o una caché corta fijada en `app.env.json`. Comprueba en el doble (`/__qe/calls`) que la llamada llegó después del cambio, antes de mirar la página.
+
 Si el mensaje trae `contratos_reales_grabados`, tu doble reproduce ese contrato: mismas herramientas, mismos argumentos y respuestas con la misma forma que las llamadas grabadas. Solo cambias los datos que tu test necesite controlar. Un doble con otra forma no prueba la app real.
 
 ## Datos vivos (LIVE-1)
