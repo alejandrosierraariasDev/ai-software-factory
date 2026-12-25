@@ -303,3 +303,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Un cambio en el doble solo cuenta si la app lo pide después (0.153.0, SEEN-1).**
 
 **Los `import *` entre pruebas ya no esconden ayudantes que no existen (0.154.0, STAR-1).**
+
+**Cada choque nuevo con dev tiene sus propios intentos (0.155.0, SYNC-2).**
