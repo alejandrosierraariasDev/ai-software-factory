@@ -1236,13 +1236,19 @@ class Factory:
         declararla en developer_view.test_hooks, y la estrategia se rechazó hasta bloquear la parte. La
         declara la fábrica: si la app aún no la tiene, es nueva y la pone el Developer (NEWMARK-1)."""
         from factory.contracts.models import TestHook
-        from factory.control_plane.verifiers.locators import used_marks
+        from factory.control_plane.verifiers.locators import declared, used_marks
 
         view = out.strategy.developer_view
         have = {h.test_id for h in view.test_hooks}
         files = [(f.path, f.content) for f in out.test_files if f.suite == "blackbox"]
-        added = [TestHook(test_id=m, marks=f"lo que la prueba {p} localiza con la marca «{m}»")
-                 for m, p in used_marks(files).items() if m not in have and VALID_MARK.match(m)]  # fmt: skip
+        # MARK-FAMILY-1 (0.157.0): una marca que la prueba compone («leyenda-entrada-%s») se declara como
+        # familia, por su prefijo: FACT-75 se bloqueó porque no se podía declarar ni dejaba de rechazarse.
+        added = [TestHook(test_id=m, marks=(f"familia de marcas: la prueba {p} compone «{m}» + un valor; "
+                                            "cada elemento lleva data-testid con ese prefijo y su valor"
+                                            if m.endswith("-") else
+                                            f"lo que la prueba {p} localiza con la marca «{m}»"))
+                 for m, p in used_marks(files).items()
+                 if not declared(m, have) and VALID_MARK.match(m)]  # fmt: skip
         if not added:
             return out
         self._event("marks_declared", "orchestrator", rule="MARK-AUTO-1", marks=[h.test_id for h in added])
@@ -1254,11 +1260,13 @@ class Factory:
         hooks = {h.test_id for h in out.strategy.developer_view.test_hooks}
         files = [(f.path, f.content) for f in out.test_files if f.suite == "blackbox"]
         problems = fragile_locators(files, hooks)
+        from factory.control_plane.verifiers.locators import declared
+
         if fixing:  # al corregir pruebas el código no cambia: no puede pedir marcas que aún no existen
             problems += [f"{NEW_MARK} «{h}» es nueva: al corregir tus pruebas el código no cambia, así que "
                          "solo puedes usar las marcas que ya tenías, el papel accesible o el texto visible"
                          + _closest(h, before)
-                         for h in sorted(hooks - before)]  # fmt: skip
+                         for h in sorted(hooks - before) if not declared(h, before)]  # fmt: skip
         return problems
 
     def _contracts_section(self) -> str:

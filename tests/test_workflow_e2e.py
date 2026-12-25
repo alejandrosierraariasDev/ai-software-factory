@@ -971,6 +971,23 @@ def test_a_mark_the_qe_uses_without_declaring_it_is_declared_by_the_factory(
     assert "MARK-AUTO-1" in events and "NEWMARK-1" in events
 
 
+def test_a_composed_mark_is_declared_as_a_family_for_the_developer(repo: Path, tmp_path: Path) -> None:
+    """MARK-FAMILY-1 (0.157.0): FACT-75 se bloqueó porque el QE componía la marca («leyenda-entrada-%s») y la
+    estrategia se rechazaba dos veces. La fábrica declara la familia y el Developer la recibe."""
+    composed = _strategy_with("assert 'get_by_test_id(\"leyenda-entrada-%s\" % x)'", [])
+    seen: list[str] = []
+
+    def dev(call: AgentCall) -> DeveloperOutput:
+        seen.append(call.prompt)
+        return developer(GOOD_CODE)(call)  # type: ignore[no-any-return]
+
+    script = base_script() | {"qe_strategy": [composed], "developer": [dev], "qe_verifier": [PASS]}
+    f, _ = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert "leyenda-entrada-" in seen[0] and "familia de marcas" in seen[0]
+
+
 def test_qe_tests_that_use_undefined_helpers_are_sent_back(repo: Path, tmp_path: Path) -> None:
     """UNDEF-1 (0.118.0): las pruebas que usan un ayudante que no existe se devuelven al QE antes de
     ejecutarse, con el nombre que falta."""
