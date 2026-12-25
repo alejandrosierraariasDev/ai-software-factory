@@ -9,9 +9,11 @@ import ast
 import os
 import re
 import subprocess
+import symtable
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from collections.abc import Mapping
 from pathlib import Path
 
 from factory.contracts.models import QualityStrategy, TestResult
@@ -174,24 +176,53 @@ def _first_line(node: ast.FunctionDef | ast.AsyncFunctionDef) -> int:
     return min([node.lineno, *(d.lineno for d in node.decorator_list)])
 
 
-def undefined_names(content: str) -> list[str]:
+def _module_names(content: str) -> set[str]:
+    try:
+        top = symtable.symtable(content, "m.py", "exec")
+    except SyntaxError:
+        return set()
+    return {s.get_name() for s in top.get_symbols() if s.is_assigned() or s.is_imported() or s.is_namespace()}
+
+
+def _star_names(
+    content: str, siblings: Mapping[str, str], seen: frozenset[str] = frozenset()
+) -> set[str] | None:
+    """STAR-1 (0.154.0): lo que traen los `from X import *` de un fichero, si X es otro fichero de las mismas
+    pruebas. None si alguno no se puede resolver (un módulo de fuera): entonces no se sabe."""
+    stems = {Path(k).with_suffix("").as_posix().replace("/", "."): v for k, v in siblings.items()}
+    stems |= {Path(k).stem: v for k, v in siblings.items()}
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(content)):
+        if not isinstance(node, ast.ImportFrom) or not any(a.name == "*" for a in node.names):
+            continue
+        mod = (node.module or "").lstrip(".")
+        if mod not in stems or mod in seen:
+            return None
+        inner = _star_names(stems[mod], siblings, seen | {mod})
+        if inner is None:
+            return None
+        names |= {n for n in _module_names(stems[mod]) | inner if not n.startswith("_")}
+    return names
+
+
+def undefined_names(content: str, siblings: Mapping[str, str] | None = None) -> list[str]:
     """UNDEF-1 (0.118.0): nombres que una prueba Python usa sin definirlos ni importarlos en su fichero
     (en FACT-55 la corrección del QE llamaba a `settle_baseline` y `reset_double`, que no existían, y
-    ninguna prueba llegó a mirar la app). Con `import *` no se puede saber: no se comprueba."""
+    ninguna prueba llegó a mirar la app). STAR-1 (0.154.0): un `import *` de otro fichero de las mismas
+    pruebas (`siblings`, ruta → contenido) se resuelve; uno de fuera no se puede saber: no se comprueba."""
     import builtins
-    import symtable
 
     try:
         top = symtable.symtable(content, "prueba.py", "exec")
     except SyntaxError:
         return []
-    star = (n for n in ast.walk(ast.parse(content)) if isinstance(n, ast.ImportFrom))
-    if any(a.name == "*" for n in star for a in n.names):
+    star = _star_names(content, siblings or {})
+    if star is None:
         return []
     defined = {
         s.get_name() for s in top.get_symbols() if s.is_assigned() or s.is_imported() or s.is_namespace()
     }
-    known = defined | set(dir(builtins)) | {"__file__", "__name__", "__builtins__"}
+    known = defined | star | set(dir(builtins)) | {"__file__", "__name__", "__builtins__"}
     missing: set[str] = set()
 
     def declared(table: symtable.SymbolTable) -> set[str]:  # `global X` y X = … dentro de una función

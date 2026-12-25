@@ -983,11 +983,12 @@ class Factory:
         res = dataclasses.replace(res, output=self._declare_marks(res.output))
         assert isinstance(res.output, outputs.StrategyOutput)
         located = self._locator_problems(res.output, bool(state.get("fixing_tests")), set(marks_before))
-        located += [  # UNDEF-1 (0.118.0)
+        py_files = {f.path: f.content for f in res.output.test_files if f.path.endswith(".py")}
+        located += [  # UNDEF-1 (0.118.0); STAR-1 (0.154.0): con los `import *` de sus propios ficheros
             f"UNDEF-1 {f.path}: usa {', '.join(f'«{x}»' for x in names)} sin definirlo ni importarlo en el "
             "fichero; defínelo o impórtalo (si es un ayudante, en el mismo fichero o en uno que importes)"
             for f in res.output.test_files
-            if f.path.endswith(".py") and (names := undefined_names(f.content))
+            if f.path.endswith(".py") and (names := undefined_names(f.content, py_files))
         ]
         strat = QualityStrategy(
             envelope=self._envelope(
@@ -1157,10 +1158,11 @@ class Factory:
         if not kept:
             return files
         out = list(files)
+        siblings = {f.path: f.content for f in files if f.suite == "blackbox" and f.path.endswith(".py")}
         for path, names in kept.items():
             i = new[path]
             content = restore_functions(out[i].content, old[path], names)
-            if set(undefined_names(content)) - set(undefined_names(out[i].content)):
+            if set(undefined_names(content, siblings)) - set(undefined_names(out[i].content, siblings)):
                 continue  # UNDEF-1: lo restaurado usa ayudantes que el QE ya quitó; se deja su versión
             out[i] = out[i].model_copy(update={"content": content})
         self._event(

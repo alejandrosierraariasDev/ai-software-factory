@@ -309,6 +309,27 @@ def test_a_qe_test_that_calls_an_undefined_helper_is_caught_before_running() -> 
     assert undefined_names("def f():\n    global G\n    G = 1\n\n\ndef test_x():\n    assert G\n") == []
 
 
+def test_a_helper_renamed_in_a_file_brought_with_import_star_is_caught() -> None:
+    """STAR-1 (0.154.0): en FACT-70 la fábrica conservó un caso que llamaba a `assert_rows_are`, ayudante que
+    el QE había renombrado a `check_rows_are` en el fichero que traía con `import *`. La comprobación de
+    nombres sin definir se rendía ante cualquier `import *` y la prueba falló con NameError. Mismo tipo que
+    UNDEF-1 (FACT-55): ahora se resuelven los `import *` de los ficheros de las mismas pruebas."""
+    from factory.quality.harness import undefined_names
+
+    helpers = {
+        "common.py": "from playwright.sync_api import expect\n\n\ndef check_rows_are(s):\n    expect(s)\n"
+    }
+    test = (
+        "from common import *\n\n\ndef test_tc_filt_1(page):\n    assert_rows_are(page)\n"
+        "    check_rows_are(page)\n"
+    )
+    assert undefined_names(test, helpers) == ["assert_rows_are"]
+    nested = {**helpers, "base.py": "from common import *\n\n\ndef _private():\n    pass\n"}
+    assert undefined_names(test.replace("common", "base"), nested) == ["assert_rows_are"]
+    assert undefined_names("from base import *\n\n\ndef test_x():\n    _private()\n", nested) == ["_private"]
+    assert undefined_names("from somewhere import *\n\n\ndef test_x():\n    anything()\n", helpers) == []
+
+
 def test_what_arrives_from_dev_is_not_claimed_by_whoever_delivers(repo: Path) -> None:
     """CLAIM-2 (0.151.0): FACT-70 trajo dev (con FACT-63) y la entrega del Arquitecto salió «sin declarar»
     con los ficheros de FACT-63. Lo que llega por una fusión o lo escribe la fábrica no es de quien entrega;

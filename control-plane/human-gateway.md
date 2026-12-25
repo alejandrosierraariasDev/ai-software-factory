@@ -301,3 +301,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Los ficheros de la fábrica no bloquean al traer dev (0.152.0, MERGE-UNION-1).**
 
 **Un cambio en el doble solo cuenta si la app lo pide después (0.153.0, SEEN-1).**
+
+**Los `import *` entre pruebas ya no esconden ayudantes que no existen (0.154.0, STAR-1).**

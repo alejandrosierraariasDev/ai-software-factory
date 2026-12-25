@@ -13,6 +13,16 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.154.0 — Los `import *` entre pruebas ya no esconden ayudantes que no existen
+FACT-70 se bloqueó tres veces más, cada vez por un fallo distinto de las pruebas del QE, no de la app:
+- **Un ayudante renombrado.** La fábrica conservó un caso que ya pasaba y que llamaba a `assert_rows_are`, pero el QE había renombrado ese ayudante a `check_rows_are` en el fichero que traía con `import *`. La comprobación de nombres sin definir (UNDEF-1) se rendía ante cualquier `import *`, así que la prueba falló con NameError.
+- **El texto de la leyenda.** Una prueba leía el texto de la leyenda con `inner_text()`, que falla en un `<text>` de SVG.
+
+Cambios:
+- **STAR-1:** la comprobación de nombres sin definir resuelve los `import *` de otros ficheros de las mismas pruebas, también anidados, y sigue sin opinar ante módulos de fuera. Sirve tanto para lo que entrega el QE como para lo que conserva la fábrica (KEEP-2). Es un caso más de UNDEF-1 (FACT-55).
+- **SVG-TEXT-1:** las instrucciones del QE piden `text_content()` para leer el texto de un gráfico.
+- Prueba: `test_a_helper_renamed_in_a_file_brought_with_import_star_is_caught`.
+
 ## 0.153.0 — Un cambio en el doble solo cuenta si la app lo pide después
 FACT-70 se bloqueó dos veces (Developer y QE) en REQ-FILT-3. La prueba ponía el doble del INE en modo `missing` (Madrid sin dato del último trimestre) con la app ya arrancada. La app había descargado y guardado los datos al arrancar (precarga, desde FACT-62) y nunca vio el cambio: «el null de Madrid nunca llega al navegador». Es el mismo tipo que FACT-55 (aprendizaje 163): las pruebas cambiaban los datos y la app nunca los veía.
 - **SEEN-1:** las instrucciones del QE llevan la regla general. Tras cambiar el modo de un doble, hay que hacer que la app vuelva a pedir los datos por la vía que ella ofrece (ruta de actualizar o caché corta en `app.env.json`). Después se comprueba en `/__qe/calls` que la llamada llegó, antes de mirar la página.
