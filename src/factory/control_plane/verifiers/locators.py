@@ -36,12 +36,33 @@ RULE = (
 )
 
 
+_COMPOSED = re.compile(r"^([a-z0-9][a-z0-9-]*?)(?:%[sd]|\{)")
+
+
+def family(mark: str) -> str | None:
+    """MARK-FAMILY-1 (0.157.0): el prefijo fijo de una marca que la prueba compone con un valor
+    («leyenda-entrada-%s», «fila-{i}»). None si la marca es literal."""
+    m = _COMPOSED.match(mark)
+    return m.group(1) if m else None
+
+
+def _mark(m: re.Match[str]) -> str:
+    raw = m.group(1) or m.group(2)
+    return family(raw) or raw
+
+
+def declared(mark: str, hooks: set[str]) -> bool:
+    """Una marca vale si está declarada; una familia (acaba en «-»), si lo está ella o alguna de las suyas."""
+    return mark in hooks or (mark.endswith("-") and any(h.startswith(mark) for h in hooks))
+
+
 def used_marks(files: Iterable[tuple[str, str]]) -> dict[str, str]:
-    """Marcas data-testid que usan las pruebas `(ruta, contenido)`, con el primer fichero que usa cada una."""
+    """Marcas data-testid que usan las pruebas `(ruta, contenido)`, con el primer fichero que usa cada una.
+    Una marca compuesta cuenta por su prefijo fijo (MARK-FAMILY-1)."""
     out: dict[str, str] = {}
     for path, content in files:
         for m in _HOOK_USE.finditer(content):
-            out.setdefault(m.group(1) or m.group(2), path)
+            out.setdefault(_mark(m), path)
     return out
 
 
@@ -60,7 +81,7 @@ def fragile_locators(files: Iterable[tuple[str, str]], hooks: set[str]) -> list[
         if m2 := _FRAGILE_CODE.search(content):
             problems.append(f"{path}: «{m2.group(0)}» mira un nombre de estilo (clase CSS)")
         for m3 in _HOOK_USE.finditer(content):
-            hook = m3.group(1) or m3.group(2)
-            if hook not in hooks:
+            hook = _mark(m3)
+            if not declared(hook, hooks):
                 problems.append(f"{path}: la marca data-testid «{hook}» no está en developer_view.test_hooks")
     return [f"LOCATE-1 {p}. {RULE}" for p in dict.fromkeys(problems)]

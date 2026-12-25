@@ -307,3 +307,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Cada choque nuevo con dev tiene sus propios intentos (0.155.0, SYNC-2).**
 
 **Un fallo de GitHub al bajar el estado no se toma por «no hay estado» (0.156.0, STATE-1).**
+
+**Una marca compuesta cuenta como familia (0.157.0, MARK-FAMILY-1).**
