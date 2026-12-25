@@ -305,3 +305,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Los `import *` entre pruebas ya no esconden ayudantes que no existen (0.154.0, STAR-1).**
 
 **Cada choque nuevo con dev tiene sus propios intentos (0.155.0, SYNC-2).**
+
+**Un fallo de GitHub al bajar el estado no se toma por «no hay estado» (0.156.0, STATE-1).**

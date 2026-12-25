@@ -14,6 +14,7 @@ import os
 import subprocess
 import tarfile
 import tempfile
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -138,13 +139,28 @@ def upload_state(home: Path, key: str, repo: str, run: Run = _run) -> None:
         )
 
 
-def download_state(home: Path, key: str, repo: str, run: Run = _run) -> list[str]:
-    """Recupera el estado. Lista vacía si aún no hay ninguno guardado."""
-    try:
-        data = run(["gh", "api", "-H", "Accept: application/vnd.github.raw",
-                    f"repos/{repo}/contents/{STATE_FILE}?ref={STATE_BRANCH}"], None)  # fmt: skip
-    except CloudError:
-        return []
+STATE_TRIES = 4
+STATE_PAUSE_S = 15.0
+
+
+def download_state(
+    home: Path, key: str, repo: str, run: Run = _run, pause_s: float = STATE_PAUSE_S
+) -> list[str]:
+    """Recupera el estado. Lista vacía solo si aún no hay ninguno guardado (GitHub responde 404).
+    STATE-1 (0.156.0): el 25-12 un fallo pasajero de GitHub al bajarlo se tomó por «aún no hay estado» y la
+    vuelta arrancó sin productos. Si además hubiera guardado al final, habría borrado el estado de verdad.
+    Cualquier otro error se reintenta y, si sigue, para la vuelta."""
+    for n in range(1, STATE_TRIES + 1):
+        try:
+            data = run(["gh", "api", "-H", "Accept: application/vnd.github.raw",
+                        f"repos/{repo}/contents/{STATE_FILE}?ref={STATE_BRANCH}"], None)  # fmt: skip
+            break
+        except CloudError as exc:
+            if "404" in str(exc) or "Not Found" in str(exc):
+                return []
+            if n == STATE_TRIES:
+                raise CloudError(f"no se pudo bajar el estado tras {n} intentos: {exc}") from exc
+            time.sleep(pause_s * n)
     return unpack(decrypt(data, key, run), home)
 
 

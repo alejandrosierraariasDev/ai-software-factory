@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.156.0 — Un fallo de GitHub al bajar el estado no se toma por «no hay estado»
+El 25-12 una vuelta de la fábrica tardó dos minutos en bajar el estado, falló por un problema pasajero de GitHub (ese día también falló la publicación de la web) y lo tomó por «aún no hay estado guardado». Arrancó sin productos y paró. Si hubiera seguido y guardado al final, habría borrado el estado de verdad.
+- **STATE-1:** solo un 404 significa que no hay estado. Cualquier otro error se reintenta (4 veces, con pausas crecientes) y, si sigue, la vuelta para con un error claro.
+- Prueba: `test_a_passing_github_error_is_not_taken_for_no_saved_state`.
+
 ## 0.155.0 — Cada choque nuevo con dev tiene sus propios intentos
 FACT-76 chocó con dev tres veces en un día, cada vez porque acababa de entrar otra parte (FACT-73, FACT-74). La tercera vez se bloqueó con «SYNC-1: no se pudo resolver el conflicto con dev en src/server.ts» sin que el Arquitecto lo intentara. El tope de dos resoluciones contaba todos los choques de la parte, no los intentos sobre un mismo choque.
 - **SYNC-2:** la parte guarda con qué dev resolvió el último choque. Si dev avanzó desde entonces, la cuenta vuelve a empezar; el tope solo frena los reintentos sobre el mismo choque.
