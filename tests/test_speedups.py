@@ -262,3 +262,27 @@ def test_preflight_says_which_tests_stop_the_mutation_run(tmp_path: Path) -> Non
     assert "Object.is equality" in found and "There were failed tests" not in found
     assert preflight.unmeasured(log, {"mutation_score_global": 1.0}) == ()
     assert preflight.unmeasured("todo bien", {}) == ()
+
+
+def test_a_preflight_with_a_red_first_phase_does_not_wait_for_the_next(tmp_path: Path) -> None:
+    """FAST-1 (0.159.0): en FACT-76 y FACT-69, tres avisos de lint (primera fase, 2 min) tardaron ~28 min en
+    llegar al Arquitecto porque la prueba previa esperaba a la mutación (segunda fase). Si una fase ya deja
+    algo en rojo, se dice sin lanzar la siguiente."""
+    import subprocess
+
+    repo = tmp_path / "repo"
+    (repo / "qa" / "phases" / "py").mkdir(parents=True)
+    (repo / "qa" / "stack.json").write_text(json.dumps({"stacks": ["py"]}))
+    (repo / "qa" / "gates.json").write_text(json.dumps(PLAN))
+    (repo / "qa" / "phases" / "py" / "F1.sh").write_text(
+        'echo "{\\"mutation_score_new_code\\": 0.5}" > metrics/m.json\n'
+    )
+    (repo / "qa" / "phases" / "py" / "F2.sh").write_text("touch /tmp/no-existe/f2-ha-corrido; exit 3\n")
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    who = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "-C", str(repo), *who, "commit", "-q", "-m", "x"], check=True)
+    # Sin FAST-1, F2 corre, sale con 3 y la prueba previa no dice nada (None).
+    assert preflight.run(repo, "X-1") == (
+        "mutation_score_new_code: no alcanza el umbral (valor 0.5, umbral 0.9)",
+    )

@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.159.0 — La prueba previa avisa en cuanto una fase sale en rojo
+En FACT-76 y FACT-69, tres avisos de lint (primera fase, unos 2 min) tardaron unos 28 min en llegar al Arquitecto: la prueba previa local esperaba a que acabara la mutación (segunda fase) para decir nada.
+- **FAST-1:** si una fase ya deja alguna puerta en rojo, la prueba previa lo dice sin lanzar la siguiente. Mismas puertas y umbrales; solo llega antes. En el peor caso se ahorra una mutación entera por cada fallo de la primera fase.
+- Prueba: `test_a_preflight_with_a_red_first_phase_does_not_wait_for_the_next`.
+
 ## 0.158.0 — Bloqueada por un choque con dev, se reanuda en la integración
 FACT-76 se bloqueó al integrar dev con todo aceptado (90 %). Al reanudar con la versión siguiente empezó de cero: análisis, pruebas y desarrollo otra vez, horas de trabajo ya hecho. El bloqueo por choque no guardaba dónde reanudar.
 - **SYNC-3:** el bloqueo por choque guarda la entrega aceptada. Al reanudar va directa a integrar dev otra vez, con intentos nuevos del Arquitecto, y el QE verifica el resultado. Es un caso más de RESUME-1 (lo ya hecho no se repite).
