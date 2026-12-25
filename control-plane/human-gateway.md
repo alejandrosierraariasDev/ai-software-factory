@@ -309,3 +309,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Un fallo de GitHub al bajar el estado no se toma por «no hay estado» (0.156.0, STATE-1).**
 
 **Una marca compuesta cuenta como familia (0.157.0, MARK-FAMILY-1).**
+
+**Bloqueada por un choque con dev, se reanuda en la integración (0.158.0, SYNC-3).**

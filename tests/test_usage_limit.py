@@ -481,3 +481,49 @@ def test_the_qe_corrections_come_back_with_a_new_version_even_without_a_retry_ev
     Factory(newer, registry, ws, cfg).run(checkpointer=saver)
     assert newer.calls and newer.calls[0].role == "qe_strategy"
     assert newer.calls[0].model == "claude-sonnet-5-5"  # cupo nuevo: primera corrección con Sonnet
+
+
+def test_blocked_by_a_clash_with_dev_resumes_at_the_merge_not_from_scratch(
+    repo: Path, tmp_path: Path
+) -> None:
+    """SYNC-3 (0.158.0): FACT-76 se bloqueó al integrar dev con todo aceptado (90 %) y, al reanudar, empezó de
+    cero: análisis, pruebas y desarrollo otra vez. Mismo tipo que RESUME-1 (lo ya hecho no se repite): ahora
+    se reanuda en la integración."""
+    from factory.agents.outputs import DeveloperOutput, FileChange
+
+    here = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    git(repo, "checkout", "-q", "-b", "otro-item")
+    (repo / "src").mkdir(exist_ok=True)
+    (repo / "src" / "calc.py").write_text("def otra() -> int:\n    return 1\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "otro item ya en dev")
+    git(repo, "update-ref", "refs/remotes/origin/dev", "HEAD")
+    git(repo, "checkout", "-q", here)
+
+    def gives_up(call: AgentCall) -> Any:
+        return DeveloperOutput(files_changed=[])
+
+    def resolves(call: AgentCall) -> Any:
+        assert call.cwd is not None and "<<<<<<< " in (call.cwd / "src" / "calc.py").read_text()
+        (call.cwd / "src" / "calc.py").write_text(GOOD_CODE + "\n\ndef otra() -> int:\n    return 1\n")
+        return DeveloperOutput(files_changed=[FileChange(path="src/calc.py", change="modify")])
+
+    saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
+    registry = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    cfg = SliceConfig(item="CALC-1")
+    first = FakeRunner(
+        base_script()
+        | {"developer": [developer(GOOD_CODE)], "qe_verifier": [PASS], "architect_fix": [gives_up]}
+    )
+    blocked = Factory(first, registry, ws, cfg).run(checkpointer=saver)
+    assert blocked["status"] == "escalated" and blocked["escalation_reason"].startswith("SYNC-1")
+
+    second = FakeRunner(
+        {"architect_fix": [resolves], "qe_verifier": [PASS], "po_acceptance": base_script()["po_acceptance"]}
+    )
+    final = Factory(second, registry, ws, cfg).run(checkpointer=saver)
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert [c.role for c in second.calls][0] == "architect_fix"  # ni análisis, ni pruebas, ni desarrollo
+    assert not {"po", "qe_strategy", "developer"} & {c.role for c in second.calls}
+    assert any(e["data"].get("rule") == "SYNC-3" for e in registry.events("CALC-1"))
