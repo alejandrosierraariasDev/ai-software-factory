@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.158.0 — Bloqueada por un choque con dev, se reanuda en la integración
+FACT-76 se bloqueó al integrar dev con todo aceptado (90 %). Al reanudar con la versión siguiente empezó de cero: análisis, pruebas y desarrollo otra vez, horas de trabajo ya hecho. El bloqueo por choque no guardaba dónde reanudar.
+- **SYNC-3:** el bloqueo por choque guarda la entrega aceptada. Al reanudar va directa a integrar dev otra vez, con intentos nuevos del Arquitecto, y el QE verifica el resultado. Es un caso más de RESUME-1 (lo ya hecho no se repite).
+- Prueba: `test_blocked_by_a_clash_with_dev_resumes_at_the_merge_not_from_scratch`.
+
 ## 0.157.0 — Una marca compuesta cuenta como familia
 FACT-75 se bloqueó con «Estrategia del QE inválida dos veces: la marca data-testid "leyenda-entrada-%s" no está en developer_view.test_hooks». La prueba componía la marca con el nombre de cada sector. Una marca así no se podía declarar (no es un nombre válido) y se rechazaba siempre, sin salida para el QE.
 - **MARK-FAMILY-1:** una marca compuesta (`"x-%s"`, `f"x-{i}"`, `"x-{}".format(…)`) cuenta por su prefijo fijo. Vale si está declarada la familia o alguna de sus marcas. Si no, la fábrica declara la familia y el Developer recibe que cada elemento lleva el prefijo más su valor. Es un caso más de MARK-AUTO-1 (FACT-55 y FACT-62).
