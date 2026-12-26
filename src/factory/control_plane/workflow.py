@@ -129,6 +129,7 @@ class SliceState(TypedDict, total=False):
     repeated_finding: bool
     second_opinion: str | None
     false_claims: int
+    claimed: list[str]  # CLAIM-3 (0.160.0): rutas declaradas en entregas rechazadas de este tramo
     flow: int  # versión del orden de pasos con la que empezó (FLOW)
     invalid_outputs: int
     infra_failures: int
@@ -1426,7 +1427,9 @@ class Factory:
                 notes=o.notes,
             ),
         )
-        ver = verify_submission(sub, self.workspace.repo, allowed_paths=self._allowed(state))
+        ver = verify_submission(sub, self.workspace.repo, allowed_paths=self._allowed(state),
+                                earlier=state.get("claimed") or ())  # fmt: skip
+        claimed = sorted({*(state.get("claimed") or ()), *(f.path for f in o.files_changed)})
         self.registry.publish(sub)
         self._event(
             "contract",
@@ -1453,7 +1456,7 @@ class Factory:
                 self._event("architect_takeover", "orchestrator",
                             rules.Decision("allow", "architect_fix", "ARCH-1", why))  # fmt: skip
                 return {
-                    **helped, "attempt": attempt - 1, "false_claims": 0,
+                    **helped, "attempt": attempt - 1, "false_claims": 0, "claimed": claimed,
                     "head_sha": state.get("head_sha") or state["base_sha"], "next": "implement",
                     "submission_problems": problems, "architect_takeover": True, "architect_attempts": n,
                 }  # fmt: skip
@@ -1464,6 +1467,7 @@ class Factory:
                 # propio límite (tabla de excepciones, EX-03).
                 "attempt": attempt - 1,
                 "false_claims": false_claims,
+                "claimed": claimed,
                 # La repetición se compara con el mismo punto de partida: lo ya escrito en la entrega
                 # rechazada sigue en la rama y cuenta como parte de este intento.
                 "head_sha": state.get("head_sha") or state["base_sha"],
@@ -1488,7 +1492,7 @@ class Factory:
             **helped, "attempt": attempt, "head_sha": head, "next": nxt_step, "second_opinion": None,
             "quality_only": False,
             "discarded": None, **({"architect_lesson": lesson} if lesson else {}),
-            "submission_problems": [],
+            "submission_problems": [], "claimed": [],
         }  # fmt: skip
 
     def _evidence(

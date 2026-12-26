@@ -173,6 +173,21 @@ def test_false_claim_retries_do_not_use_up_the_developer_attempts(repo: Path, tm
     assert kinds and "FIX-7" not in kinds
 
 
+def test_a_retry_only_has_to_declare_what_the_rejected_attempt_left_out(repo: Path, tmp_path: Path) -> None:
+    """CLAIM-3 (0.160.0): en FACT-77 la repetición declaró solo lo suyo y se rechazó por «sin declarar» lo
+    que el intento anterior ya había declarado. Lo declarado en entregas rechazadas del tramo cuenta."""
+
+    def rest(call: AgentCall) -> DeveloperOutput:  # declara solo lo que faltaba; calc.py ya se declaró
+        assert "false_claim" in call.prompt
+        return DeveloperOutput(files_changed=[FileChange(path="tests/test_calc.py", change="add")])
+
+    script = base_script() | {"developer": [developer(GOOD_CODE, lie=True), rest], "qe_verifier": [PASS]}
+    f, runner = build(repo, tmp_path, script)
+    final = f.run()
+    assert final["status"] == "merged", final.get("escalation_reason")
+    assert [c.role for c in runner.calls].count("developer") == 2
+
+
 def test_qe_and_rules_disagree_triggers_second_qe(repo: Path, tmp_path: Path) -> None:
     script = base_script() | {
         "developer": [developer(GOOD_CODE)],
