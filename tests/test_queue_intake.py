@@ -893,15 +893,17 @@ def test_a_passing_github_error_is_not_taken_for_no_saved_state(tmp_path: Path) 
             calls.append(cmd)
             if len(calls) <= times:
                 raise cloud.CloudError(f"gh api: {message}")
+            if cmd[0] != "gh":
+                raise cloud.CloudError("descifrado no previsto en esta prueba")
             if len(calls) == times + 1:
                 return b"estado cifrado"
-            raise cloud.CloudError("descifrado no previsto en esta prueba")
+            raise cloud.CloudError("gh api: HTTP 404: Not Found")  # no hay más partes
 
         return run, calls
 
     run, calls = fails("HTTP 404: Not Found", 9)
     assert cloud.download_state(tmp_path, "k", "o/r", run, pause_s=0) == []
-    assert len(calls) == 1
+    assert len(calls) == 2  # ni en partes ni entero (el de antes de 0.163.0)
     run, calls = fails("HTTP 502: Bad Gateway", 9)
     with pytest.raises(cloud.CloudError, match="no se pudo bajar el estado"):
         cloud.download_state(tmp_path, "k", "o/r", run, pause_s=0)
@@ -909,4 +911,54 @@ def test_a_passing_github_error_is_not_taken_for_no_saved_state(tmp_path: Path) 
     run, calls = fails("HTTP 502: Bad Gateway", 1)
     with pytest.raises(cloud.CloudError, match="descifrar"):
         cloud.download_state(tmp_path, "k", "o/r", run, pause_s=0)
-    assert len(calls) == 3  # falló, bajó al segundo intento y siguió con el descifrado
+    assert len(calls) == 4  # falló, bajó al segundo intento, no había más partes y siguió con el descifrado
+
+
+def test_a_state_too_big_for_one_request_is_saved_in_parts(tmp_path: Path) -> None:
+    """STATE-2 (0.163.0): el 26-12 el estado pasó de 42 MB, GitHub lo rechazó entero («input too large») y
+    la vuelta perdió su registro. Se sube en partes y se recompone al bajar; un estado guardado entero por
+    una versión anterior se sigue leyendo."""
+    import base64
+    import json
+    import os
+
+    from factory import cloud
+
+    files: dict[str, bytes] = {}
+    blobs: dict[str, bytes] = {}
+    biggest = [0]
+
+    def run(cmd, data=None):
+        if cmd[0] != "gh":  # openssl: el cifrado no es lo que se prueba
+            return data or b""
+        path = cmd[-1] if cmd[-1] != "-" else cmd[-3]
+        if path.endswith("/git/blobs"):
+            raw = base64.b64decode(json.loads(data)["content"])
+            biggest[0] = max(biggest[0], len(raw))
+            blobs[f"sha{len(blobs)}"] = raw
+            return json.dumps({"sha": f"sha{len(blobs) - 1}"}).encode()
+        if path.endswith("/git/trees"):
+            files.clear()
+            files.update({e["path"]: blobs[e["sha"]] for e in json.loads(data)["tree"]})
+            return b'{"sha": "t"}'
+        if "/contents/" in path:
+            name = path.split("/contents/")[1].split("?")[0]
+            if name not in files:
+                raise cloud.CloudError("gh api: HTTP 404: Not Found")
+            return files[name]
+        return b'{"sha": "c"}'
+
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "products.json").write_text("{}")
+    (home / "factory.db").write_bytes(os.urandom(5000))  # no se comprime: varias partes
+    cloud.upload_state(home, "k", "o/r", run, part_bytes=1000)
+    assert len(files) > 1 and biggest[0] <= 1000
+    back = tmp_path / "back"
+    assert sorted(cloud.download_state(back, "k", "o/r", run, pause_s=0)) == ["factory.db", "products.json"]
+    assert (back / "factory.db").read_bytes() == (home / "factory.db").read_bytes()
+    whole = b"".join(files[k] for k in sorted(files))  # como lo guardaba una versión anterior
+    files.clear()
+    files[cloud.STATE_FILE] = whole
+    old = tmp_path / "old"
+    assert sorted(cloud.download_state(old, "k", "o/r", run, pause_s=0)) == ["factory.db", "products.json"]
