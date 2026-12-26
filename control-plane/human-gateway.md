@@ -313,3 +313,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Bloqueada por un choque con dev, se reanuda en la integración (0.158.0, SYNC-3).**
 
 **La prueba previa avisa en cuanto una fase sale en rojo (0.159.0, FAST-1).**
+
+**Una repetición no miente por lo que hizo el intento rechazado (0.160.0, CLAIM-3).**

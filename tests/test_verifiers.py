@@ -348,3 +348,25 @@ def test_what_arrives_from_dev_is_not_claimed_by_whoever_delivers(repo: Path) ->
     assert verify_submission(_sub(base, head, mine), repo, allowed_paths=["src/calc.py"]).ok
     _, head = _commit(repo, {"src/calc.py": "x = 2\n", "src/extra.py": "y = 2\n"})
     assert "false_claim" in verify_submission(_sub(base, head, mine), repo).codes()
+
+
+def test_a_retry_is_not_a_liar_for_what_the_rejected_attempt_did(repo: Path) -> None:
+    """CLAIM-3 (0.160.0): FACT-77 se bloqueó con «sin declarar: [dos pruebas]; inexistentes:
+    [src/piramide-resumen.test.ts]». La entrega rechazada se queda en la rama y la repetición se compara con
+    el mismo punto de partida: el Arquitecto borró un fichero que el intento anterior había creado (no sale
+    en el diff neto) y no repitió lo que aquel ya había declarado. Mismo tipo que CLAIM-2: lo que no hizo
+    quien entrega no se le exige; lo que nadie declaró y lo que nadie tocó se siguen rechazando."""
+    base = git(repo, "rev-parse", "HEAD")
+    _commit(repo, {"src/calc.py": "x = 1\n", "src/resumen.py": "r = 1\n"})  # intento rechazado
+    first = ["src/calc.py", "src/resumen.py"]
+    (repo / "src" / "resumen.py").unlink()
+    _, head = _commit(repo, {"src/exacto.py": "e = 1\n"})  # la repetición: mueve resumen a exacto
+    retry = [
+        FileChange(path="src/exacto.py", change="add"),
+        FileChange(path="src/resumen.py", change="delete"),
+    ]
+    allowed = ["src/calc.py", "src/exacto.py", "src/resumen.py"]
+    assert verify_submission(_sub(base, head, retry), repo, allowed_paths=allowed, earlier=first).ok
+    assert "false_claim" in verify_submission(_sub(base, head, retry), repo, allowed_paths=allowed).codes()
+    invented = [*retry, FileChange(path="src/nunca.py", change="add")]
+    assert "false_claim" in verify_submission(_sub(base, head, invented), repo, earlier=first).codes()
