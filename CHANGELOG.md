@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.165.0 — El QE lee las tablas celda a celda
+FACT-79 se bloqueó con la app correcta: la prueba del QE leía una tabla con `text_content()`, que junta las celdas sin nada entre ellas («0-4395.321395.338»), no pudo separar las cifras y las dio por ausentes. El consejo de 0.154.0 (leer el texto de un gráfico con `text_content()`) se aplicó donde no valía.
+- **CELL-TEXT-1:** el QE sabe ahora dónde vale cada forma de leer y por qué: `text_content()` solo en elementos con un único texto; en tablas y listas, celda a celda o `inner_text()`.
+- Prueba: `test_the_qe_is_told_how_to_read_text_without_breaking_its_own_tests` (cubre también SVG-TEXT-1).
+- Confirmado en el registro: con el informe de la CI (0.164.0), la prueba previa de FACT-78 con mutación tardó unos 6 min.
+
 ## 0.164.0 — La mutación local parte de lo que ya probó la CI
 0.162.0 empeoró lo que quería arreglar. La primera mutación local debía hacerse entera con 75 min de margen, pero en la máquina de la fábrica corren dos tareas a la vez y ni así cabía: el 26-12 se cortó cinco veces, cada entrega perdió 75 min y nunca se guardó nada. Además, el paso de trabajo superó su tiempo y la vuelta acabó en fallo. Se publicó sin haberla probado sobre la app real.
 - **INCR-2:** la CI ya hace la mutación entera en cada entrega y deja su informe incremental en la evidencia. La fábrica lo guarda cada vez que baja esa evidencia y, si no tiene ninguno (primera vez o estado perdido), lo trae de la última CI en verde del producto. La prueba previa local nunca empieza de cero.
