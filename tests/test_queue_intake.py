@@ -962,3 +962,39 @@ def test_a_state_too_big_for_one_request_is_saved_in_parts(tmp_path: Path) -> No
     files[cloud.STATE_FILE] = whole
     old = tmp_path / "old"
     assert sorted(cloud.download_state(old, "k", "o/r", run, pause_s=0)) == ["factory.db", "products.json"]
+
+
+def test_a_passing_github_error_does_not_lose_the_state_when_saving(tmp_path: Path) -> None:
+    """STATE-3 (0.168.0): el 26-12 un «Bad credentials (401)» pasajero al guardar el estado perdió el registro
+    de una vuelta. Es el mismo aprendizaje que STATE-1 (bajar), aplicado solo a medias: ahora guardar también
+    se reintenta, y solo falla si GitHub sigue sin responder."""
+    import json
+
+    import pytest
+
+    from factory import cloud
+
+    def flaky(times: int):
+        seen = {"gh": 0, "refs": 0}
+
+        def run(cmd, data=None):
+            if cmd[0] != "gh":
+                return data or b""
+            seen["gh"] += 1
+            if seen["gh"] <= times:
+                raise cloud.CloudError("gh api: gh: Bad credentials (HTTP 401)")
+            seen["refs"] += cmd[-3].endswith("/git/refs/heads/" + cloud.STATE_BRANCH) if cmd[-1] == "-" else 0
+            return json.dumps({"sha": "s"}).encode()
+
+        return run, seen
+
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "products.json").write_text("{}")
+    run, seen = flaky(2)
+    cloud.upload_state(home, "k", "o/r", run, pause_s=0)
+    assert seen["refs"] == 1  # al tercer intento quedó guardado
+    run, seen = flaky(99)
+    with pytest.raises(cloud.CloudError, match="no se pudo guardar el estado"):
+        cloud.upload_state(home, "k", "o/r", run, pause_s=0)
+    assert seen["gh"] == cloud.STATE_TRIES

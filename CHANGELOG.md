@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.168.0 — Guardar el estado se reintenta
+El 26-12 a las 22:36 UTC una vuelta perdió su registro por un «Bad credentials (401)» pasajero de GitHub al guardar el estado. STATE-1 (0.156.0) ya reintentaba al bajarlo, pero no al guardarlo.
+- **STATE-3:** guardar el estado se reintenta hasta 4 veces con pausa creciente; solo falla si GitHub sigue sin responder.
+- Prueba: `test_a_passing_github_error_does_not_lose_the_state_when_saving`.
+
 ## 0.167.0 — Las pruebas ya guardadas un nivel de más se recolocan
 PATH-1 (0.166.0) solo arregla lo que el QE entregue desde ahora; las pruebas de FACT-79 ya estaban guardadas en `blackbox/blackbox/` y al retomar la tarea seguirían sin ejecutarse.
 - **PATH-2:** al abrir el espacio de trabajo de una tarea, lo guardado en `<suite>/<suite>/` se sube a su sitio.
