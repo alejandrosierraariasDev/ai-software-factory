@@ -197,6 +197,8 @@ class SliceConfig:
     has_design: bool = False
     needs_stack: bool = False  # primer item del producto: el Architect fija el stack y el QE el harness
     preflight: bool = False  # PRE-1 (0.56.0): F1–F2 y sus gates antes de abrir la PR (en la nube, sí)
+    # INCR-1 (0.162.0): dónde guarda la prueba previa los resultados de la mutación del producto
+    mutation_cache: Path | None = None
     gdd: bool = False  # 0.131.0: medidas tomadas de gdd (Gate-Driven Development); se activan por producto
     protected: tuple[str, ...] = ()  # ZONE-1 (0.135.0): zona protegida que declara la persona
     domain: str | None = None  # DOMAIN-1 (0.136.0): dominio de negocio del producto (pruebas obligatorias)
@@ -1909,7 +1911,9 @@ class Factory:
         elif self.config.preflight:  # PRE-1: lo que más tumba la CI, antes de abrir la PR
             from factory.control_plane import preflight
 
-            found = (self.preflight_run or preflight.run)(self.workspace.repo, self.config.item)
+            found = (self.preflight_run or preflight.run)(
+                self.workspace.repo, self.config.item, **self._mutation_cache()
+            )
             self._event("preflight", "orchestrator", ran=found is not None, failures=list(found or ()),
                         **self._skip_reason(found))  # fmt: skip
             self._preflight_runs(found, str(state.get("head_sha") or ""))
@@ -2109,10 +2113,16 @@ class Factory:
 
         from factory.control_plane import preflight
 
-        run = self.preflight_run or preflight.run
+        run: Callable[..., tuple[str, ...] | None] = self.preflight_run or preflight.run
         pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="preflight")
-        self.early[sha] = pool.submit(run, self.workspace.repo, self.config.item, sha=sha)
+        self.early[sha] = pool.submit(
+            run, self.workspace.repo, self.config.item, sha=sha, **self._mutation_cache()
+        )
         pool.shutdown(wait=False)
+
+    def _mutation_cache(self) -> dict[str, Any]:
+        cache = self.config.mutation_cache
+        return {"cache": cache} if cache is not None else {}
 
     def _gate_run(self, gate: str, passed: bool, sha: str, judge: str) -> None:
         """GATE-FIG-1 (0.131.0, idea de gdd): una comprobación juzgada, para saber de quién fue cada fallo."""
