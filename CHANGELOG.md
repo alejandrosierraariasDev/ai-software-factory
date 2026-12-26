@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.164.0 — La mutación local parte de lo que ya probó la CI
+0.162.0 empeoró lo que quería arreglar. La primera mutación local debía hacerse entera con 75 min de margen, pero en la máquina de la fábrica corren dos tareas a la vez y ni así cabía: el 26-12 se cortó cinco veces, cada entrega perdió 75 min y nunca se guardó nada. Además, el paso de trabajo superó su tiempo y la vuelta acabó en fallo. Se publicó sin haberla probado sobre la app real.
+- **INCR-2:** la CI ya hace la mutación entera en cada entrega y deja su informe incremental en la evidencia. La fábrica lo guarda cada vez que baja esa evidencia y, si no tiene ninguno (primera vez o estado perdido), lo trae de la última CI en verde del producto. La prueba previa local nunca empieza de cero.
+- Se quita la espera de 75 min: sin nada guardado, la prueba previa tiene su límite de siempre.
+- Comprobado sobre ine-explorer real que el informe de la CI se descarga y se guarda. La medición real de cuánto acorta la mutación local no pudo terminarse (el ordenador se quedó sin memoria): queda por confirmar en el registro de la fábrica. En el peor caso, la prueba previa se comporta como antes de 0.162.0.
+- Prueba: `test_the_local_mutation_starts_from_what_the_ci_already_tested`.
+
 ## 0.163.0 — El estado se guarda en partes
 El 26-12 la vuelta de las 01:35 no pudo guardar su estado al terminar: había pasado de 42 MB y GitHub rechaza un fichero así en una sola petición («input too large», 422). La vuelta siguiente arrancó con el estado de cinco horas antes: el código seguía en sus ramas, pero el registro, los puntos de reanudación y las conversaciones de esas horas se perdieron.
 - **STATE-2:** el estado cifrado se sube en partes de 20 MB y se recompone al bajarlo. Un estado guardado entero por una versión anterior se sigue leyendo.

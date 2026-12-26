@@ -199,6 +199,7 @@ class SliceConfig:
     preflight: bool = False  # PRE-1 (0.56.0): F1–F2 y sus gates antes de abrir la PR (en la nube, sí)
     # INCR-1 (0.162.0): dónde guarda la prueba previa los resultados de la mutación del producto
     mutation_cache: Path | None = None
+    mutation_seed: Callable[[], object] | None = None  # INCR-2 (0.164.0): lo trae de la CI si falta
     gdd: bool = False  # 0.131.0: medidas tomadas de gdd (Gate-Driven Development); se activan por producto
     protected: tuple[str, ...] = ()  # ZONE-1 (0.135.0): zona protegida que declara la persona
     domain: str | None = None  # DOMAIN-1 (0.136.0): dominio de negocio del producto (pruebas obligatorias)
@@ -2122,6 +2123,9 @@ class Factory:
 
     def _mutation_cache(self) -> dict[str, Any]:
         cache = self.config.mutation_cache
+        if cache is not None and self.config.mutation_seed is not None:
+            with contextlib.suppress(Exception):  # sin ello, la prueba previa sigue como antes
+                self.config.mutation_seed()
         return {"cache": cache} if cache is not None else {}
 
     def _gate_run(self, gate: str, passed: bool, sha: str, judge: str) -> None:

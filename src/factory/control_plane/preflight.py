@@ -37,7 +37,6 @@ MAX_DETAILS = 25  # por tipo: lo justo para arreglar sin volver a medir
 _TSC = re.compile(r"^(?P<file>[^\s(]+)\((?P<line>\d+),\d+\): error (?P<msg>TS\d+: .*)$")
 
 
-COLD_TIMEOUT_S = 75 * 60  # INCR-1: la primera mutación de un producto, sin resultados guardados
 INCREMENTAL = "stryker-incremental.json"
 REUSABLE = frozenset({"Killed", "CompileError"})  # lo demás (vivos, sin cubrir, cortados) se vuelve a probar
 
@@ -92,8 +91,9 @@ def run(
             incremental = Path(tmp) / INCREMENTAL
             if cache is not None:
                 env["QA_STRYKER_INCREMENTAL_FILE"] = str(incremental)
-                if not _seed(cache, incremental):
-                    timeout_s = max(timeout_s, COLD_TIMEOUT_S)  # la primera vez no hay nada que reutilizar
+                # INCR-2 (0.164.0): sin nada guardado no se alarga la espera (0.162.0 le daba 75 min y
+                # con dos tareas a la vez ni así cabía: se perdían 75 min por entrega)
+                _seed(cache, incremental)
             (work / "metrics").mkdir(exist_ok=True)
             logs: list[str] = []
             for stack in stacks:
