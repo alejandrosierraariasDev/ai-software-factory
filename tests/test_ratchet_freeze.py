@@ -27,6 +27,7 @@ def test_global_mutation_may_drop_at_most_one_percent_of_its_best() -> None:
     """MUT-1 (0.111.0, decisión de la persona): FACT-54 quedó en 0.994 frente a 1.0 por 8 mutantes sin
     importancia y se bloqueó (como FACT-43). Margen de un 1 %; la referencia sigue siendo la mejor marca."""
     best = {**BASE, "mutation_score_global": 1.0}
+
     def mutation(value: float) -> list[ratchet.RatchetResult]:  # FOUND-1: ahora son dos trinquetes
         found = ratchet.check(best, {**best, "mutation_score_global": value})
         return [r for r in found if r.metric == "mutation_score_global"]
