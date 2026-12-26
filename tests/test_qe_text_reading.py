@@ -16,3 +16,21 @@ def test_the_qe_is_told_how_to_read_text_without_breaking_its_own_tests() -> Non
     assert "text_content()" in svg and "inner_text()" in svg
     assert "tabla" in cells and "all_text_contents()" in cells and "inner_text()" in cells
     assert "sin nada entre ellos" in cells  # el porqué, para que no se aplique a ciegas
+
+
+def test_a_test_path_that_repeats_its_suite_does_not_hide_the_doubles() -> None:
+    """PATH-1 (0.166.0): en FACT-79 el QE devolvió `blackbox/test_….py` y `blackbox/doubles/ine_mcp.py` con
+    suite «blackbox»: quedaron en `blackbox/blackbox/`, la herramienta no encontró los dobles, ninguna prueba
+    se ejecutó («falta QE_DOUBLE_INE_MCP») y se culpó al Developer. La ruta es relativa a su suite."""
+    from factory.agents.outputs import HiddenTestFile
+
+    cases = {
+        ("blackbox", "blackbox/doubles/ine_mcp.py"): "doubles/ine_mcp.py",
+        ("blackbox", "./blackbox/blackbox/test_x.py"): "test_x.py",
+        ("blackbox", "test_x.py"): "test_x.py",
+        ("blackbox", "blackbox_utils.py"): "blackbox_utils.py",  # solo la carpeta, no un nombre parecido
+        ("native", "native/src/a.test.ts"): "src/a.test.ts",
+        ("native", "blackbox/a.test.ts"): "blackbox/a.test.ts",  # la carpeta de otra suite no se toca
+    }
+    for (suite, given), expected in cases.items():
+        assert HiddenTestFile(path=given, content="", suite=suite).path == expected, given
