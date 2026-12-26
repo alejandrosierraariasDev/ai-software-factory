@@ -117,6 +117,8 @@ def _api(
     return json.loads(out) if out.strip() else {}
 
 
+STATE_TRIES = 4
+STATE_PAUSE_S = 15.0
 PART_BYTES = 20 * 1024 * 1024  # STATE-2 (0.163.0): GitHub rechaza un fichero mayor en una sola petición
 
 
@@ -124,10 +126,30 @@ def _part(n: int) -> str:
     return f"{STATE_FILE}.{n:03d}"
 
 
-def upload_state(home: Path, key: str, repo: str, run: Run = _run, part_bytes: int = PART_BYTES) -> None:
+def upload_state(
+    home: Path,
+    key: str,
+    repo: str,
+    run: Run = _run,
+    part_bytes: int = PART_BYTES,
+    pause_s: float | None = None,
+) -> None:
     """STATE-2 (0.163.0): el 26-12 el estado pasó de 42 MB y GitHub lo rechazó entero («input too large»):
-    la vuelta perdió todo su registro. Se sube en partes; el tamaño ya no tiene techo."""
+    la vuelta perdió todo su registro. Se sube en partes; el tamaño ya no tiene techo.
+    STATE-3 (0.168.0): esa noche un «Bad credentials (401)» pasajero al guardar perdió otra vuelta. Guardar
+    se reintenta igual que bajar (STATE-1): un fallo pasajero de GitHub no puede costar el registro."""
     blob = encrypt(pack(home), key, run)
+    pause = STATE_PAUSE_S if pause_s is None else pause_s
+    for n in range(1, STATE_TRIES + 1):
+        try:
+            return _upload(blob, repo, run, part_bytes)
+        except CloudError as exc:
+            if n == STATE_TRIES:
+                raise CloudError(f"no se pudo guardar el estado tras {n} intentos: {exc}") from exc
+            time.sleep(pause * n)
+
+
+def _upload(blob: bytes, repo: str, run: Run, part_bytes: int) -> None:
     entries = []
     for n, start in enumerate(range(0, max(len(blob), 1), part_bytes)):
         chunk = blob[start : start + part_bytes]
@@ -151,10 +173,6 @@ def upload_state(home: Path, key: str, repo: str, run: Run = _run, part_bytes: i
         _api(
             run, f"repos/{repo}/git/refs", {"ref": f"refs/heads/{STATE_BRANCH}", "sha": commit["sha"]}, "POST"
         )
-
-
-STATE_TRIES = 4
-STATE_PAUSE_S = 15.0
 
 
 def download_state(
