@@ -365,3 +365,37 @@ def test_the_local_mutation_starts_from_what_the_ci_already_tested(tmp_path: Pat
     github.gate_metrics([{"bucket": "pass", "link": "https://github.com/o/r/actions/runs/8/job/1"}])
     assert json.loads((cache / preflight.INCREMENTAL).read_text())["de"] == "ci"  # cada CI bajada lo renueva
     assert GitHubGateway("o/r", exec=gh).seed_mutation() is False  # sin sitio donde guardarlo, nada
+
+
+def test_the_browser_tests_of_the_app_run_locally_before_the_mutation(tmp_path: Path) -> None:
+    """UI-PRE-1 (0.169.0, decisión de la persona del 27-12): en FACT-70, 75, 76, 77 (dos veces) y 78 un fallo
+    de las pruebas de navegador de la app se supo tras una hora de CI. La prueba previa las ejecuta (F7) entre
+    el análisis y la mutación: si fallan, se dice sin esperar a la mutación; si la fase no se puede hacer
+    (entorno), se sigue con el resto en vez de abandonar."""
+    import subprocess
+
+    assert preflight.PHASES.index("F1") < preflight.PHASES.index("F7") < preflight.PHASES.index("F2")
+    plan = {**PLAN, "gates": [*PLAN["gates"], _gate("regression_failures", "technical", "max", 0)]}
+
+    def repo_with(name: str, f7: str) -> Path:
+        repo = tmp_path / name
+        (repo / "qa" / "phases" / "py").mkdir(parents=True)
+        (repo / "qa" / "stack.json").write_text(json.dumps({"stacks": ["py"]}))
+        (repo / "qa" / "gates.json").write_text(json.dumps(plan))
+        (repo / "qa" / "phases" / "py" / "F1.sh").write_text("true\n")
+        (repo / "qa" / "phases" / "py" / "F7.sh").write_text(f7)
+        (repo / "qa" / "phases" / "py" / "F2.sh").write_text(
+            'echo "{\\"mutation_score_new_code\\": 0.5}" > metrics/f2.json\n'
+        )
+        subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+        who = ["-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", "-C", str(repo), *who, "commit", "-q", "-m", "x"], check=True)
+        return repo
+
+    red = repo_with("red", 'echo "{\\"regression_failures\\": 2}" > metrics/f7.json\n')
+    found = preflight.run(red, "X-1")
+    assert found is not None and len(found) == 1 and found[0].startswith("regression_failures")
+    broken = repo_with("broken", "echo sin navegador >&2; exit 7\n")
+    found = preflight.run(broken, "X-2")  # F7 no se pudo hacer: la mutación se mide igual
+    assert found is not None and len(found) == 1 and found[0].startswith("mutation_score_new_code")

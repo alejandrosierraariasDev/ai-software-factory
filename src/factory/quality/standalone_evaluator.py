@@ -99,7 +99,7 @@ def check_ratchets(
     for r in ratchets:
         if r["metric"] in skip:
             continue
-        base, value = baseline.get(r["metric"]), metrics.get(r["metric"])
+        base, value = baseline.get(r.get("baseline_key") or r["metric"]), metrics.get(r["metric"])
         measured = base is not None and value is not None  # solo una regresión MEDIDA para la línea
         if base is None:
             ok = value is not None
