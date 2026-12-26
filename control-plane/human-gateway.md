@@ -315,3 +315,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **La prueba previa avisa en cuanto una fase sale en rojo (0.159.0, FAST-1).**
 
 **Una repetición no miente por lo que hizo el intento rechazado (0.160.0, CLAIM-3).**
+
+**Una CI en marcha se espera más de una hora (0.161.0, WAIT-2).**

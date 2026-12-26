@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.161.0 — Una CI en marcha se espera más de una hora
+La CI de FACT-75 tardó 65 min y salió en verde. La fábrica esperaba 60 como mucho: se rindió cuatro minutos antes y bloqueó la parte con «CI en rojo: timeout». La app crece y la mutación ya pasa de 40 min.
+- **WAIT-2:** mientras la CI tiene comprobaciones en marcha se la espera hasta 3 h. La hora queda para una CI que ni arranca.
+- Prueba: `test_a_ci_still_running_is_waited_for_beyond_the_hour`.
+
 ## 0.160.0 — Una repetición no miente por lo que hizo el intento rechazado
 FACT-77 se bloqueó con «No coincide con git diff (sin declarar: [dos pruebas]; inexistentes: [src/piramide-resumen.test.ts])». Una entrega rechazada se queda en la rama, y la repetición se compara con el mismo punto de partida. El Arquitecto borró un fichero que el intento anterior había creado (no sale en el diff neto) y no repitió lo que aquel ya había declarado. Decía la verdad y la fábrica lo trató de afirmación falsa.
 - **CLAIM-3:** lo declarado en entregas rechazadas del mismo tramo cuenta como declarado, y un fichero tocado y deshecho dentro del tramo no es inventado. Se sigue rechazando lo que nadie declaró y lo que nadie tocó. Es un caso más de CLAIM-2.

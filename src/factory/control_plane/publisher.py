@@ -85,6 +85,9 @@ class GitHubPublisher:
     workspace: GitWorkspace
     github: GitHubGateway
     timeout_s: int = 3600
+    # WAIT-2 (0.161.0): tope mientras la CI sigue en marcha. La de FACT-75 tardó 65 min y salió en verde;
+    # la fábrica se rindió a los 60, cuatro minutos antes. La hora es para una CI que ni arranca.
+    running_timeout_s: int = 3 * 3600
     poll_s: int = 30
     sleep: Callable[[float], None] = field(default=time.sleep)
 
@@ -112,7 +115,9 @@ class GitHubPublisher:
             if done and names == last:
                 return checks
             last = names
-            if waited >= self.timeout_s:
+            started = bool(checks)  # en marcha, o recién acabada y a falta de la segunda lectura
+            limit = max(self.timeout_s, getattr(self, "running_timeout_s", 0)) if started else self.timeout_s
+            if waited >= limit:
                 return [{"name": "timeout", "bucket": "fail", "link": ""}]
             self.sleep(self.poll_s)
             waited += self.poll_s

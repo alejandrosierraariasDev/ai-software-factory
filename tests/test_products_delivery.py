@@ -981,3 +981,34 @@ def test_factory_files_that_clash_with_dev_are_resolved_by_the_factory(tmp_path:
     assert "X-1: cierra los servidores" in text and "X-2: espera a la red" in text and "<<<<<<<" not in text
     assert evidence.read_text() == '{"item": "X-1"}\n'
     git(clone, "merge-base", "--is-ancestor", "origin/dev", "HEAD")  # la fusión quedó hecha
+
+
+def test_a_ci_still_running_is_waited_for_beyond_the_hour() -> None:
+    """WAIT-2 (0.161.0): la CI de FACT-75 tardó 65 min y salió en verde; la fábrica se rindió a los 60 y
+    bloqueó la parte por «timeout». Mientras la CI sigue en marcha se la espera (tope aparte); la hora es
+    para una CI que ni arranca."""
+    from types import SimpleNamespace
+
+    from factory.control_plane.publisher import GitHubPublisher
+
+    def gateway(finish_at: int | None) -> SimpleNamespace:
+        polls = {"n": 0}
+
+        def checks(pr: str) -> list[dict[str, str]]:
+            polls["n"] += 1
+            if finish_at is None:
+                return []
+            done = polls["n"] > finish_at
+            return [{"name": "gates", "bucket": "pass" if done else "pending", "link": ""}]
+
+        return SimpleNamespace(checks=checks, pr_head=lambda pr: "abc", conflicted=lambda pr: False)
+
+    def wait(finish_at: int | None) -> list[str]:
+        fake = SimpleNamespace(github=gateway(finish_at), timeout_s=10, running_timeout_s=30, poll_s=1,
+                               sleep=lambda s: None)  # fmt: skip
+        found = GitHubPublisher._wait(fake, "36", "abc")  # type: ignore[arg-type]  # noqa: SLF001
+        return [c["name"] for c in found or []]
+
+    assert wait(15) == ["gates"]  # tarda más que la «hora», pero está en marcha: se espera
+    assert wait(99) == ["timeout"]  # ni en marcha se espera sin fin
+    assert wait(None) == ["timeout"]  # nunca arrancó: vale el límite corto
