@@ -88,7 +88,9 @@ def verify_submission(
     allowed_paths: Sequence[str] = (),
     forbidden_paths: Sequence[str] = DEFAULT_FORBIDDEN,
     dependency_allowlist: Sequence[str] | None = None,
+    earlier: Sequence[str] = (),
 ) -> VerificationResult:
+    """`earlier` (CLAIM-3, 0.160.0): rutas ya declaradas en entregas rechazadas de este mismo tramo."""
     p = sub.payload
     v: list[Violation] = []
     verified: set[str] = set()
@@ -110,8 +112,12 @@ def verify_submission(
 
     # 1. files_changed == git diff. El tipo (add/modify) lo sabe git: equivocarlo no es mentir sobre lo
     # hecho, así que no se rechaza (0.51.0); sí declarar un borrado como otra cosa, o al revés.
-    undeclared = sorted(set(real) - set(declared))
-    phantom = sorted(set(declared) - set(real))
+    # CLAIM-3 (0.160.0): una entrega rechazada se queda en la rama y la repetición se compara con el mismo
+    # punto de partida. En FACT-77 el Arquitecto borró un fichero que el intento anterior había creado (no
+    # sale en el diff neto: «inexistente») y no repitió los que ya había declarado aquel («sin declarar»):
+    # decía la verdad y se bloqueó. Lo declarado en el tramo cuenta, y lo tocado y deshecho no es inventado.
+    undeclared = sorted(set(real) - set(declared) - set(earlier))
+    phantom = sorted(set(declared) - set(real) - mine)
     wrong = sorted(
         k for k in set(real) & set(declared)
         if real[k] != declared[k] and "delete" in (real[k], declared[k])

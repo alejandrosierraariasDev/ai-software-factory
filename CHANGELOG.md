@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.160.0 — Una repetición no miente por lo que hizo el intento rechazado
+FACT-77 se bloqueó con «No coincide con git diff (sin declarar: [dos pruebas]; inexistentes: [src/piramide-resumen.test.ts])». Una entrega rechazada se queda en la rama, y la repetición se compara con el mismo punto de partida. El Arquitecto borró un fichero que el intento anterior había creado (no sale en el diff neto) y no repitió lo que aquel ya había declarado. Decía la verdad y la fábrica lo trató de afirmación falsa.
+- **CLAIM-3:** lo declarado en entregas rechazadas del mismo tramo cuenta como declarado, y un fichero tocado y deshecho dentro del tramo no es inventado. Se sigue rechazando lo que nadie declaró y lo que nadie tocó. Es un caso más de CLAIM-2.
+- Pruebas: `test_a_retry_is_not_a_liar_for_what_the_rejected_attempt_did` y `test_a_retry_only_has_to_declare_what_the_rejected_attempt_left_out`.
+
 ## 0.159.0 — La prueba previa avisa en cuanto una fase sale en rojo
 En FACT-76 y FACT-69, tres avisos de lint (primera fase, unos 2 min) tardaron unos 28 min en llegar al Arquitecto: la prueba previa local esperaba a que acabara la mutación (segunda fase) para decir nada.
 - **FAST-1:** si una fase ya deja alguna puerta en rojo, la prueba previa lo dice sin lanzar la siguiente. Mismas puertas y umbrales; solo llega antes. En el peor caso se ahorra una mutación entera por cada fallo de la primera fase.
