@@ -317,3 +317,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Una repetición no miente por lo que hizo el intento rechazado (0.160.0, CLAIM-3).**
 
 **Una CI en marcha se espera más de una hora (0.161.0, WAIT-2).**
+
+**La mutación local reutiliza lo ya probado (0.162.0, INCR-1).**

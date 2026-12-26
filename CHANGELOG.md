@@ -13,6 +13,13 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.162.0 — La mutación local reutiliza lo ya probado
+En FACT-76 y FACT-77 la CI tumbó la entrega por mutación del código nuevo (0,87 y 0,85 frente a 0,9) tras casi una hora. La prueba previa local debía cazarlo, pero la mutación de toda la app ya tarda 40 min y no cabe en su límite de 30: se cortaba siempre y nunca la medía. La persona pidió el 24-12 apoyarse más en las pruebas locales que en la CI.
+- **INCR-1:** la prueba previa guarda los resultados de la mutación por producto y la siguiente reutiliza los mutantes ya detectados si su código y sus pruebas no cambian (modo incremental de Stryker, que la fase ya admitía). Los mutantes que sobrevivieron, quedaron sin cubrir o se cortaron se vuelven a probar siempre, para no arrastrar supervivientes viejos.
+- La primera vez, sin nada guardado, la prueba previa tiene 75 min. Lo guardado viaja con el estado entre vueltas.
+- La CI sigue midiendo la mutación entera: las puertas y los umbrales no cambian.
+- Prueba: `test_the_local_mutation_reuses_what_it_already_tested`.
+
 ## 0.161.0 — Una CI en marcha se espera más de una hora
 La CI de FACT-75 tardó 65 min y salió en verde. La fábrica esperaba 60 como mucho: se rindió cuatro minutos antes y bloqueó la parte con «CI en rojo: timeout». La app crece y la mutación ya pasa de 40 min.
 - **WAIT-2:** mientras la CI tiene comprobaciones en marcha se la espera hasta 3 h. La hora queda para una CI que ni arranca.

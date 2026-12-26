@@ -23,8 +23,10 @@ STATE_FILE = "estado.tar.gz.enc"
 KEY_ENV = "FACTORY_STATE_KEY"
 # Lo que se guarda: la memoria de la fábrica, nunca copias de productos ni tests ocultos.
 KEEP = ("products.json", "factory.db", "checkpoints.db", "pausa.json")
-KEEP_DIRS = ("hidden-tests", "conversaciones")  # tests ocultos del QE (nunca en el repo público) y
-# las conversaciones de los agentes por historia (`factory conversaciones`)
+MUTATION_CACHE = "mutation-cache"  # INCR-1 (0.162.0): resultados de la mutación por producto
+# tests ocultos del QE (nunca en el repo público), las conversaciones de los agentes por historia
+# (`factory conversaciones`) y lo ya probado de la mutación, para que la prueba previa no empiece de cero
+KEEP_DIRS = ("hidden-tests", "conversaciones", MUTATION_CACHE)
 
 Run = Callable[[Sequence[str], bytes | None], bytes]
 
