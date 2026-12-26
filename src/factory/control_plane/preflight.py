@@ -13,10 +13,12 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -35,9 +37,48 @@ MAX_DETAILS = 25  # por tipo: lo justo para arreglar sin volver a medir
 _TSC = re.compile(r"^(?P<file>[^\s(]+)\((?P<line>\d+),\d+\): error (?P<msg>TS\d+: .*)$")
 
 
-def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = None) -> tuple[str, ...] | None:
+COLD_TIMEOUT_S = 75 * 60  # INCR-1: la primera mutación de un producto, sin resultados guardados
+INCREMENTAL = "stryker-incremental.json"
+REUSABLE = frozenset({"Killed", "CompileError"})  # lo demás (vivos, sin cubrir, cortados) se vuelve a probar
+
+
+def _seed(cache: Path | None, work_file: Path) -> bool:
+    """INCR-1 (0.162.0): deja en `work_file` los resultados guardados de la mutación, solo con los mutantes
+    ya detectados (o que no compilan): los que sobrevivieron se vuelven a probar siempre, para no arrastrar
+    supervivientes viejos. False si no hay nada guardado que valga."""
+    saved = cache / INCREMENTAL if cache else None
+    if saved is None or not saved.is_file():
+        return False
+    try:
+        data = json.loads(saved.read_text(encoding="utf-8"))
+        for entry in data["files"].values():
+            entry["mutants"] = [m for m in entry["mutants"] if m.get("status") in REUSABLE]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+    work_file.parent.mkdir(parents=True, exist_ok=True)
+    work_file.write_text(json.dumps(data), encoding="utf-8")
+    return True
+
+
+def _save(cache: Path | None, work_file: Path) -> None:
+    """Guarda los resultados de una mutación terminada para la siguiente prueba previa del producto."""
+    if cache is None or not work_file.is_file():
+        return
+    with contextlib.suppress(OSError):
+        cache.mkdir(parents=True, exist_ok=True)
+        tmp = cache / f".{INCREMENTAL}.{os.getpid()}.{threading.get_ident()}"
+        shutil.copyfile(work_file, tmp)
+        os.replace(tmp, cache / INCREMENTAL)
+
+
+def run(
+    repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = None, cache: Path | None = None
+) -> tuple[str, ...] | None:
     """None: no se pudo hacer (decide la CI). (): en verde. Si no, las gates que fallan.
-    Con `sha` (PRE-2), se prueba ese commit aunque la rama siga avanzando mientras tanto."""
+    Con `sha` (PRE-2), se prueba ese commit aunque la rama siga avanzando mientras tanto.
+    Con `cache` (INCR-1, 0.162.0), la mutación reutiliza lo ya probado del producto: en FACT-76 y FACT-77
+    la mutación (40 min) no cabía en el límite, la prueba previa nunca la medía y la CI lo decía una hora
+    después. La CI sigue midiéndola entera."""
     if not all((repo / p).is_file() for p in ("qa/stack.json", "qa/gates.json")):
         return None
     with tempfile.TemporaryDirectory(prefix="preflight-", ignore_cleanup_errors=True) as tmp:
@@ -48,6 +89,11 @@ def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = Non
                 subprocess.run(["git", "-C", str(work), "checkout", "-q", sha], check=True, timeout=60)
             stacks = json.loads((work / "qa" / "stack.json").read_text(encoding="utf-8"))["stacks"]
             env = {**os.environ, "STAGE": "dev", "ITEM": item, "QA_PERF_AT_RELEASE": "1"}
+            incremental = Path(tmp) / INCREMENTAL
+            if cache is not None:
+                env["QA_STRYKER_INCREMENTAL_FILE"] = str(incremental)
+                if not _seed(cache, incremental):
+                    timeout_s = max(timeout_s, COLD_TIMEOUT_S)  # la primera vez no hay nada que reutilizar
             (work / "metrics").mkdir(exist_ok=True)
             logs: list[str] = []
             for stack in stacks:
@@ -72,6 +118,7 @@ def run(repo: Path, item: str, timeout_s: int = TIMEOUT_S, sha: str | None = Non
                     # tres avisos de lint (F1, 2 min) esperaban ~28 min a que acabara la mutación (F2).
                     if phase != PHASES[-1] and (found := _judge(work, logs)):
                         return found
+            _save(cache, incremental)
             return _judge(work, logs)
         except (subprocess.SubprocessError, OSError, ValueError, KeyError, SystemExit) as exc:
             _skipped(item, f"{type(exc).__name__}: {exc}"[:300])

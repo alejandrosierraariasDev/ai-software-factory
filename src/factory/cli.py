@@ -161,6 +161,7 @@ class _Session:
         self.convlog.note(self.args.item, text)
 
     def run_slice(self, item: str, sources: dict[str, str]) -> str:
+        from factory.cloud import MUTATION_CACHE
         from factory.control_plane.publisher import GitHubPublisher, LocalPublisher, Publisher
         from factory.control_plane.workflow import Factory, SliceConfig
         from factory.products import sync_clone
@@ -183,6 +184,7 @@ class _Session:
             # Manda el repositorio (dev): el stack solo cuenta si su item llegó a integrarse.
             needs_stack=not (self.repo / "qa" / "stack.json").is_file(),
             preflight=True,  # PRE-1 (0.56.0)
+            mutation_cache=self.store.home / MUTATION_CACHE / product.name,  # INCR-1 (0.162.0)
             gdd=product.gdd,  # 0.131.0: medidas de gdd, solo en los productos que las tengan activadas
             protected=tuple(product.protected_paths),  # ZONE-1 (0.135.0)
             domain=product.domain,  # DOMAIN-1 (0.136.0)

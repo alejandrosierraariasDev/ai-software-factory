@@ -286,3 +286,50 @@ def test_a_preflight_with_a_red_first_phase_does_not_wait_for_the_next(tmp_path:
     assert preflight.run(repo, "X-1") == (
         "mutation_score_new_code: no alcanza el umbral (valor 0.5, umbral 0.9)",
     )
+
+
+def test_the_local_mutation_reuses_what_it_already_tested(tmp_path: Path) -> None:
+    """INCR-1 (0.162.0): en FACT-76 y FACT-77 la mutación (40 min) no cabía en el límite de la prueba previa:
+    nunca la medía y la CI lo decía una hora después. Ahora guarda sus resultados por producto y la siguiente
+    reutiliza lo ya detectado; los mutantes que sobrevivieron se vuelven a probar siempre. La primera vez, sin
+    nada guardado, tiene más tiempo."""
+    import os
+    import subprocess
+
+    repo, cache = tmp_path / "repo", tmp_path / "cache" / "p"
+    (repo / "qa" / "phases" / "py").mkdir(parents=True)
+    (repo / "qa" / "stack.json").write_text(json.dumps({"stacks": ["py"]}))
+    (repo / "qa" / "gates.json").write_text(json.dumps(PLAN))
+    (repo / "qa" / "phases" / "py" / "F1.sh").write_text("true\n")
+    # La fase apunta lo que recibe (para la prueba) y deja su informe incremental, como Stryker.
+    (repo / "qa" / "phases" / "py" / "F2.sh").write_text(
+        'cat "$QA_STRYKER_INCREMENTAL_FILE" > "$SEEN" 2>/dev/null || echo nada > "$SEEN"\n'
+        "sleep ${SLOW:-0}\n"
+        'echo \'{"files": {"a.ts": {"mutants": [{"id": "1", "status": "Killed"}, '
+        '{"id": "2", "status": "Survived"}, {"id": "3", "status": "CompileError"}, '
+        '{"id": "4", "status": "Timeout"}]}}}\' > "$QA_STRYKER_INCREMENTAL_FILE"\n'
+    )
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    who = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "-C", str(repo), *who, "commit", "-q", "-m", "x"], check=True)
+    seen = tmp_path / "seen"
+    os.environ["SEEN"] = str(seen)
+    try:
+        os.environ["SLOW"] = "3"  # la primera vez no hay nada guardado: no se corta con el límite corto
+        assert preflight.COLD_TIMEOUT_S > preflight.TIMEOUT_S
+        assert preflight.run(repo, "X-1", timeout_s=1, cache=cache) == ()
+        assert seen.read_text().strip() == "nada"
+        os.environ["SLOW"] = "0"
+        assert preflight.run(repo, "X-2", timeout_s=30, cache=cache) == ()
+        kept = [m["id"] for m in json.loads(seen.read_text())["files"]["a.ts"]["mutants"]]
+        assert kept == ["1", "3"]  # los vivos y los cortados se vuelven a probar
+        (cache / preflight.INCREMENTAL).write_text("esto no es JSON")  # un guardado roto no rompe nada
+        assert preflight.run(repo, "X-3", timeout_s=30, cache=cache) == ()
+        assert seen.read_text().strip() == "nada"
+    finally:
+        os.environ.pop("SEEN", None)
+        os.environ.pop("SLOW", None)
+    from factory import cloud
+
+    assert cloud.MUTATION_CACHE in cloud.KEEP_DIRS  # viaja con el estado entre vueltas
