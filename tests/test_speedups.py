@@ -291,8 +291,7 @@ def test_a_preflight_with_a_red_first_phase_does_not_wait_for_the_next(tmp_path:
 def test_the_local_mutation_reuses_what_it_already_tested(tmp_path: Path) -> None:
     """INCR-1 (0.162.0): en FACT-76 y FACT-77 la mutación (40 min) no cabía en el límite de la prueba previa:
     nunca la medía y la CI lo decía una hora después. Ahora guarda sus resultados por producto y la siguiente
-    reutiliza lo ya detectado; los mutantes que sobrevivieron se vuelven a probar siempre. La primera vez, sin
-    nada guardado, tiene más tiempo."""
+    reutiliza lo ya detectado; los mutantes que sobrevivieron se vuelven a probar siempre."""
     import os
     import subprocess
 
@@ -316,9 +315,7 @@ def test_the_local_mutation_reuses_what_it_already_tested(tmp_path: Path) -> Non
     seen = tmp_path / "seen"
     os.environ["SEEN"] = str(seen)
     try:
-        os.environ["SLOW"] = "3"  # la primera vez no hay nada guardado: no se corta con el límite corto
-        assert preflight.COLD_TIMEOUT_S > preflight.TIMEOUT_S
-        assert preflight.run(repo, "X-1", timeout_s=1, cache=cache) == ()
+        assert preflight.run(repo, "X-1", timeout_s=30, cache=cache) == ()
         assert seen.read_text().strip() == "nada"
         os.environ["SLOW"] = "0"
         assert preflight.run(repo, "X-2", timeout_s=30, cache=cache) == ()
@@ -333,3 +330,38 @@ def test_the_local_mutation_reuses_what_it_already_tested(tmp_path: Path) -> Non
     from factory import cloud
 
     assert cloud.MUTATION_CACHE in cloud.KEEP_DIRS  # viaja con el estado entre vueltas
+
+
+def test_the_local_mutation_starts_from_what_the_ci_already_tested(tmp_path: Path) -> None:
+    """INCR-2 (0.164.0): con 0.162.0 la primera mutación local debía hacerse entera con 75 min de margen; con
+    dos tareas a la vez no cabía, nunca guardó nada y cada entrega perdió 75 min (5 veces el 26-12). La CI ya
+    hace esa mutación entera en cada entrega: su informe se guarda al bajar la evidencia y, si falta (primera
+    vez o estado perdido), se trae de la última CI en verde. Sin nada guardado no se alarga la espera."""
+    from factory.integrations.github import GitHubError, GitHubGateway
+
+    assert not hasattr(preflight, "COLD_TIMEOUT_S")
+    cache = tmp_path / "cache"
+    calls: list[list[str]] = []
+
+    def gh(cmd: list[str]) -> str:
+        calls.append(cmd)
+        if cmd[:3] == ["gh", "run", "list"]:
+            return json.dumps([{"databaseId": 7}, {"databaseId": 8}])
+        if cmd[:3] == ["gh", "run", "download"]:
+            if cmd[3] == "7":
+                raise GitHubError("sin evidencia")
+            where = Path(cmd[cmd.index("--dir") + 1]) / "evidencia-dev" / "reports" / "F2" / "stryker"
+            where.mkdir(parents=True)
+            (where / preflight.INCREMENTAL).write_text('{"files": {}, "de": "ci"}')
+            return ""
+        raise AssertionError(cmd)
+
+    github = GitHubGateway("o/r", exec=gh, mutation_cache=cache)
+    assert github.seed_mutation() is True  # la primera sin evidencia se salta
+    assert json.loads((cache / preflight.INCREMENTAL).read_text())["de"] == "ci"
+    before = len(calls)
+    assert github.seed_mutation() is False and len(calls) == before  # ya hay: no se vuelve a pedir
+    (cache / preflight.INCREMENTAL).write_text('{"files": {}, "de": "local"}')
+    github.gate_metrics([{"bucket": "pass", "link": "https://github.com/o/r/actions/runs/8/job/1"}])
+    assert json.loads((cache / preflight.INCREMENTAL).read_text())["de"] == "ci"  # cada CI bajada lo renueva
+    assert GitHubGateway("o/r", exec=gh).seed_mutation() is False  # sin sitio donde guardarlo, nada
