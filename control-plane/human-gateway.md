@@ -323,3 +323,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **El estado se guarda en partes (0.163.0, STATE-2).**
 
 **La mutación local parte de lo que ya probó la CI (0.164.0, INCR-2).**
+
+**El QE lee las tablas celda a celda (0.165.0, CELL-TEXT-1).**

@@ -33,6 +33,8 @@ El doble no es un test: no lleva ID de caso ni aparece en `test_cases`.
 
 **Texto de un gráfico (SVG-TEXT-1).** Los gráficos se pintan en SVG. Para leer el texto de un elemento de un gráfico (leyenda, ejes, etiquetas) usa `text_content()`: `inner_text()` solo vale en elementos HTML y en un `<text>` de SVG falla con «Node is not an HTMLElement».
 
+**Texto de una tabla o una lista (CELL-TEXT-1).** `text_content()` junta el texto de todos los hijos sin nada entre ellos: en una tabla, «0-4», «395.321» y «395.338» salen como «0-4395.321395.338» y ya no se pueden separar las cifras. Usa `text_content()` solo en un elemento con un único texto (un `<text>` de SVG, una celda, un título). Para una tabla o una lista HTML, lee cada celda por separado (`locator("td").all_text_contents()`) o usa `inner_text()` sobre el contenedor, que sí separa celdas y filas. Nunca saques varias cifras del `text_content()` de un contenedor.
+
 Si el mensaje trae `contratos_reales_grabados`, tu doble reproduce ese contrato: mismas herramientas, mismos argumentos y respuestas con la misma forma que las llamadas grabadas. Solo cambias los datos que tu test necesite controlar. Un doble con otra forma no prueba la app real.
 
 ## Datos vivos (LIVE-1)
