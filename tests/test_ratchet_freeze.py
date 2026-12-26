@@ -27,10 +27,13 @@ def test_global_mutation_may_drop_at_most_one_percent_of_its_best() -> None:
     """MUT-1 (0.111.0, decisión de la persona): FACT-54 quedó en 0.994 frente a 1.0 por 8 mutantes sin
     importancia y se bloqueó (como FACT-43). Margen de un 1 %; la referencia sigue siendo la mejor marca."""
     best = {**BASE, "mutation_score_global": 1.0}
-    ok = {r.metric: r for r in ratchet.check(best, {**best, "mutation_score_global": 0.994})}
-    assert ok["mutation_score_global"].passed
-    bad = {r.metric: r for r in ratchet.check(best, {**best, "mutation_score_global": 0.989})}
-    assert not bad["mutation_score_global"].passed and not bad["mutation_score_global"].stops_the_line
+    def mutation(value: float) -> list[ratchet.RatchetResult]:  # FOUND-1: ahora son dos trinquetes
+        found = ratchet.check(best, {**best, "mutation_score_global": value})
+        return [r for r in found if r.metric == "mutation_score_global"]
+
+    assert all(r.passed for r in mutation(0.994))
+    bad = mutation(0.989)
+    assert not all(r.passed for r in bad) and not any(r.stops_the_line for r in bad)
     assert (
         ratchet.updated_baseline(best, {**best, "mutation_score_global": 0.994})["mutation_score_global"]
         == 1.0
@@ -115,3 +118,33 @@ def test_the_product_always_gets_the_current_ratchets(tmp_path: Path) -> None:
     assert plan["gates"] == [{"name": "x"}]  # lo del producto no se toca
     mut = next(r for r in plan["ratchets"] if r["metric"] == "mutation_score_global")
     assert mut["tolerance"] == ratchet.MUTATION_TOLERANCE
+
+
+def test_each_task_leaves_the_global_mutation_at_least_as_it_found_it() -> None:
+    """FOUND-1 (0.169.0, decisión de la persona del 27-12): con solo el 1 % de la mejor marca, FACT-74 gastó
+    toda la holgura (de 1,0 a 0,990) y FACT-70 y FACT-75 se bloquearon por rozar un borde que no habían
+    movido. Ahora cada tarea se compara además con la nota que encontró: la referencia empieza en la primera
+    entrega medida tras el cambio, solo sube, y el margen es el ruido de medida. Vale igual en la fábrica y
+    en la CI del producto (evaluador y trinquetes sincronizados)."""
+    from factory.quality import standalone_evaluator as sa
+    from factory.quality.gates import export_plan, floor_plan
+
+    plan_ratchets = export_plan(floor_plan("p"))["ratchets"]
+
+    def passes(baseline: dict[str, float], value: float) -> bool:
+        metrics = {"mutation_score_global": value}
+        here = all(r.passed for r in ratchet.check(baseline, metrics) if r.metric == "mutation_score_global")
+        ci = all(r["passed"] for r in sa.check_ratchets(plan_ratchets, baseline, metrics)
+                 if r["metric"] == "mutation_score_global")  # fmt: skip
+        assert here == ci  # la CI del producto juzga igual que la fábrica
+        return here
+
+    old = {"mutation_score_global": 1.0}  # la referencia de antes del cambio: solo la mejor marca
+    assert passes(old, 0.992)  # primera entrega: aún no hay «como se encontró», vale el suelo del 1 %
+    found = ratchet.updated_baseline(old, {"mutation_score_global": 0.992})
+    assert found[ratchet.AS_FOUND] == 0.992 and found["mutation_score_global"] == 1.0
+    assert not passes(found, 0.9905)  # antes pasaba (≥ 0,99): gastaba la holgura a costa de la siguiente
+    assert passes(found, 0.9917)  # dentro del ruido de medida
+    assert ratchet.updated_baseline(found, {"mutation_score_global": 0.9917})[ratchet.AS_FOUND] == 0.992
+    assert ratchet.updated_baseline(found, {"mutation_score_global": 0.995})[ratchet.AS_FOUND] == 0.995
+    assert not passes({**found, ratchet.AS_FOUND: 0.9}, 0.95)  # el suelo de la mejor marca sigue en pie

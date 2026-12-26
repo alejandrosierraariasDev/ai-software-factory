@@ -27,12 +27,21 @@ class Ratchet(BaseModel):
     direction: Direction  # min: más alto es mejor · max: más bajo es mejor
     tolerance: float  # empeoramiento relativo permitido
     stops_the_line: bool = False
+    baseline_key: str | None = None  # con qué referencia se compara; por defecto, la de su métrica
 
 
 MUTATION_TOLERANCE = 0.01  # MUT-1 (0.111.0): de 1.0 a 0.99 como mucho; la referencia sigue siendo la mejor
 
+# FOUND-1 (0.169.0, decisión de la persona del 27-12): cada tarea deja la mutación global al menos como la
+# encontró. Con solo el 1 % de la mejor marca, FACT-74 gastó toda la holgura (de 1,0 a 0,990) y FACT-70 y
+# FACT-75 pagaron por rozar un borde que no habían movido. La referencia «como se encontró» empieza en la
+# primera entrega medida tras el cambio y solo sube; el margen es el ruido de medida (unos dos mutantes).
+AS_FOUND = "mutation_score_global_as_found"
+AS_FOUND_NOISE = 0.0005
+
 RATCHETS: tuple[Ratchet, ...] = (
     Ratchet(metric="mutation_score_global", direction="min", tolerance=MUTATION_TOLERANCE),
+    Ratchet(metric="mutation_score_global", direction="min", tolerance=AS_FOUND_NOISE, baseline_key=AS_FOUND),
     Ratchet(metric="line_coverage_global", direction="min", tolerance=0.0),
     Ratchet(metric="branch_coverage_global", direction="min", tolerance=0.0),
     Ratchet(metric="load_p95_ms", direction="max", tolerance=0.05, stops_the_line=True),
@@ -61,7 +70,7 @@ def check(
     for r in RATCHETS:
         if r.metric in exempt:
             continue
-        base, value = baseline.get(r.metric), metrics.get(r.metric)
+        base, value = baseline.get(r.baseline_key or r.metric), metrics.get(r.metric)
         measured = base is not None and value is not None  # solo una regresión MEDIDA para la línea
         if base is None:  # primera medida: fija la referencia
             ok, reason = value is not None, "" if value is not None else "sin evidencia"
@@ -92,7 +101,8 @@ def updated_baseline(baseline: Mapping[str, float], metrics: Mapping[str, float]
         value = metrics.get(r.metric)
         if value is None:
             continue
-        base = new.get(r.metric)
+        key = r.baseline_key or r.metric
+        base = new.get(key)
         if base is None or (value > base if r.direction == "min" else value < base):
-            new[r.metric] = value
+            new[key] = value
     return new
