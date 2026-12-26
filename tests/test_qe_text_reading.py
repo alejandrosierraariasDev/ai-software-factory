@@ -34,3 +34,28 @@ def test_a_test_path_that_repeats_its_suite_does_not_hide_the_doubles() -> None:
     }
     for (suite, given), expected in cases.items():
         assert HiddenTestFile(path=given, content="", suite=suite).path == expected, given
+
+
+def test_tests_already_saved_one_level_too_deep_are_put_back(tmp_path: Path) -> None:
+    """PATH-2 (0.167.0): PATH-1 solo arregla lo que el QE entregue desde ahora. Las pruebas de FACT-79 ya
+    estaban guardadas en `blackbox/blackbox/`: al retomar la tarea se suben a su sitio (lo nuevo manda sobre
+    un fichero viejo del mismo nombre)."""
+    from factory.workspace import GitWorkspace
+
+    hidden = tmp_path / "hidden"
+    deep = hidden / "blackbox" / "blackbox"
+    (deep / "doubles").mkdir(parents=True)
+    (deep / "doubles" / "ine_mcp.py").write_text("doble")
+    (deep / "test_x.py").write_text("prueba")
+    (deep / "app.env.json").write_text("nuevo")
+    (hidden / "blackbox" / "app.env.json").write_text("viejo")
+    (hidden / "visual").mkdir()
+    (hidden / "visual" / "pages.json").write_text("[]")
+    (tmp_path / "repo").mkdir()
+    GitWorkspace(tmp_path / "repo", hidden, {})
+    found = sorted(str(f.relative_to(hidden)) for f in hidden.rglob("*") if f.is_file())
+    assert found == ["blackbox/app.env.json", "blackbox/doubles/ine_mcp.py", "blackbox/test_x.py",
+                     "visual/pages.json"]  # fmt: skip
+    assert (hidden / "blackbox" / "app.env.json").read_text() == "nuevo"
+    GitWorkspace(tmp_path / "repo", hidden, {})  # sin nada anidado, no toca nada
+    assert sorted(str(f.relative_to(hidden)) for f in hidden.rglob("*") if f.is_file()) == found

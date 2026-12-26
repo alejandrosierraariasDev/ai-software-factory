@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.167.0 — Las pruebas ya guardadas un nivel de más se recolocan
+PATH-1 (0.166.0) solo arregla lo que el QE entregue desde ahora; las pruebas de FACT-79 ya estaban guardadas en `blackbox/blackbox/` y al retomar la tarea seguirían sin ejecutarse.
+- **PATH-2:** al abrir el espacio de trabajo de una tarea, lo guardado en `<suite>/<suite>/` se sube a su sitio.
+- Prueba: `test_tests_already_saved_one_level_too_deep_are_put_back`.
+
 ## 0.166.0 — La ruta de una prueba es relativa a su suite
 FACT-79 se bloqueó por tercera vez sin que se ejecutara ninguna prueba: el QE devolvió sus ficheros como `blackbox/test_….py` y `blackbox/doubles/ine_mcp.py` con suite «blackbox», quedaron en `blackbox/blackbox/`, la herramienta no encontró los dobles («falta QE_DOUBLE_INE_MCP») y el fallo se atribuyó al Developer.
 - **PATH-1:** al recibir un fichero de prueba se quita el nombre de la suite repetido delante de su ruta.

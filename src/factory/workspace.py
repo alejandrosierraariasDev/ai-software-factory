@@ -58,6 +58,27 @@ class GitWorkspace:
             raise WorkspaceError(
                 "Los tests ocultos del QE no pueden estar dentro del repositorio del Developer"
             )
+        self._flatten_hidden()
+
+    def _flatten_hidden(self) -> None:
+        """PATH-2 (0.167.0): las pruebas que ya se guardaron en `<suite>/<suite>/` antes de PATH-1 (FACT-79)
+        se suben a su sitio, para que la tarea no gaste otra ronda en descubrir que no se ejecutan."""
+        for suite in ("blackbox", "native"):
+            nested = self.hidden_dir / suite / suite
+            while nested.is_dir():
+                for child in list(nested.iterdir()):
+                    target = nested.parent / child.name
+                    if target == nested:  # un `<suite>/<suite>/<suite>`: se aparta para no pisarse
+                        target = nested.parent / f".{suite}-anidada"
+                    if target.is_dir():
+                        shutil.rmtree(target)
+                    elif target.exists():
+                        target.unlink()
+                    child.rename(target)
+                nested.rmdir()
+                again = nested.parent / f".{suite}-anidada"
+                if again.is_dir():
+                    again.rename(nested)
 
     # ------------------------------------------------------------------ fuentes
     def sources(self) -> dict[str, str]:
