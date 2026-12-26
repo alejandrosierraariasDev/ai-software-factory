@@ -319,3 +319,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Una CI en marcha se espera más de una hora (0.161.0, WAIT-2).**
 
 **La mutación local reutiliza lo ya probado (0.162.0, INCR-1).**
+
+**El estado se guarda en partes (0.163.0, STATE-2).**

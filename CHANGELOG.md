@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.163.0 — El estado se guarda en partes
+El 26-12 la vuelta de las 01:35 no pudo guardar su estado al terminar: había pasado de 42 MB y GitHub rechaza un fichero así en una sola petición («input too large», 422). La vuelta siguiente arrancó con el estado de cinco horas antes: el código seguía en sus ramas, pero el registro, los puntos de reanudación y las conversaciones de esas horas se perdieron.
+- **STATE-2:** el estado cifrado se sube en partes de 20 MB y se recompone al bajarlo. Un estado guardado entero por una versión anterior se sigue leyendo.
+- Prueba: `test_a_state_too_big_for_one_request_is_saved_in_parts`.
+
 ## 0.162.0 — La mutación local reutiliza lo ya probado
 En FACT-76 y FACT-77 la CI tumbó la entrega por mutación del código nuevo (0,87 y 0,85 frente a 0,9) tras casi una hora. La prueba previa local debía cazarlo, pero la mutación de toda la app ya tarda 40 min y no cabe en su límite de 30: se cortaba siempre y nunca la medía. La persona pidió el 24-12 apoyarse más en las pruebas locales que en la CI.
 - **INCR-1:** la prueba previa guarda los resultados de la mutación por producto y la siguiente reutiliza los mutantes ya detectados si su código y sus pruebas no cambian (modo incremental de Stryker, que la fase ya admitía). Los mutantes que sobrevivieron, quedaron sin cubrir o se cortaron se vuelven a probar siempre, para no arrastrar supervivientes viejos.

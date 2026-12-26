@@ -117,16 +117,28 @@ def _api(
     return json.loads(out) if out.strip() else {}
 
 
-def upload_state(home: Path, key: str, repo: str, run: Run = _run) -> None:
+PART_BYTES = 20 * 1024 * 1024  # STATE-2 (0.163.0): GitHub rechaza un fichero mayor en una sola petición
+
+
+def _part(n: int) -> str:
+    return f"{STATE_FILE}.{n:03d}"
+
+
+def upload_state(home: Path, key: str, repo: str, run: Run = _run, part_bytes: int = PART_BYTES) -> None:
+    """STATE-2 (0.163.0): el 26-12 el estado pasó de 42 MB y GitHub lo rechazó entero («input too large»):
+    la vuelta perdió todo su registro. Se sube en partes; el tamaño ya no tiene techo."""
     blob = encrypt(pack(home), key, run)
-    b = _api(
-        run,
-        f"repos/{repo}/git/blobs",
-        {"content": base64.b64encode(blob).decode(), "encoding": "base64"},
-        "POST",
-    )
-    entry = {"path": STATE_FILE, "mode": "100644", "type": "blob", "sha": b["sha"]}
-    tree = _api(run, f"repos/{repo}/git/trees", {"tree": [entry]}, "POST")
+    entries = []
+    for n, start in enumerate(range(0, max(len(blob), 1), part_bytes)):
+        chunk = blob[start : start + part_bytes]
+        b = _api(
+            run,
+            f"repos/{repo}/git/blobs",
+            {"content": base64.b64encode(chunk).decode(), "encoding": "base64"},
+            "POST",
+        )
+        entries.append({"path": _part(n), "mode": "100644", "type": "blob", "sha": b["sha"]})
+    tree = _api(run, f"repos/{repo}/git/trees", {"tree": entries}, "POST")
     message = "Estado cifrado de la fábrica"
     commit = _api(
         run, f"repos/{repo}/git/commits", {"message": message, "tree": tree["sha"], "parents": []}, "POST"
@@ -152,18 +164,31 @@ def download_state(
     STATE-1 (0.156.0): el 25-12 un fallo pasajero de GitHub al bajarlo se tomó por «aún no hay estado» y la
     vuelta arrancó sin productos. Si además hubiera guardado al final, habría borrado el estado de verdad.
     Cualquier otro error se reintenta y, si sigue, para la vuelta."""
+    parts: list[bytes] = []
+    while (chunk := _fetch(_part(len(parts)), repo, run, pause_s)) is not None:  # STATE-2: en partes
+        parts.append(chunk)
+    if parts:
+        data = b"".join(parts)
+    elif (whole := _fetch(STATE_FILE, repo, run, pause_s)) is not None:  # guardado antes de 0.163.0
+        data = whole
+    else:
+        return []
+    return unpack(decrypt(data, key, run), home)
+
+
+def _fetch(path: str, repo: str, run: Run, pause_s: float) -> bytes | None:
+    """Un fichero de la rama del estado; None solo si no existe (404)."""
     for n in range(1, STATE_TRIES + 1):
         try:
-            data = run(["gh", "api", "-H", "Accept: application/vnd.github.raw",
-                        f"repos/{repo}/contents/{STATE_FILE}?ref={STATE_BRANCH}"], None)  # fmt: skip
-            break
+            return run(["gh", "api", "-H", "Accept: application/vnd.github.raw",
+                        f"repos/{repo}/contents/{path}?ref={STATE_BRANCH}"], None)  # fmt: skip
         except CloudError as exc:
             if "404" in str(exc) or "Not Found" in str(exc):
-                return []
+                return None
             if n == STATE_TRIES:
                 raise CloudError(f"no se pudo bajar el estado tras {n} intentos: {exc}") from exc
             time.sleep(pause_s * n)
-    return unpack(decrypt(data, key, run), home)
+    return None
 
 
 def new_key() -> str:
