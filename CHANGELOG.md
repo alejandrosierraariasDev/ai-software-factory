@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.166.0 — La ruta de una prueba es relativa a su suite
+FACT-79 se bloqueó por tercera vez sin que se ejecutara ninguna prueba: el QE devolvió sus ficheros como `blackbox/test_….py` y `blackbox/doubles/ine_mcp.py` con suite «blackbox», quedaron en `blackbox/blackbox/`, la herramienta no encontró los dobles («falta QE_DOUBLE_INE_MCP») y el fallo se atribuyó al Developer.
+- **PATH-1:** al recibir un fichero de prueba se quita el nombre de la suite repetido delante de su ruta.
+- Prueba: `test_a_test_path_that_repeats_its_suite_does_not_hide_the_doubles`.
+- Pendiente: que unas pruebas que no llegan a ejecutarse por la herramienta no cuenten como fallo del Developer.
+
 ## 0.165.0 — El QE lee las tablas celda a celda
 FACT-79 se bloqueó con la app correcta: la prueba del QE leía una tabla con `text_content()`, que junta las celdas sin nada entre ellas («0-4395.321395.338»), no pudo separar las cifras y las dio por ausentes. El consejo de 0.154.0 (leer el texto de un gráfico con `text_content()`) se aplicó donde no valía.
 - **CELL-TEXT-1:** el QE sabe ahora dónde vale cada forma de leer y por qué: `text_content()` solo en elementos con un único texto; en tablas y listas, celda a celda o `inner_text()`.
