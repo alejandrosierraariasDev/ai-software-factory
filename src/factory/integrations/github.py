@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import re
+import shutil
 import subprocess
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -70,6 +72,8 @@ def pr_body(item: str, summary: str, events: Iterable[Mapping[str, Any]]) -> str
 class GitHubGateway:
     repo: str  # owner/nombre
     exec: Exec = field(default=_run)
+    # INCR-2 (0.164.0): dónde dejar lo que la CI ya probó de la mutación, para la prueba previa local
+    mutation_cache: Path | None = None
 
     def push_branch(self, workdir: str, branch: str, *, item: str) -> None:
         d = gitflow.push_policy(branch, "agent", own_item=item)
@@ -177,7 +181,50 @@ class GitHubGateway:
             except GitHubError:
                 continue
             dirs.append(target)
+            self._keep_mutation(target)
         return dirs
+
+    def _keep_mutation(self, evidence: Path) -> bool:
+        """INCR-2 (0.164.0): la CI ya hace la mutación entera en cada entrega y deja su informe incremental
+        en la evidencia. Se guarda para que la prueba previa local solo pruebe lo que cambia."""
+        from factory.control_plane.preflight import INCREMENTAL
+
+        found = next(iter(sorted(evidence.rglob(INCREMENTAL))), None) if self.mutation_cache else None
+        if found is None or self.mutation_cache is None:
+            return False
+        try:
+            self.mutation_cache.mkdir(parents=True, exist_ok=True)
+            tmp = self.mutation_cache / f".{INCREMENTAL}.ci"
+            shutil.copyfile(found, tmp)
+            os.replace(tmp, self.mutation_cache / INCREMENTAL)
+        except OSError:
+            return False
+        return True
+
+    def seed_mutation(self) -> bool:
+        """Si aún no hay nada guardado (primera vez, o se perdió el estado), lo trae de la última CI en
+        verde del producto. Nunca lanza: sin ello, la prueba previa sigue como antes."""
+        from factory.control_plane.preflight import INCREMENTAL
+        from factory.control_plane.publisher import download_dir
+
+        if self.mutation_cache is None or (self.mutation_cache / INCREMENTAL).is_file():
+            return False
+        try:
+            listing = ["gh", "run", "list", "--repo", self.repo, "--event", "pull_request"]
+            listing += ["--status", "success", "--limit", "5", "--json", "databaseId"]
+            runs = json.loads(self.exec(listing))
+        except (GitHubError, ValueError):
+            return False
+        for run in runs:
+            target = download_dir()
+            try:
+                self.exec(["gh", "run", "download", str(run["databaseId"]), "--repo", self.repo,
+                           "--dir", str(target)])  # fmt: skip
+            except GitHubError:
+                continue
+            if self._keep_mutation(target):
+                return True
+        return False
 
     def gate_metrics(self, checks: list[dict[str, str]]) -> dict[str, float]:
         """Medidas de la CI en verde (para la referencia de los trinquetes)."""

@@ -177,6 +177,8 @@ class _Session:
         def on_stack(stacks: list[str], paths: list[str]) -> None:
             self.store.update(product.name, stacks=stacks, allowed_paths=paths)
 
+        mutation_cache = self.store.home / MUTATION_CACHE / product.name
+        self.github.mutation_cache = mutation_cache  # INCR-2 (0.164.0): la CI deja ahí lo que ya probó
         config = SliceConfig(
             item=item,
             product=product.name,
@@ -184,7 +186,8 @@ class _Session:
             # Manda el repositorio (dev): el stack solo cuenta si su item llegó a integrarse.
             needs_stack=not (self.repo / "qa" / "stack.json").is_file(),
             preflight=True,  # PRE-1 (0.56.0)
-            mutation_cache=self.store.home / MUTATION_CACHE / product.name,  # INCR-1 (0.162.0)
+            mutation_cache=mutation_cache,  # INCR-1 (0.162.0)
+            mutation_seed=self.github.seed_mutation,  # INCR-2 (0.164.0)
             gdd=product.gdd,  # 0.131.0: medidas de gdd, solo en los productos que las tengan activadas
             protected=tuple(product.protected_paths),  # ZONE-1 (0.135.0)
             domain=product.domain,  # DOMAIN-1 (0.136.0)
