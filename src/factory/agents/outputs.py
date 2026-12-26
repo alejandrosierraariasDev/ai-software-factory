@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from factory.contracts.base import Strict, argument
 from factory.contracts.models import (
@@ -51,6 +51,19 @@ class HiddenTestFile(Strict):
         description="blackbox: kit del QE contra la app arrancada (cualquier stack). "
         "native: framework del stack, inyectado solo en una copia desechable",
     )
+
+    @model_validator(mode="after")
+    def _relative_to_its_suite(self) -> HiddenTestFile:
+        """PATH-1 (0.166.0): en FACT-79 el QE devolvió `blackbox/test_….py` y `blackbox/doubles/…` con
+        suite «blackbox»: quedaron en `blackbox/blackbox/`, la herramienta no encontró los dobles y ninguna
+        prueba se ejecutó («falta QE_DOUBLE_…»); se culpó al Developer y la tarea se bloqueó. La ruta es
+        relativa a su suite: si el QE repite el nombre de la suite delante, se quita."""
+        path = self.path.replace("\\", "/")
+        while path.startswith(("./", f"{self.suite}/")):
+            path = path.removeprefix("./").removeprefix(f"{self.suite}/")
+        if path != self.path:
+            object.__setattr__(self, "path", path)
+        return self
 
 
 class StrategyOutput(Strict):
