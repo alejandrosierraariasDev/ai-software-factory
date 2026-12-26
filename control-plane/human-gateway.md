@@ -327,3 +327,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **El QE lee las tablas celda a celda (0.165.0, CELL-TEXT-1).**
 
 **La ruta de una prueba es relativa a su suite (0.166.0, PATH-1).**
+
+**Las pruebas guardadas un nivel de más se recolocan (0.167.0, PATH-2).**
