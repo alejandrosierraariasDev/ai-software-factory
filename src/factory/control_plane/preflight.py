@@ -25,7 +25,12 @@ from typing import Any
 from factory.quality import standalone_evaluator as ev
 from factory.quality.ratchet import RATCHETS
 
-PHASES = ("F1", "F2")
+# UI-PRE-1 (0.169.0, decisión de la persona del 27-12): F7 (pruebas de navegador de la app y accesibilidad)
+# va antes que la mutación. En FACT-70, 75, 76, 77 (dos veces) y 78 un fallo de esas pruebas se supo tras una
+# hora de CI; en local son unos minutos. La fase instala ella misma el navegador.
+PHASES = ("F1", "F7", "F2")
+OPTIONAL = frozenset({"F7"})  # si no se puede hacer (entorno, tiempo), se sigue con el resto
+OPTIONAL_TIMEOUT_S = 900
 # TIME-2 (0.143.0): en FACT-62, 67 y 72 la prueba previa se cortó 14 veces a los ~26 min (25 por fase): la
 # mutación ya tarda ~20 min en la CI y en la nube dos partes se reparten la máquina. Cortada, decide la CI
 # (~25 min más por vuelta) y un lint en rojo llegó hasta ella (FACT-67).
@@ -99,6 +104,12 @@ def run(
             for stack in stacks:
                 for phase in PHASES:
                     script = work / "qa" / "phases" / stack / f"{phase}.sh"
+                    if phase in OPTIONAL:
+                        if script.is_file() and (out := _optional(script, work, env, item)) is not None:
+                            logs.append(out)
+                            if found := _judge(work, logs):  # FAST-1: lo que ya falla se dice ya
+                                return found
+                        continue
                     if not script.is_file():
                         _skipped(item, f"falta {script.relative_to(work)}")
                         return None
@@ -123,6 +134,22 @@ def run(
         except (subprocess.SubprocessError, OSError, ValueError, KeyError, SystemExit) as exc:
             _skipped(item, f"{type(exc).__name__}: {exc}"[:300])
             return None
+
+
+def _optional(script: Path, work: Path, env: dict[str, str], item: str) -> str | None:
+    """Una fase que suma pero no manda: su salida, o None si no se pudo hacer (se avisa y se sigue)."""
+    try:
+        done = _phase(script, work, env, OPTIONAL_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        why = f"superó {OPTIONAL_TIMEOUT_S // 60} min"
+    else:
+        out = done.stdout.decode(errors="replace") + done.stderr.decode(errors="replace")
+        if done.returncode == 0:
+            return out
+        why = f"salió con {done.returncode}: " + " | ".join(out.strip().splitlines()[-3:])[-300:]
+    print(f"prueba previa de {item}: {script.stem} no se pudo hacer ({why}); sigue el resto",
+          file=sys.stderr, flush=True)  # fmt: skip
+    return None
 
 
 def _phase(

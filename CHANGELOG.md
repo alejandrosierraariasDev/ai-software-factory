@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.169.0 — Pruebas de navegador en local y mutación «como se encontró»
+Dos decisiones de la persona del 27-12.
+- **UI-PRE-1:** la prueba previa local ejecuta también F7 (las pruebas de navegador de la app y el barrido de accesibilidad), entre el análisis (F1) y la mutación (F2). En FACT-70, 75, 76, 77 (dos veces) y 78 un fallo de esas pruebas se supo tras una hora de CI. La fase instala ella misma el navegador; si no se puede hacer (entorno, más de 15 min), se avisa y se sigue con el resto. La CI las sigue ejecutando.
+- **FOUND-1:** cada tarea deja la mutación global al menos como la encontró. Se añade un segundo trinquete con su propia referencia (`mutation_score_global_as_found`), que empieza en la primera entrega medida tras el cambio y solo sube; el margen (0,05 %) es el ruido de medida. El suelo del 1 % de la mejor marca (MUT-1) se mantiene. Con solo ese suelo, FACT-74 gastó toda la holgura y FACT-70 y FACT-75 se bloquearon por un borde que no habían movido. Vale igual en la CI del producto (evaluador y trinquetes sincronizados).
+- Pruebas: `test_the_browser_tests_of_the_app_run_locally_before_the_mutation` y `test_each_task_leaves_the_global_mutation_at_least_as_it_found_it`.
+
 ## 0.168.0 — Guardar el estado se reintenta
 El 26-12 a las 22:36 UTC una vuelta perdió su registro por un «Bad credentials (401)» pasajero de GitHub al guardar el estado. STATE-1 (0.156.0) ya reintentaba al bajarlo, pero no al guardarlo.
 - **STATE-3:** guardar el estado se reintenta hasta 4 veces con pausa creciente; solo falla si GitHub sigue sin responder.

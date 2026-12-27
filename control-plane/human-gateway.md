@@ -331,3 +331,7 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Las pruebas guardadas un nivel de más se recolocan (0.167.0, PATH-2).**
 
 **Guardar el estado se reintenta (0.168.0, STATE-3).**
+
+**Pruebas de navegador en la prueba previa local (0.169.0, UI-PRE-1).** Decisión de la persona del 27-12: F7 se ejecuta en local antes de la mutación; la fase instala el navegador.
+
+**Cada tarea deja la mutación global como la encontró (0.169.0, FOUND-1).** Decisión de la persona del 27-12: además del margen del 1 % de la mejor marca (MUT-1), la nota no puede quedar por debajo de la que tenía el producto al empezar la tarea (margen de medida 0,05 %).

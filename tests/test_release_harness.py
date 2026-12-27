@@ -275,7 +275,11 @@ def test_perf_regression_stops_the_line_until_the_item_fixes_it(repo: Path, tmp_
     kinds = [e["kind"] for e in f.registry.events("CALC-1")]
     assert kinds.index("stop_the_line") < kinds.index("architect_notified") < kinds.index("line_resumed")
     assert f.registry.active_freeze("calc") is None
-    assert f.registry.baseline("calc") == {"load_p95_ms": 950.0, "mutation_score_global": 0.9}
+    assert f.registry.baseline("calc") == {
+        "load_p95_ms": 950.0,
+        "mutation_score_global": 0.9,
+        "mutation_score_global_as_found": 0.9,  # FOUND-1 (0.169.0): la nota con que la encuentra la siguiente
+    }
     assert any("Parada de línea" in n for n in notes)
 
 
