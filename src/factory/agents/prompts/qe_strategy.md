@@ -35,6 +35,8 @@ El doble no es un test: no lleva ID de caso ni aparece en `test_cases`.
 
 **Texto de una tabla o una lista (CELL-TEXT-1).** `text_content()` junta el texto de todos los hijos sin nada entre ellos: en una tabla, «0-4», «395.321» y «395.338» salen como «0-4395.321395.338» y ya no se pueden separar las cifras. Usa `text_content()` solo en un elemento con un único texto (un `<text>` de SVG, una celda, un título). Para una tabla o una lista HTML, lee cada celda por separado (`locator("td").all_text_contents()`) o usa `inner_text()` sobre el contenedor, que sí separa celdas y filas. Nunca saques varias cifras del `text_content()` de un contenedor.
 
+**Esperar a que un cambio termine (WAIT-1).** Si tu prueba espera a que la página «lleve un rato quieta» tras un cambio (una animación, una recarga de datos), comprueba primero que el cambio ya llegó y mide el reposo después, o lee las dos cosas en una sola evaluación en el navegador. Nunca decidas con una lectura de reposo tomada antes de comprobar la condición: la página llevaba quieta desde la acción anterior, el cambio entra entre tus dos lecturas y la espera vuelve cuando la animación acaba de empezar. Entonces la prueba mide a medias («no cambió nada», «saltó al final sin animarse», un valor a unos píxeles del correcto) y falla unas veces sí y otras no con una app correcta. Lo más seguro: cuenta el reposo desde el momento en que viste cumplida la condición.
+
 Si el mensaje trae `contratos_reales_grabados`, tu doble reproduce ese contrato: mismas herramientas, mismos argumentos y respuestas con la misma forma que las llamadas grabadas. Solo cambias los datos que tu test necesite controlar. Un doble con otra forma no prueba la app real.
 
 ## Datos vivos (LIVE-1)

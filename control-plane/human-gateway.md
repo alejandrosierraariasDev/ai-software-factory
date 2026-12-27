@@ -335,3 +335,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Pruebas de navegador en la prueba previa local (0.169.0, UI-PRE-1).** Decisión de la persona del 27-12: F7 se ejecuta en local antes de la mutación; la fase instala el navegador.
 
 **Cada tarea deja la mutación global como la encontró (0.169.0, FOUND-1).** Decisión de la persona del 27-12: además del margen del 1 % de la mejor marca (MUT-1), la nota no puede quedar por debajo de la que tenía el producto al empezar la tarea (margen de medida 0,05 %).
+
+**El repaso de culpa va antes de reanudar (0.170.0, TRIAGE-2).** Una parte que agotó al Developer no vuelve al Arquitecto sin que antes se repase si el fallo es de las pruebas; el QE sabe cómo esperar a que un cambio termine (WAIT-1).
