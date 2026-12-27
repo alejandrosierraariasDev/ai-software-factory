@@ -13,6 +13,9 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.171.1 — Se retira el diagnóstico de FACT-79
+Al reintentar con 0.171.0 la parte empezó de cero (su mejor entrega tenía 7 fallos y se descartó): el QE escribió pruebas nuevas, ya con WAIT-1, y los 7 requisitos pasaron la verificación. El diagnóstico hablaba de la prueba antigua y en la próxima reanudación habría mandado al QE a corregir algo que ya no existe. Se retira y `diagnoses/README.md` dice cuándo retirar uno.
+
 ## 0.171.0 — Diagnóstico comprobado para una parte
 Con 0.170.0 el repaso de culpa se hizo antes del Arquitecto, pero no vio el fallo de la espera en la prueba de FACT-79, que ya estaba reproducido en un navegador real: el Arquitecto gastó 80 min más sobre un código correcto.
 - **DIAG-1:** un diagnóstico comprobado por quien mantiene la fábrica se escribe en `src/factory/control_plane/diagnoses/<parte>.md`. Al reanudar esa parte va derecho al QE, que corrige sus pruebas, sin repaso de culpa ni Arquitecto y sin gastar su cupo. Se aplica una vez por texto; si no basta, la parte sigue su camino normal. Solo sirve para decir que el fallo es de las pruebas: el código del producto no se toca por esta vía.
