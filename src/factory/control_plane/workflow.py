@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import hashlib
 import json
 import re
 from collections import Counter
@@ -170,6 +171,8 @@ RELAY_ROUNDS = 4
 RELAY_ROLES = frozenset({"developer", "architect_fix", "qe_strategy"})
 MODEL_UP = {"claude-sonnet-5-5": "claude-opus-5-5"}  # RUN-1 (0.101.0)
 SUITE_NOT_RUN = "los tests no llegaron a ejecutarse"  # lo escribe el arnés de caja negra (SUITE-1)
+DIAGNOSES = Path(__file__).parent / "diagnoses"  # DIAG-1 (0.171.0): un fichero por parte
+DIAGNOSED = "DIAG-1: "
 MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas; LIGHT-2 (0.108.0): por parte
 # LIGHT-1 (0.108.0): FACT-43 gastó 16 $ en 10 correcciones del QE con Opus
 NEW_MARK = "LOCATE-1 la marca"
@@ -945,7 +948,14 @@ class Factory:
                 "accesible y el texto visible); no inventes rutas ni marcas.\n"
                 f"{pages}"
             )
-        if blamed := state.get("qe_blamed"):  # HELP-4 (0.79.0)
+        if (blamed := state.get("qe_blamed")) and blamed.startswith(DIAGNOSED):  # DIAG-1 (0.171.0)
+            prompt += (
+                "\n\n# Diagnóstico comprobado: el fallo está en TUS pruebas, no en el código\n"
+                "Quien mantiene la fábrica lo reprodujo ejecutando la app y tus pruebas. No es una "
+                "hipótesis: corrige tus ficheros como se indica. No relajes lo que la spec pide.\n"
+                f"{blamed.removeprefix(DIAGNOSED)}"
+            )
+        elif blamed:  # HELP-4 (0.79.0)
             prompt += (
                 "\n\n# El Arquitecto ha revisado el código y dice que el fallo está en TUS pruebas, no en el "
                 "código. Compruébalo y corrige tus ficheros si tiene razón; si la prueba es correcta, "
@@ -2565,6 +2575,31 @@ class Factory:
             for f in report.payload.findings
         ][:20]
 
+    def _diagnosis(self) -> str:
+        """DIAG-1 (0.171.0): diagnóstico comprobado de una parte (`diagnoses/<parte>.md`), una vez por texto.
+        En FACT-79 el fallo de la prueba se reprodujo en un navegador real, pero la única vía para decírselo
+        al QE era que el repaso de culpa (un agente) lo viera por sí mismo, y no lo vio: 80 min más del
+        Arquitecto sobre un código correcto. Lo comprobado no se deja a que alguien lo adivine."""
+        file = DIAGNOSES / f"{self.config.item}.md"
+        if not file.is_file() or not (text := file.read_text(encoding="utf-8").strip()):
+            return ""
+        mark = hashlib.sha256(text.encode()).hexdigest()[:12]
+        if any(e["data"].get("diagnosis") == mark for e in self.registry.events(self.config.item)):
+            return ""
+        self._event("diagnosis", "orchestrator", diagnosis=mark)
+        return text
+
+    def _last_findings(self) -> list[dict[str, Any]]:
+        """Los hallazgos del último informe del verificador, sean de quien sean."""
+        try:
+            report = self.registry.get_typed(QualityEvidenceReport, f"C10-{self.config.item}")
+        except Exception:  # noqa: BLE001 - sin informe, el diagnóstico va solo
+            return []
+        return [
+            {"test_id": f.test_id, "causa": "test", **f.behavior.model_dump()}
+            for f in report.payload.findings
+        ][:20]
+
     def _triage_on_resume(self, fresh: SliceState, best: dict[str, Any]) -> SliceState | None:
         """TRIAGE-2 (0.170.0): al reanudar una parte que agotó al Developer se iba derecho al Arquitecto, y el
         repaso de culpa solo llegaba tras otra ronda suya. FACT-79 pasó así cuatro rondas sobre un código
@@ -2612,11 +2647,18 @@ class Factory:
         # lógica de una prueba del QE, con el arreglo descrito por el verificador; con el cupo gastado iba al
         # Arquitecto, que no toca pruebas, y esperaba a otra versión. Si lo que falla es solo de las pruebas
         # del QE, cada desbloqueo (como mucho MAX_AUTO_UNBLOCKS por versión) le da una corrección más (Opus).
-        extra = bool(qe_only) and used >= MAX_TEST_FIXES
+        note = self._diagnosis()
+        extra = bool(qe_only) and used >= MAX_TEST_FIXES and not note
         if extra:
             self._event("remediation", "orchestrator", rules.Decision(
                 "deny", "fix_test", "EXTRA-1", ("una corrección más del QE al desbloquear",)))  # fmt: skip
-        if qe_only and (used < MAX_TEST_FIXES or extra):  # LIGHT-2: el cupo del QE es por parte
+        if note:
+            # DIAG-1 (0.171.0): hay un diagnóstico comprobado para esta parte: corrige el QE, sin gastar cupo
+            fresh = {**fresh, "next": "strategy", "fixing_tests": True, "skipped_tests": [],
+                     "test_findings": self._last_findings(), "qe_blamed": DIAGNOSED + note}  # fmt: skip
+            self._event("remediation", "orchestrator", rules.Decision(
+                "deny", "fix_test", "DIAG-1", ("diagnóstico comprobado: fallo de las pruebas",)))  # fmt: skip
+        elif qe_only and (used < MAX_TEST_FIXES or extra):  # LIGHT-2: el cupo del QE es por parte
             # RESUME-4 (0.83.0): si lo último que vio el verificador es solo de las pruebas del QE (o del
             # entorno), se reanuda con el QE y sus hallazgos, no con el Arquitecto (FACT-23: el Arquitecto
             # se reanudaba una y otra vez sobre un código que estaba bien).
