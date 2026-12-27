@@ -1682,3 +1682,54 @@ def test_a_new_mark_while_fixing_tests_names_the_existing_ones_that_look_alike()
     assert "«grafico-ocupados-detalle»" in _closest("ocupados-detalle", existing)
     assert "tabla-ipc" not in _closest("ocupados-detalle", existing)
     assert _closest("nada-que-ver", {"tabla-ipc"}) == ""
+
+
+def test_a_different_failure_each_time_is_progress_not_a_block(repo: Path, tmp_path: Path) -> None:
+    """PROGRESS-1 (0.173.0, decisión de la persona): en FACT-79 cada intento arreglaba lo que se le pedía y
+    aparecía una pega distinta (un aviso de estilo, la cobertura, una prueba antigua, el PO); a los dos
+    intentos se bloqueaba igualmente, tres veces en una tarde. Con el cupo agotado, si lo que falla ahora es
+    otra cosa se sigue; si es lo mismo, o ya van MAX_PROGRESS_ROUNDS vueltas de más, se escala como antes."""
+    from factory.control_plane.workflow import MAX_PROGRESS_ROUNDS
+
+    f, _ = build(repo, tmp_path, base_script())
+    now = [{"input": "la tabla no se lee a 375 px"}]
+    spent = {"attempt": 99, "previous_ci": ["src/a.test.ts:51 sonarjs/void-use"]}
+
+    def step(state: dict[str, Any]) -> dict[str, Any]:
+        return dict(f._ladder(state, now, source="ci", key="previous_ci", reason="CI en rojo"))  # type: ignore[arg-type]
+
+    went_on = step(spent)
+    assert went_on["next"] == "implement" and went_on["progress_rounds"] == 1
+    assert "PROGRESS-1" in str(f.registry.events("CALC-1"))
+    same = step({**spent, "previous_ci": ["la tabla no se lee a 375 px"]})
+    assert "progress_rounds" not in same  # el mismo fallo otra vez no es progreso
+    capped = step({**spent, "progress_rounds": MAX_PROGRESS_ROUNDS})
+    assert "progress_rounds" not in capped  # tope: nunca un bucle sin fin
+    assert step({"attempt": 0, "previous_ci": []})["next"] == "implement"  # con cupo, como siempre
+
+
+def test_when_everything_passes_the_verdict_needs_no_agent(repo: Path, tmp_path: Path) -> None:
+    """GREEN-1 (0.173.0, decisión de la persona): de FACT-54 a FACT-79 el verificador costó 113 USD en 266
+    llamadas, muchas solo para leer un informe en verde. Con todas las pruebas ejecutadas y pasadas y todos
+    los requisitos verificados, el veredicto lo da la herramienta. Con un fallo decide el agente."""
+    from tests.conftest import BUGGY_CODE
+
+    def with_switch(path: Path, script: dict[str, list[Any]]) -> tuple[Factory, FakeRunner]:
+        runner = FakeRunner(script)
+        ws = GitWorkspace(repo, path / "qe-hidden", SOURCES)
+        return Factory(runner, Registry(), ws, SliceConfig(item="CALC-1", green_fast=True)), runner
+
+    (tmp_path / "rojo").mkdir()
+    red, red_runner = with_switch(tmp_path / "rojo", base_script() | {
+        "developer": [developer(BUGGY_CODE), _touch_up(1, BUGGY_CODE)], "qe_verifier": [FAIL, FAIL],
+    })  # fmt: skip
+    red._rehearse = lambda *a: []  # type: ignore[method-assign]
+    red.run()
+    assert "qe_verifier" in [c.role for c in red_runner.calls]  # con un fallo, juzga el agente
+    git(repo, "checkout", "-q", "dev")
+
+    (tmp_path / "verde").mkdir()
+    f, runner = with_switch(tmp_path / "verde", base_script() | {"developer": [developer(GOOD_CODE)]})
+    assert f.run()["status"] == "merged"
+    assert "qe_verifier" not in [c.role for c in runner.calls]
+    assert "GREEN-1" in str(f.registry.events("CALC-1"))

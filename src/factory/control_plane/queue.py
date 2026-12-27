@@ -663,6 +663,20 @@ class WorkQueue:
 
 MAX_HOPS = 20
 SUBTASK = "Subtarea"
+
+
+def short_wait(wake: float | None, now: float, left_s: float) -> float | None:
+    """WAKE-2 (0.173.0, decisión de la persona): segundos que la vuelta espera, sin acabar, a que una parte
+    bloqueada cumpla su espera; None si no compensa (nada que esperar, falta demasiado o no queda vuelta).
+    Sin esto la vuelta acababa «sin trabajo» y la parte dependía del reloj de GitHub, que se salta casi todas
+    las ejecuciones: en FACT-79 hubo que lanzar a mano la vuelta siguiente cada vez. Esperar aquí cuesta como
+    mucho lo que dura la espera de un bloqueo; una máquina dormida horas (COST-1) sigue prohibida."""
+    if wake is None:
+        return None
+    wait = max(0.0, wake - now) + 5
+    return wait if wait <= STUCK_S + 120 and wait < left_s else None
+
+
 STUCK_S = 10 * 60  # vigilante: >10 min bloqueado (LIGHT-4, 0.108.0; 30 min desde UNBLOCK-2, antes 2 h)
 REFILL_S = 120  # UNBLOCK-3: cada cuánto mira un hueco libre si hay algo que coger
 MAX_AUTO_UNBLOCKS = 2  # desbloqueos automáticos por historia y versión de la fábrica

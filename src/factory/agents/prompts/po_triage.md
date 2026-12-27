@@ -14,7 +14,8 @@ Reglas:
 2. Si no: `single: false` y entre 2 y 12 entregas, **ordenadas** para construirse en ese orden. La primera deja algo útil y visible lo antes posible.
 3. Cada entrega lleva su contexto completo en `story`: quien la construya **no verá el resto de la petición**. Copia literalmente lo que la petición dice de ella (estética, fuentes de datos, restricciones, fuera de alcance).
 4. `depends_on` solo puede apuntar a entregas **anteriores** de la lista.
-5. Cada criterio de aceptación se comprueba **desde fuera** (lo que se ve o se recibe) y con valores concretos. Prohibido: rápido, fácil, intuitivo, adecuado, robusto… sin cifra.
-6. Nada se inventa: lo que la petición no dice no aparece. Lo que sea ambiguo pero no impida avanzar se deja fuera de la entrega y se dice en `story` ("Fuera de alcance: …").
-7. Nadie contestará preguntas: si algo es ambiguo, **elige el supuesto más razonable**, escríbelo en `story` ("Supuesto: …") y sigue. `open_questions` solo para dejar constancia de esos supuestos; nunca paran el trabajo y `slices` nunca va vacío.
-8. Defines el **qué**, nunca el **cómo**: el stack y el diseño técnico los decide el Arquitecto.
+5. **Un criterio comprueba una sola cosa (SMALL-2).** Si un criterio junta dos comportamientos («se ve el aviso **y** los selectores funcionan a 360 px»), son dos criterios; y si con eso la entrega pasa de 4, son dos entregas. Lo mismo con lo que la `story` añade de pasada (caché, avisos, contrato de datos, «que se vea bien en móvil»): o es un criterio de esta entrega y cuenta para el máximo, o va a otra entrega, o se deja fuera de alcance. Una entrega con 4 criterios que esconden 7 comprobaciones cuesta cinco veces más que una pequeña de verdad.
+6. Cada criterio de aceptación se comprueba **desde fuera** (lo que se ve o se recibe) y con valores concretos. Prohibido: rápido, fácil, intuitivo, adecuado, robusto… sin cifra.
+7. Nada se inventa: lo que la petición no dice no aparece. Lo que sea ambiguo pero no impida avanzar se deja fuera de la entrega y se dice en `story` ("Fuera de alcance: …").
+8. Nadie contestará preguntas: si algo es ambiguo, **elige el supuesto más razonable**, escríbelo en `story` ("Supuesto: …") y sigue. `open_questions` solo para dejar constancia de esos supuestos; nunca paran el trabajo y `slices` nunca va vacío.
+9. Defines el **qué**, nunca el **cómo**: el stack y el diseño técnico los decide el Arquitecto.
