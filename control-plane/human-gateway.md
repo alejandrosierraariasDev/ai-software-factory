@@ -337,3 +337,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Cada tarea deja la mutación global como la encontró (0.169.0, FOUND-1).** Decisión de la persona del 27-12: además del margen del 1 % de la mejor marca (MUT-1), la nota no puede quedar por debajo de la que tenía el producto al empezar la tarea (margen de medida 0,05 %).
 
 **El repaso de culpa va antes de reanudar (0.170.0, TRIAGE-2).** Una parte que agotó al Developer no vuelve al Arquitecto sin que antes se repase si el fallo es de las pruebas; el QE sabe cómo esperar a que un cambio termine (WAIT-1).
+
+**Diagnóstico comprobado para una parte (0.171.0, DIAG-1).** Quien mantiene la fábrica puede dejar escrito que el fallo de una parte es de sus pruebas, tras reproducirlo; al reanudar, el QE las corrige con ese texto. No sirve para tocar el producto.

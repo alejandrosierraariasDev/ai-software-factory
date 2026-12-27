@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.171.0 — Diagnóstico comprobado para una parte
+Con 0.170.0 el repaso de culpa se hizo antes del Arquitecto, pero no vio el fallo de la espera en la prueba de FACT-79, que ya estaba reproducido en un navegador real: el Arquitecto gastó 80 min más sobre un código correcto.
+- **DIAG-1:** un diagnóstico comprobado por quien mantiene la fábrica se escribe en `src/factory/control_plane/diagnoses/<parte>.md`. Al reanudar esa parte va derecho al QE, que corrige sus pruebas, sin repaso de culpa ni Arquitecto y sin gastar su cupo. Se aplica una vez por texto; si no basta, la parte sigue su camino normal. Solo sirve para decir que el fallo es de las pruebas: el código del producto no se toca por esta vía.
+- Primer diagnóstico: `FACT-79.md` (la espera `settle()` lee el reposo antes que la condición).
+- Prueba: `test_a_checked_diagnosis_goes_straight_to_the_qe_once`.
+
 ## 0.170.0 — Esperas de las pruebas y repaso de culpa al reanudar
 FACT-79 pasó cuatro rondas bloqueada con la app correcta. Se reprodujo en un navegador real (permiso de la persona del 27-12): la espera de la prueba leía cuánto llevaban quietas las barras y después si el año ya había cambiado; el cambio entraba entre las dos lecturas y la prueba medía con la animación recién empezada. Dependía de milisegundos: en la máquina de la fábrica fallaba y en otra pasaba.
 - **WAIT-1:** el QE sabe cómo esperar a que un cambio termine (primero la condición, después el reposo, o las dos en una sola evaluación), y el repaso de culpa reconoce el síntoma (`qe_strategy.md`, `qe_triage.md`).
