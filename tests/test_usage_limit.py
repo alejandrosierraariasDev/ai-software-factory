@@ -441,6 +441,43 @@ def test_on_resume_the_quick_look_goes_before_the_architect(repo: Path, tmp_path
     assert "TRIAGE-1" in str(registry.events("CALC-1"))
 
 
+def test_a_checked_diagnosis_goes_straight_to_the_qe_once(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DIAG-1 (0.171.0): en FACT-79 el fallo de la prueba se reprodujo en un navegador real, pero el repaso de
+    culpa (TRIAGE-2) no lo vio y el Arquitecto gastó 80 min más sobre un código correcto. Un diagnóstico
+    comprobado, escrito para esa parte, va derecho al QE al reanudar, sin repaso ni Arquitecto, y una sola
+    vez: si no basta, la parte sigue su camino normal."""
+    from factory.control_plane import workflow
+    from tests.conftest import BUGGY_CODE
+    from tests.test_workflow_e2e import FAIL, STRATEGY, _touch_up
+
+    monkeypatch.setattr(workflow, "DIAGNOSES", tmp_path / "diagnoses")
+    saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
+    registry = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    first = FakeRunner(base_script() | {
+        "developer": [developer(BUGGY_CODE), _touch_up(1, BUGGY_CODE)], "qe_verifier": [FAIL] * 3,
+    })  # fmt: skip
+    one = Factory(first, registry, ws, SliceConfig(item="CALC-1", architect_attempts=0))
+    one._rehearse = lambda *a: []  # type: ignore[method-assign]
+    assert one.run(checkpointer=saver)["status"] == "escalated"
+    (tmp_path / "diagnoses").mkdir()
+    (tmp_path / "diagnoses" / "CALC-1.md").write_text("settle() lee el reposo antes que la condición")
+
+    second = FakeRunner({"qe_strategy": [STRATEGY] * 3, "qe_verifier": [PASS] * 3, "developer": [],
+                         "po_acceptance": base_script()["po_acceptance"]})  # fmt: skip
+    two = Factory(second, registry, ws, SliceConfig(item="CALC-1", architect_attempts=2))
+    two._rehearse = lambda *a: []  # type: ignore[method-assign]
+    two.run(checkpointer=saver)
+    assert second.calls[0].role == "qe_strategy"
+    assert not {"qe_triage", "architect_fix"} & {c.role for c in second.calls}
+    assert "Diagnóstico comprobado" in second.calls[0].prompt
+    assert "settle() lee el reposo antes que la condición" in second.calls[0].prompt
+    assert "DIAG-1" in str(registry.events("CALC-1"))
+    assert two._diagnosis() == ""  # el mismo texto no se aplica dos veces
+
+
 def test_a_new_factory_version_gives_the_qe_its_corrections_back(repo: Path, tmp_path: Path) -> None:
     """QUOTA-1 (0.114.0): FACT-55 tenía el fallo en las pruebas del QE y el cupo de correcciones gastado; con
     LIGHT-2 ni una versión nueva se lo reponía y solo iba al Arquitecto, que no puede tocarlas. Un desbloqueo
