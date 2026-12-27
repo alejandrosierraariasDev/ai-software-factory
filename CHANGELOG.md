@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.174.0 — Mejoras aprobadas (II): ayudantes de prueba, corregir sobre lo que hay, ver la app al fallar
+Segundo lote de la decisión de la persona del 27-12. Las tres atacan lo que más costó de FACT-54 a FACT-79: las pruebas del QE (263 USD) y las rondas del Arquitecto sobre código correcto (234 USD).
+- **KIT-1:** la fábrica pone junto a las pruebas de caja negra `fabrica_qe.py`, con ayudantes ya probados en un navegador real: `wait_settled` (espera a que el cambio llegue y termine, contando el reposo desde que llegó), `changes_during` (lo que cambia fotograma a fotograma durante una acción), `table_rows` y `text_of`. Cada QE escribía los suyos y se equivocaba (FACT-70, FACT-79).
+- **PATCH-1:** al corregir, el QE recibe sus pruebas actuales (antes las reescribía de memoria) y, del fichero que no cambia, devuelve solo `=`: la fábrica conserva el que tiene. Un fichero que no devuelve se borra, como siempre.
+- **EYES-1:** un plugin de la fábrica captura la app en el momento exacto de cada fallo, también cuando la prueba cierra su propio contexto en un `finally`. El verificador recibe esas capturas y la instrucción de mirarlas antes de repartir la culpa. Es el «diagnóstico con navegador» sin esperar al segundo bloqueo: se hace en cada fallo y no cuesta una ronda.
+- Probado en la imagen de pruebas real: los ayudantes, 5 de 5 con un cambio que llega con retraso; el plugin deja captura por los dos caminos y ninguna si la prueba pasa.
+- Pruebas: `test_the_factory_wait_counts_the_quiet_time_from_when_the_change_arrived`, `test_the_factory_helpers_travel_with_the_tests_and_the_qe_knows_them`, `test_the_qe_fixes_its_tests_on_top_of_them_and_returns_only_what_changes`, `test_whoever_assigns_the_blame_sees_the_app_at_the_moment_of_the_failure`.
+
 ## 0.173.0 — Mejoras aprobadas (I): seguir si hay progreso, esperar el desbloqueo, veredicto sin agente
 Decisión de la persona del 27-12 («implementa todas las sugerencias»), tras el análisis de FACT-54 a FACT-79: 826 USD, el 30 % en dos partes atascadas (FACT-55 y FACT-79).
 - **PROGRESS-1:** con el cupo de intentos agotado, si lo que falla ahora (CI o PO) no es lo que fallaba, se sigue en vez de bloquear, hasta 4 vueltas de más por parte y reanudación. En FACT-79 cada intento arreglaba lo suyo y aparecía otra pega; se bloqueó tres veces en una tarde. El mismo fallo repetido escala como antes.

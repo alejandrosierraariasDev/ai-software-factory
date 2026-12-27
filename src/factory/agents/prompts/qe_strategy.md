@@ -37,6 +37,12 @@ El doble no es un test: no lleva ID de caso ni aparece en `test_cases`.
 
 **Esperar a que un cambio termine (WAIT-1).** Si tu prueba espera a que la página «lleve un rato quieta» tras un cambio (una animación, una recarga de datos), comprueba primero que el cambio ya llegó y mide el reposo después, o lee las dos cosas en una sola evaluación en el navegador. Nunca decidas con una lectura de reposo tomada antes de comprobar la condición: la página llevaba quieta desde la acción anterior, el cambio entra entre tus dos lecturas y la espera vuelve cuando la animación acaba de empezar. Entonces la prueba mide a medias («no cambió nada», «saltó al final sin animarse», un valor a unos píxeles del correcto) y falla unas veces sí y otras no con una app correcta. Lo más seguro: cuenta el reposo desde el momento en que viste cumplida la condición.
 
+**Ayudantes de la fábrica (KIT-1).** Junto a tus pruebas de caja negra tienes `fabrica_qe.py`, ya probado en un navegador real. Úsalo en vez de escribir tus propias esperas y lecturas (`from fabrica_qe import wait_settled, changes_during, table_rows, text_of`); no lo incluyas en `test_files`:
+- `wait_settled(page, ready, signature, quiet_ms=500, timeout_ms=15000)`: espera a que la condición `ready` se cumpla y, desde entonces, `signature` lleve `quiet_ms` sin cambiar. Las dos son expresiones de JavaScript que se evalúan en la página.
+- `changes_during(page, signature, action, ready)`: ejecuta `action()` y devuelve `[(ms, firma)]` con cada cambio, fotograma a fotograma, hasta que la página se asienta. Para medir una animación: varios pasos intermedios y su duración; un solo cambio es un salto.
+- `table_rows(table)`: las filas de una tabla HTML, celda a celda.
+- `text_of(element)`: el texto de un elemento, sea HTML o SVG.
+
 Si el mensaje trae `contratos_reales_grabados`, tu doble reproduce ese contrato: mismas herramientas, mismos argumentos y respuestas con la misma forma que las llamadas grabadas. Solo cambias los datos que tu test necesite controlar. Un doble con otra forma no prueba la app real.
 
 ## Datos vivos (LIVE-1)
