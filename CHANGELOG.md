@@ -13,6 +13,10 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.172.0 — El PO ve también las páginas que no son la portada
+- **SHOTS-1:** la comprobación visual captura, además de la portada, hasta 3 páginas de la app que tienen algo que la portada no tiene (por sus marcas), a 1280 px (`visual-1280-<página>.png`). El PO las recibe con las demás y se le dice que lo nuevo puede estar en cualquiera. En FACT-79 la pirámide estaba en `/relaciones.html`; el PO solo veía la portada y, con las pruebas en verde, rechazó siete criterios porque «no aparece ninguna pirámide».
+- Prueba: `test_the_po_also_sees_the_pages_that_are_not_the_home`.
+
 ## 0.171.1 — Se retira el diagnóstico de FACT-79
 Al reintentar con 0.171.0 la parte empezó de cero (su mejor entrega tenía 7 fallos y se descartó): el QE escribió pruebas nuevas, ya con WAIT-1, y los 7 requisitos pasaron la verificación. El diagnóstico hablaba de la prueba antigua y en la próxima reanudación habría mandado al QE a corregir algo que ya no existe. Se retira y `diagnoses/README.md` dice cuándo retirar uno.
 
