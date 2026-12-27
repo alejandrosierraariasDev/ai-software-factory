@@ -59,7 +59,7 @@ from factory.control_plane.verifiers.locators import fragile_locators
 from factory.control_plane.verifiers.spec import priority_quotes_ok, resolve_criteria
 from factory.integrations.jira import is_design_guide
 from factory.quality import domains, visual
-from factory.quality.container_harness import APP_ENV_FILE, read_dependencies
+from factory.quality.container_harness import APP_ENV_FILE, FAILURES_DIR, read_dependencies
 from factory.quality.gate_figures import PROTECTED, judge_of, runs_of, zone_of
 from factory.quality.gates import raise_plan_to_floor
 from factory.quality.harness import restore_functions, tc_key, test_functions, undefined_names
@@ -175,6 +175,8 @@ SUITE_NOT_RUN = "los tests no llegaron a ejecutarse"  # lo escribe el arnés de 
 DIAGNOSES = Path(__file__).parent / "diagnoses"  # DIAG-1 (0.171.0): un fichero por parte
 DIAGNOSED = "DIAG-1: "
 MAX_PROGRESS_ROUNDS = 4  # PROGRESS-1 (0.173.0): vueltas de más por parte y reanudación si el fallo es otro
+UNCHANGED = "="  # PATCH-1 (0.174.0): contenido de un fichero de prueba que el QE devuelve sin cambios
+OWN_TESTS_LIMIT = 150_000  # PATCH-1 (0.174.0): caracteres de sus pruebas que el QE recibe al corregir
 MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas; LIGHT-2 (0.108.0): por parte
 # LIGHT-1 (0.108.0): FACT-43 gastó 16 $ en 10 correcciones del QE con Opus
 NEW_MARK = "LOCATE-1 la marca"
@@ -943,6 +945,22 @@ class Factory:
                 "ellas los textos exactos, las páginas y las marcas que usan, en vez de adivinarlos.\n"
                 f"{prior}"
             )
+        mine = self.workspace.hidden_test_files() if state.get("fixing_tests") else []
+        if sum(len(f.content) for f in mine) > OWN_TESTS_LIMIT:
+            mine = []  # demasiado para caber enteras: se corrige como antes, devolviéndolo todo
+        if mine:
+            # PATCH-1 (0.174.0, decisión de la persona): al corregir, el QE no veía sus propias pruebas y las
+            # reescribía enteras de memoria (FACT-79: 12 llamadas, 28 USD; cada reescritura podía romper lo
+            # que ya iba bien). Ahora las recibe y devuelve solo los ficheros que cambia.
+            prompt += (
+                "\n\n# Tus pruebas actuales (corrige sobre ellas)\n"
+                "Cambia solo lo que haga falta para arreglar lo que se te indica. En `test_files` van todos "
+                f"tus ficheros, como siempre, pero el que NO cambias lo devuelves con el contenido "
+                f"`{UNCHANGED}` (solo ese signo) y la fábrica conserva el que ya tiene: no lo copies entero. "
+                "El que cambias "
+                "va completo. Un fichero que no devuelvas se borra. `strategy` va completa, con todos sus "
+                "casos.\n" + "\n\n".join(f"## {f.suite}/{f.path}\n{f.content}" for f in mine)
+            )
         if state.get("fixing_tests") and (pages := visual.page_map(self.workspace.hidden_dir / "visual")):
             prompt += (  # MAP-1 (0.116.0): en FACT-55 y FACT-56 las pruebas buscaban en la página equivocada
                 "\n\n# Mapa real de la app (lo recorrió la fábrica en la última verificación)\n"
@@ -993,12 +1011,20 @@ class Factory:
         except AgentError as exc:
             return {"strategy_attempts": n, **self._agent_failure(state, exc, "strategy")}
         assert isinstance(res.output, outputs.StrategyOutput)
+        if mine:  # PATCH-1: el fichero devuelto con «=» es el que ya estaba guardado
+            saved = {(f.suite, f.path): f for f in mine}
+            same = [saved.get((f.suite, f.path), f) if f.content.strip() == UNCHANGED else f
+                    for f in res.output.test_files]  # fmt: skip
+            res = dataclasses.replace(res, output=res.output.model_copy(update={"test_files": same}))
+            assert isinstance(res.output, outputs.StrategyOutput)
         # NEWMARK-1: las marcas «que ya tenías» son las de la estrategia que se verificó, no las del intento
         # rechazado (se publica igual y el segundo intento se comparaba con el primero).
         marks_before = state.get("marks_before") if n > 1 else None
         if marks_before is None:
             marks_before = self._current_marks()
-        res = dataclasses.replace(res, output=self._declare_marks(res.output))
+        given = res.output
+        assert isinstance(given, outputs.StrategyOutput)
+        res = dataclasses.replace(res, output=self._declare_marks(given))
         assert isinstance(res.output, outputs.StrategyOutput)
         located = self._locator_problems(res.output, bool(state.get("fixing_tests")), set(marks_before))
         py_files = {f.path: f.content for f in res.output.test_files if f.path.endswith(".py")}
@@ -1552,8 +1578,23 @@ class Factory:
             )
             self._event("verified_without_agent", "orchestrator", rule="GREEN-1", tests=len(results))
         else:
+            shots_dir = self.workspace.hidden_dir / FAILURES_DIR
+            shots = sorted(p.name for p in shots_dir.glob("*.png")) if failing else []
+            if shots:
+                # EYES-1 (0.174.0, decisión de la persona): en FACT-79 la prueba decía «las barras no cambian»
+                # y la app las había cambiado bien; el verificador solo tenía el mensaje de la prueba y culpó
+                # al código durante cuatro rondas. Ahora ve lo que la app mostraba en el momento del fallo.
+                prompt += (
+                    "\n\n# La app en el momento de cada fallo (EYES-1)\n"
+                    f"En tu carpeta de trabajo tienes {', '.join(shots)}: la página tal como estaba cuando "
+                    "falló la prueba de ese nombre. Ábrelas con Read antes de decidir de quién es el fallo. "
+                    "Si la captura muestra lo que la prueba dice que falta o que no cambió, la app está bien "
+                    "y el fallo es de la prueba (`root_cause_phase: test`): suele medir antes de tiempo, "
+                    "buscar donde no es o leer mal el texto. Si la captura confirma lo que dice la prueba, "
+                    "es del código."
+                )
             try:
-                res = self._call("qe_verifier", prompt, model=judge_model)
+                res = self._call("qe_verifier", prompt, model=judge_model, at=shots_dir if shots else None)
             except AgentError as exc:
                 return None, VerificationResult(), self._agent_failure(state, exc, "verify")
             assert isinstance(res.output, outputs.VerifierOutput)

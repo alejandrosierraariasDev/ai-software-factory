@@ -86,3 +86,80 @@ def test_a_criterion_checks_one_thing_so_small_parts_are_really_small() -> None:
     assert "una sola cosa" in rule and "son dos criterios" in rule and "son dos entregas" in rule
     numbered = [line.split(".")[0] for line in text.splitlines() if line[:1].isdigit() and line[1:2] == "."]
     assert numbered == [str(n) for n in range(1, len(numbered) + 1)]  # las reglas siguen numeradas
+
+
+class _FakePage:
+    """Una página de mentira: cada evaluación devuelve el siguiente (ms, ¿llegó el cambio?, firma)."""
+
+    def __init__(self, polls: list[tuple[float, bool, str]]) -> None:
+        self.polls, self.waited = list(polls), 0
+
+    def evaluate(self, script: str) -> list[object]:
+        return list(self.polls.pop(0) if len(self.polls) > 1 else self.polls[0])
+
+    def wait_for_timeout(self, ms: int) -> None:
+        self.waited += ms
+
+
+def test_the_factory_wait_counts_the_quiet_time_from_when_the_change_arrived() -> None:
+    """KIT-1 (0.174.0, decisión de la persona): cada QE escribía su propia espera y se equivocaba (FACT-79).
+    La de la fábrica no puede volver antes de tiempo: la página llevaba 900 ms quieta cuando llega el cambio,
+    y aun así espera a que la animación acabe y a 500 ms de reposo contados desde entonces."""
+    import pytest
+
+    from factory.quality import qe_kit
+
+    polls = [(1000.0, False, "100"), (1050.0, True, "100"), (1100.0, True, "180"), (1350.0, True, "300"),
+             (1700.0, True, "300"), (1900.0, True, "300")]  # fmt: skip
+    page = _FakePage(polls)
+    assert qe_kit.wait_settled(page, "listo", "ancho") == "300"
+    assert len(page.polls) == 1  # no volvió hasta la última lectura: 550 ms quieta tras el último cambio
+    with pytest.raises(AssertionError, match="no llegó a cumplirse"):
+        qe_kit.wait_settled(_FakePage([(0.0, False, "x"), (20000.0, False, "x")]), "listo")
+    with pytest.raises(AssertionError, match="no dejó de cambiar"):
+        qe_kit.wait_settled(_FakePage([(0.0, True, "a"), (9000.0, True, "b"), (20000.0, True, "c")]), "listo")
+
+
+def test_the_factory_helpers_travel_with_the_tests_and_the_qe_knows_them(tmp_path: Path) -> None:
+    """KIT-1: el fichero viaja junto a las pruebas (no depende de nada de la fábrica) y la guía lo nombra."""
+    from factory.quality import qe_kit
+
+    source = Path(qe_kit.__file__).read_text(encoding="utf-8")
+    assert "import factory" not in source and "from factory" not in source
+    scope: dict[str, object] = {}
+    exec(compile(source, qe_kit.FILE, "exec"), scope)
+    kit = next(p for p in PROMPT.read_text(encoding="utf-8").split("\n\n") if "KIT-1" in p)
+    for name in ("wait_settled", "changes_during", "table_rows", "text_of"):
+        assert callable(scope[name]) and name in kit
+    assert qe_kit.FILE in kit
+    harness = (Path(qe_kit.__file__).parent / "container_harness.py").read_text(encoding="utf-8")
+    assert "suite / qe_kit.FILE" in harness
+
+
+def test_whoever_assigns_the_blame_sees_the_app_at_the_moment_of_the_failure(tmp_path: Path) -> None:
+    """EYES-1 (0.174.0, decisión de la persona): en FACT-79 la prueba decía «las barras no cambian» y la app
+    las había cambiado bien. El verificador solo tenía el mensaje de la prueba y culpó al código cuatro
+    rondas; hizo falta reproducirlo a mano en un navegador. La fábrica captura la app en cada fallo (también
+    si la prueba cierra su propio contexto en un `finally`) y se la enseña al verificador."""
+    from factory.control_plane import workflow
+    from factory.quality import container_harness as ch
+
+    plugin = ch.FAILURES_PLUGIN.read_text(encoding="utf-8")
+    assert "from factory" not in plugin and "import factory" not in plugin  # viaja solo con las pruebas
+    assert "sys.exc_info()" in plugin and "pytest_runtest_makereport" in plugin  # los dos caminos
+    harness = Path(ch.__file__).read_text(encoding="utf-8")
+    assert "-p fabrica_fallos" in harness and "PYTHONPATH=/qe" in harness
+
+    out, dest = tmp_path / "out", tmp_path / "hidden" / ch.FAILURES_DIR
+    (out / ch.FAILURES_DIR).mkdir(parents=True)
+    (out / ch.FAILURES_DIR / "test-tc-pir-4-p1.png").write_bytes(b"png")
+    ch.collect_failures(out, dest)
+    assert [p.name for p in dest.glob("*.png")] == ["test-tc-pir-4-p1.png"]
+    (out / ch.FAILURES_DIR / "test-tc-pir-4-p1.png").unlink()
+    ch.collect_failures(out, dest)  # la ejecución siguiente no falla: no quedan capturas viejas
+    assert not dest.exists()
+    source = Path(workflow.__file__).read_text(encoding="utf-8")
+    assert (
+        "La app en el momento de cada fallo (EYES-1)" in source
+        and "at=shots_dir if shots else None" in source
+    )

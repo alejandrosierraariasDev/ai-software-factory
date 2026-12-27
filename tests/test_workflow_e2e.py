@@ -1733,3 +1733,44 @@ def test_when_everything_passes_the_verdict_needs_no_agent(repo: Path, tmp_path:
     assert f.run()["status"] == "merged"
     assert "qe_verifier" not in [c.role for c in runner.calls]
     assert "GREEN-1" in str(f.registry.events("CALC-1"))
+
+
+def test_the_qe_fixes_its_tests_on_top_of_them_and_returns_only_what_changes(
+    repo: Path, tmp_path: Path
+) -> None:
+    """PATCH-1 (0.174.0, decisión de la persona): al corregir, el QE no veía sus pruebas y las reescribía
+    enteras de memoria: en FACT-79, 12 llamadas y 28 USD, y cada reescritura podía romper lo que ya iba bien.
+    Ahora las recibe y, del fichero que no cambia, devuelve solo «=»: la fábrica conserva el que tiene."""
+    from tests.conftest import BUGGY_CODE
+
+    nothing = StrategyOutput(
+        strategy=strategy_payload(), test_files=[HiddenTestFile(path="test_calc_hidden.py", content="=")]
+    )
+    script = base_script() | {
+        "developer": [developer(BUGGY_CODE), _touch_up(1, BUGGY_CODE)],
+        "qe_verifier": [FAIL, FAIL, PASS],
+        "qe_triage": [_blame("tests")],
+        "qe_strategy": [STRATEGY, nothing],
+    }
+    f, runner = build(repo, tmp_path, script)
+    f._rehearse = lambda *a: []  # type: ignore[method-assign]
+    f.run()
+    fix = [c.prompt for c in runner.calls if c.role == "qe_strategy"][1]
+    assert (
+        "# Tus pruebas actuales" in fix and "## blackbox/test_calc_hidden.py" in fix and HIDDEN_TESTS in fix
+    )
+    kept = f.workspace.hidden_test_files()
+    assert [(x.suite, x.path, x.content) for x in kept] == [("blackbox", "test_calc_hidden.py", HIDDEN_TESTS)]
+
+
+def test_the_saved_tests_can_be_read_back_as_they_are(tmp_path: Path, repo: Path) -> None:
+    """PATCH-1: las pruebas guardadas se leen tal cual, con su suite y su ruta, para corregir sobre ellas."""
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    ws.write_hidden_tests([
+        HiddenTestFile(path="test_a.py", content="a = 1\n"),
+        HiddenTestFile(path="doubles/ine.py", content="PORT = 8000\n"),
+        HiddenTestFile(path="src/a.test.ts", content="// nativa\n", suite="native"),
+    ])  # fmt: skip
+    found = {(x.suite, x.path): x.content for x in ws.hidden_test_files()}
+    assert found == {("blackbox", "test_a.py"): "a = 1\n", ("blackbox", "doubles/ine.py"): "PORT = 8000\n",
+                     ("native", "src/a.test.ts"): "// nativa\n"}  # fmt: skip

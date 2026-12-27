@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from factory.contracts.models import QualityStrategy, TestResult
-from factory.quality import visual
+from factory.quality import qe_kit, visual
 from factory.quality.harness import DETAIL_LIMIT, junit_messages, map_to_test_cases, parse_junit, parse_trx
 
 # Contrato de empaquetado que todo producto cumple (lo exige el Developer y lo comprueba este harness).
@@ -39,6 +39,8 @@ HARNESS_TURN = threading.Lock()  # PAR-1: una ejecución con la app arrancada a 
 APP_PORT = 8080
 APP_HEALTH = "/health"
 COMPOSE_FILES = ("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml")
+FAILURES_DIR = "failures"  # EYES-1 (0.174.0): capturas de la app en el momento de cada fallo
+FAILURES_PLUGIN = Path(__file__).with_name("qe_failures.py")
 DOUBLES_DIR = "doubles"  # dentro de la suite de caja negra: doubles/<dependencia>.py
 APP_ENV_FILE = "app.env.json"  # APP-ENV-1 (0.61.0): configuración de la app bajo prueba que fija el QE
 DOUBLES_CONTRACT = {
@@ -152,6 +154,17 @@ CONTRACT_RULE = (
 )
 
 
+def collect_failures(out: Path, dest: Path) -> None:
+    """EYES-1 (0.174.0): guarda en `dest` las capturas de los fallos de la última ejecución (o lo vacía)."""
+    if dest.exists():
+        shutil.rmtree(dest)
+    shots = sorted((out / FAILURES_DIR).glob("*.png"))
+    if shots:
+        dest.mkdir(parents=True)
+        for f in shots:
+            shutil.copy2(f, dest / f.name)
+
+
 def doubles_override(repo: Path, blackbox: Path) -> tuple[dict[str, object], dict[str, str]]:
     """Compose extra que arranca los dobles del QE y apunta la app a ellos; y las variables para los tests."""
     deps = read_dependencies(repo)
@@ -220,6 +233,7 @@ class ContainerHarness:
         self._why = ""  # por qué no se pudieron ni ejecutar (p. ej. la app no arranca), con su registro
         failed_files: set[str] = set()  # tests que no pudieron ni ejecutarse (cuentan como error)
         blackbox, native = hidden_dir / "blackbox", hidden_dir / "native"
+        self._failures_dest = hidden_dir / FAILURES_DIR  # EYES-1: la app en el momento de cada fallo
         self._visual_dest = hidden_dir / "visual"  # VISUAL-1: capturas y medidas para el PO y la fábrica
         # Los contenedores pueden dejar ficheros de root: se limpian aparte (ver _cleanup).
         with tempfile.TemporaryDirectory(prefix="factory-qe-", ignore_cleanup_errors=True) as tmp:
@@ -289,6 +303,11 @@ class ContainerHarness:
         suite = out.parent / "qe-suite"
         shutil.copytree(blackbox, suite, dirs_exist_ok=True)
         (suite / visual.TEST_FILE).write_text(visual.TEST_SOURCE)
+        if not (suite / qe_kit.FILE).exists():  # KIT-1 (0.174.0): los ayudantes de prueba de la fábrica
+            shutil.copyfile(qe_kit.__file__, suite / qe_kit.FILE)
+        shutil.copyfile(
+            FAILURES_PLUGIN, suite / FAILURES_PLUGIN.name.replace("qe_failures", "fabrica_fallos")
+        )
         blackbox = suite
         project = f"qe-{uuid.uuid4().hex[:10]}"
         base = [self.docker, "compose", "-p", project, "-f", str(compose)]
@@ -308,16 +327,20 @@ class ContainerHarness:
                 )
                 return False
             _writable_dir(out)
-            pytest = (f"python -m pytest /qe -q -p no:cacheprovider --rootdir /qe --ignore=/qe/{DOUBLES_DIR} "
+            # EYES-1 (0.174.0): el plugin de la fábrica captura la app en el momento de cada fallo
+            pytest = ("python -m pytest /qe -q -p no:cacheprovider -p fabrica_fallos --rootdir /qe "
+                      f"--ignore=/qe/{DOUBLES_DIR} "
                       "--junitxml=/out/blackbox.xml > /out/pytest.log 2>&1")  # fmt: skip
             # SUITE-1 (0.75.0): sin búfer, para que pytest.log diga algo aunque el contenedor muera a mitad
             cmd = [self.docker, "run", "--rm", "--network", f"{project}_default", "-e", "PYTHONUNBUFFERED=1",
+                   "-e", "PYTHONPATH=/qe",
                    "-e", f"APP_URL=http://{APP_ALIAS}:{APP_PORT}", "-e", f"APP_HEALTH={APP_HEALTH}",
                    *(a for k, v in sorted(test_env.items()) for a in ("-e", f"{k}={v}")),
                    "-v", f"{blackbox}:/qe:ro", "-v", f"{out}:/out", self.qe_image,
                    "sh", "-c", pytest]  # fmt: skip
             self.exec(cmd, None, self.timeout_s)
             visual.collect(out, getattr(self, "_visual_dest", out / "visual"))
+            collect_failures(out, getattr(self, "_failures_dest", out / "failures-kept"))
             found = _collect(out, cases, self._details)
             if not found:
                 output = out / "pytest.log"

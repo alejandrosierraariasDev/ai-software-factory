@@ -302,6 +302,21 @@ class GitWorkspace:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(f.content, encoding="utf-8")
 
+    def hidden_test_files(self) -> list[HiddenTestFile]:
+        """PATCH-1 (0.174.0): las pruebas ocultas tal como están guardadas, para corregir sobre ellas."""
+        found: list[HiddenTestFile] = []
+        for suite in ("blackbox", "native"):
+            root = self.hidden_dir / suite
+            for f in sorted(root.rglob("*")) if root.is_dir() else []:
+                if not f.is_file():
+                    continue
+                try:
+                    text = f.read_text(encoding="utf-8")
+                except UnicodeDecodeError:
+                    continue
+                found.append(HiddenTestFile(path=str(f.relative_to(root)), content=text, suite=suite))
+        return found
+
     def hidden_sources(self, limit: int = 60000) -> str:
         """0.49.0 (VER-1): el código de los tests ocultos y sus dobles, para que el verificador del QE pueda
         ver si el fallo está en el propio test. Nunca llega al Developer."""
