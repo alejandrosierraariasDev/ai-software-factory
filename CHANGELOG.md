@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.170.0 — Esperas de las pruebas y repaso de culpa al reanudar
+FACT-79 pasó cuatro rondas bloqueada con la app correcta. Se reprodujo en un navegador real (permiso de la persona del 27-12): la espera de la prueba leía cuánto llevaban quietas las barras y después si el año ya había cambiado; el cambio entraba entre las dos lecturas y la prueba medía con la animación recién empezada. Dependía de milisegundos: en la máquina de la fábrica fallaba y en otra pasaba.
+- **WAIT-1:** el QE sabe cómo esperar a que un cambio termine (primero la condición, después el reposo, o las dos en una sola evaluación), y el repaso de culpa reconoce el síntoma (`qe_strategy.md`, `qe_triage.md`).
+- **TRIAGE-2:** al reanudar una parte que agotó al Developer, el repaso de culpa (TRIAGE-1) va antes que el Arquitecto o el Developer. Antes solo llegaba tras otra ronda del Arquitecto (10 min y unos 3 USD cada una sobre un código que estaba bien). Si culpa a las pruebas, corrige el QE; si no, sigue como antes.
+- Pruebas: `test_the_qe_is_told_how_to_wait_for_a_change_without_measuring_too_early` y `test_on_resume_the_quick_look_goes_before_the_architect`.
+
 ## 0.169.0 — Pruebas de navegador en local y mutación «como se encontró»
 Dos decisiones de la persona del 27-12.
 - **UI-PRE-1:** la prueba previa local ejecuta también F7 (las pruebas de navegador de la app y el barrido de accesibilidad), entre el análisis (F1) y la mutación (F2). En FACT-70, 75, 76, 77 (dos veces) y 78 un fallo de esas pruebas se supo tras una hora de CI. La fase instala ella misma el navegador; si no se puede hacer (entorno, más de 15 min), se avisa y se sigue con el resto. La CI las sigue ejecutando.

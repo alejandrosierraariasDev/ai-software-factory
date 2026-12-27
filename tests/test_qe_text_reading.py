@@ -18,6 +18,21 @@ def test_the_qe_is_told_how_to_read_text_without_breaking_its_own_tests() -> Non
     assert "sin nada entre ellos" in cells  # el porqué, para que no se aplique a ciegas
 
 
+def test_the_qe_is_told_how_to_wait_for_a_change_without_measuring_too_early() -> None:
+    """WAIT-1 (0.170.0): FACT-79 se bloqueó cuatro rondas con la app correcta. La espera de la prueba leía
+    «cuánto llevan quietas las barras» y después si el año ya había cambiado: el cambio entraba entre las
+    dos lecturas, la espera volvía con la animación recién empezada y la prueba decía que nada se movía.
+    Quien escribe las pruebas sabe cómo esperar, y quien reparte la culpa reconoce el síntoma."""
+    prompts = PROMPT.parent
+    wait = next(p for p in PROMPT.read_text(encoding="utf-8").split("\n\n") if "WAIT-1" in p)
+    assert "comprueba primero que el cambio ya llegó" in wait and "una sola evaluación" in wait
+    assert "antes de comprobar la condición" in wait  # el porqué: la lectura vieja es la que engaña
+    triage = next(
+        p for p in (prompts / "qe_triage.md").read_text(encoding="utf-8").split("\n\n") if "WAIT-1" in p
+    )
+    assert "antes de tiempo" in triage and "`tests`" in triage
+
+
 def test_a_test_path_that_repeats_its_suite_does_not_hide_the_doubles() -> None:
     """PATH-1 (0.166.0): en FACT-79 el QE devolvió `blackbox/test_….py` y `blackbox/doubles/ine_mcp.py` con
     suite «blackbox»: quedaron en `blackbox/blackbox/`, la herramienta no encontró los dobles, ninguna prueba
