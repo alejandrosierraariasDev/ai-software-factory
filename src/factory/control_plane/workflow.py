@@ -2565,6 +2565,19 @@ class Factory:
             for f in report.payload.findings
         ][:20]
 
+    def _triage_on_resume(self, fresh: SliceState, best: dict[str, Any]) -> SliceState | None:
+        """TRIAGE-2 (0.170.0): al reanudar una parte que agotó al Developer se iba derecho al Arquitecto, y el
+        repaso de culpa solo llegaba tras otra ronda suya. FACT-79 pasó así cuatro rondas sobre un código
+        correcto: la prueba medía la animación antes de tiempo. Con cupo del QE (lo repone una versión nueva),
+        el repaso va antes que el Arquitecto."""
+        try:
+            report = self.registry.get_typed(QualityEvidenceReport, f"C10-{self.config.item}")
+        except Exception:  # noqa: BLE001 - sin informe no hay fallos que repasar: sigue el Arquitecto
+            return None
+        if not report.payload.findings:
+            return None
+        return self._triage(fresh, report, best.get("behaviors") or [])
+
     def _resume_in_development(self, graph: Any, config: dict[str, Any], saved: dict[str, Any]) -> bool:
         """RESUME-1: bloqueada por agotar los intentos del Developer, con una versión nueva se sigue en
         desarrollo desde su mejor entrega, con la misma spec, stack y pruebas, y el cupo de intentos nuevo."""
@@ -2612,6 +2625,8 @@ class Factory:
                      "skipped_tests": [], "test_findings": qe_only}  # fmt: skip
             to_qe = ("se reanuda con el QE: el fallo está en sus pruebas",)
             self._event("remediation", "orchestrator", rules.Decision("deny", "fix_test", "RESUME-4", to_qe))
+        elif again := self._triage_on_resume(fresh, best) if by_developer else None:
+            fresh = {**fresh, **again}
         elif (by_developer or saved.get("architect_takeover") or qe_only) and self._architect_left(
             saved  # type: ignore[arg-type]
         ):

@@ -208,8 +208,9 @@ def test_blocked_in_development_resumes_there_with_a_new_version(repo: Path, tmp
     )
     final = Factory(second, registry, ws, cfg).run(checkpointer=saver)
     assert final["status"] == "merged"
-    dev = [c for c in second.calls if c.role != "architect_help"]  # el Architect ayuda antes (HELP-1)
-    assert [c.role for c in second.calls][:2] == ["architect_help", "developer"]
+    # el Architect ayuda antes (HELP-1); TRIAGE-2 (0.170.0): y antes que nadie, el repaso de culpa
+    dev = [c for c in second.calls if c.role not in ("architect_help", "qe_triage")]
+    assert [c.role for c in second.calls][:3] == ["qe_triage", "architect_help", "developer"]
     assert "Fallos a corregir" in dev[0].prompt
     assert any(e["data"].get("rule") == "RESUME-1" for e in registry.events("CALC-1"))
 
@@ -238,7 +239,8 @@ def test_blocked_for_running_out_of_developer_resumes_with_the_architect(repo: P
     )
     cfg = SliceConfig(item="CALC-1", max_attempts=1)
     assert Factory(second, registry, ws, cfg).run(checkpointer=saver)["status"] == "merged"
-    assert [c.role for c in second.calls][0] == "architect_fix"
+    # TRIAGE-2 (0.170.0): antes va el repaso de culpa; si no culpa a las pruebas, sigue el Arquitecto
+    assert [c.role for c in second.calls][:2] == ["qe_triage", "architect_fix"]
 
 
 def test_a_foreign_failure_in_development_keeps_the_best_delivery(repo: Path, tmp_path: Path) -> None:
@@ -404,6 +406,39 @@ def test_the_qe_fixes_its_tests_at_most_twice_per_part_even_after_unblocking(
     qe = [c for c in second.calls if c.role == "qe_strategy"]
     assert len(qe) == 1 and qe[0].model == "claude-opus-5-5"
     assert "EXTRA-1" in str(registry.events("CALC-1"))
+
+
+def test_on_resume_the_quick_look_goes_before_the_architect(repo: Path, tmp_path: Path) -> None:
+    """TRIAGE-2 (0.170.0): FACT-79 agotó al Developer con la app correcta (la prueba medía la animación antes
+    de tiempo) y cada reanudación iba derecha al Arquitecto; el repaso de culpa solo llegaba tras otra ronda
+    suya. Al reanudar, el repaso va primero: si culpa a las pruebas, corrige el QE sin el Arquitecto."""
+    from factory.agents.outputs import BlameOutput
+    from tests.conftest import BUGGY_CODE
+    from tests.test_workflow_e2e import FAIL, STRATEGY, _touch_up
+
+    saver = SqliteSaver(sqlite3.connect(tmp_path / "checkpoints.db", check_same_thread=False))
+    registry = Registry()
+    ws = GitWorkspace(repo, tmp_path / "qe-hidden", SOURCES)
+    first = FakeRunner(base_script() | {
+        "developer": [developer(BUGGY_CODE), _touch_up(1, BUGGY_CODE)], "qe_verifier": [FAIL] * 3,
+    })  # fmt: skip
+    one = Factory(first, registry, ws, SliceConfig(item="CALC-1", architect_attempts=0))
+    one._rehearse = lambda *a: []  # type: ignore[method-assign]
+    final = one.run(checkpointer=saver)
+    assert final["status"] == "escalated" and "Developer agotados" in final["escalation_reason"]
+    assert "qe_triage" not in [c.role for c in first.calls]  # sin Arquitecto que ahorrar, no hay repaso
+    registry.log_event("CALC-1", "auto_retry", {"role": "orchestrator", "from": "0.1.0", "to": "0.2.0"})
+
+    blame = BlameOutput(blame="tests", reason="la espera de la prueba vuelve antes de que acabe la animación")
+    second = FakeRunner({"qe_triage": [blame], "qe_strategy": [STRATEGY] * 3, "qe_verifier": [PASS] * 3,
+                         "developer": [], "po_acceptance": base_script()["po_acceptance"]})  # fmt: skip
+    two = Factory(second, registry, ws, SliceConfig(item="CALC-1", architect_attempts=2))
+    two._rehearse = lambda *a: []  # type: ignore[method-assign]
+    two.run(checkpointer=saver)
+    roles = [c.role for c in second.calls]
+    assert roles[:2] == ["qe_triage", "qe_strategy"] and "architect_fix" not in roles
+    assert "vuelve antes de que acabe la animación" in second.calls[1].prompt
+    assert "TRIAGE-1" in str(registry.events("CALC-1"))
 
 
 def test_a_new_factory_version_gives_the_qe_its_corrections_back(repo: Path, tmp_path: Path) -> None:
