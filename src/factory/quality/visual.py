@@ -24,6 +24,7 @@ MAX_VISUAL_REJECTIONS = (
 CHECK_JS = Path(__file__).with_name("visual_check.js").read_text(encoding="utf-8")
 PAGES = "pages.json"  # MAP-1 (0.116.0): mapa real de la app
 MAX_PAGES = 12
+MAX_OTHER = 3  # SHOTS-1 (0.172.0): páginas, además de la portada, que se le enseñan al PO
 # MAP-1: título, encabezados, marcas data-testid y enlaces de cada página que sirve la app
 MAP_JS = """() => ({
   title: document.title,
@@ -36,7 +37,9 @@ MAP_JS = """() => ({
 TEST_SOURCE = f'''"""Comprobación visual de la fábrica (VISUAL-1). No la escribe el QE."""
 import json
 import os
+import re
 from pathlib import Path
+from urllib.parse import urljoin
 
 CHECK_JS = {CHECK_JS!r}
 MAP_JS = {MAP_JS!r}
@@ -71,6 +74,16 @@ def page_map(browser, url):
     return pages
 
 
+def other_pages(pages):
+    """SHOTS-1: páginas, además de la primera, con algo que la primera no tiene (por sus marcas)."""
+    home = set(pages[0].get("testids") or []) if pages else set()
+    return [p["page"] for p in pages[1:] if set(p.get("testids") or []) - home][:{MAX_OTHER}]
+
+
+def shot_name(page):
+    return "visual-1280-" + re.sub(r"[^a-zA-Z0-9]+", "-", page).strip("-") + ".png"
+
+
 def test_factory_visual(browser):
     out, url, found = Path("/out"), os.environ["APP_URL"], {{}}
     for width in {WIDTHS!r}:
@@ -86,9 +99,17 @@ def test_factory_visual(browser):
             page.close()
     (out / "visual.json").write_text(json.dumps(found, ensure_ascii=False))
     try:
-        (out / "{PAGES}").write_text(json.dumps(page_map(browser, url), ensure_ascii=False))
+        pages = page_map(browser, url)
+        (out / "{PAGES}").write_text(json.dumps(pages, ensure_ascii=False))
+        for key in other_pages(pages):  # SHOTS-1: el PO ve también las páginas que no son la portada
+            page = browser.new_page(viewport={{"width": 1280, "height": 900}})
+            try:
+                page.goto(urljoin(url, key), wait_until="networkidle", timeout=30000)
+                page.screenshot(path=str(out / shot_name(key)), full_page=True)
+            finally:
+                page.close()
     except Exception:
-        pass  # el mapa ayuda al QE; nunca hace fallar la comprobación
+        pass  # el mapa y las otras páginas ayudan; nunca hacen fallar la comprobación
 '''
 
 
@@ -109,7 +130,7 @@ def collect(out: Path, dest: Path) -> None:
     """Guarda en `dest` el resultado y las capturas de la última comprobación (o lo borra si no hubo)."""
     if dest.exists():
         shutil.rmtree(dest)
-    files = [out / "visual.json", out / PAGES, *(out / f"visual-{w}.png" for w in WIDTHS)]
+    files = [out / "visual.json", out / PAGES, *sorted(out.glob("visual-*.png"))]  # SHOTS-1: y otras páginas
     dest.mkdir(parents=True)
     if not (out / "visual.json").is_file():
         # VISUAL-2 (0.89.0): en la nube no se ejecutó y nadie lo notó. Si no hay resultado, se dice.
