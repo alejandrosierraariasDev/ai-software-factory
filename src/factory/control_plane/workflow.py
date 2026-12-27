@@ -2273,7 +2273,9 @@ class Factory:
         if shots:
             prompt += (
                 f"\n\n# Capturas de la app\nEn tu carpeta de trabajo tienes {', '.join(shots)} (el número "
-                "es el ancho de la pantalla). Ábrelas con Read y míralas como el negocio: jerarquía, "
+                "es el ancho de la pantalla; sin más nombre es la portada, y con un nombre detrás del ancho "
+                "es esa otra página de la app: lo nuevo puede estar en cualquiera de ellas, míralas todas "
+                "antes de decir que algo no aparece). Ábrelas con Read y míralas como el negocio: jerarquía, "
                 "alineación, espacios, legibilidad y que nada se pise, se repita o quede suelto. Si un "
                 "criterio habla del aspecto y la captura no lo cumple, recházalo describiendo lo que ves.\n"
                 f"{SIMULATED_DATA}"

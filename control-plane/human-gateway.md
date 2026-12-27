@@ -339,3 +339,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **El repaso de culpa va antes de reanudar (0.170.0, TRIAGE-2).** Una parte que agotó al Developer no vuelve al Arquitecto sin que antes se repase si el fallo es de las pruebas; el QE sabe cómo esperar a que un cambio termine (WAIT-1).
 
 **Diagnóstico comprobado para una parte (0.171.0, DIAG-1).** Quien mantiene la fábrica puede dejar escrito que el fallo de una parte es de sus pruebas, tras reproducirlo; al reanudar, el QE las corrige con ese texto. No sirve para tocar el producto.
+
+**El PO ve también las páginas que no son la portada (0.172.0, SHOTS-1).**

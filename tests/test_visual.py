@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -165,3 +166,28 @@ def test_the_map_lists_each_page_once() -> None:
         'removesuffix("index.html")' in visual.TEST_SOURCE
         and 'x["page"] for x in pages' in visual.TEST_SOURCE
     )
+
+
+def test_the_po_also_sees_the_pages_that_are_not_the_home(tmp_path: Path) -> None:
+    """SHOTS-1 (0.172.0): en FACT-79 la pirámide estaba en `/relaciones.html` y al PO solo se le enseñaba la
+    captura de la portada: con las pruebas en verde rechazó siete criterios porque «no aparece ninguna
+    pirámide». Se capturan también las páginas que tienen algo que la portada no tiene (como mucho 3)."""
+    scope: dict[str, Any] = {}
+    exec(compile(visual.TEST_SOURCE, visual.TEST_FILE, "exec"), scope)
+    pages = [
+        {"page": "/", "testids": ["marca", "grafico"]},
+        {"page": "/copia.html", "testids": ["marca"]},  # nada que la portada no tenga: no se captura
+        {"page": "/relaciones.html", "testids": ["marca", "piramide"]},
+        *({"page": f"/p{i}.html", "testids": [f"x{i}"]} for i in range(5)),
+    ]
+    assert scope["other_pages"](pages) == ["/relaciones.html", "/p0.html", "/p1.html"]
+    assert scope["other_pages"]([]) == []
+    assert scope["shot_name"]("/relaciones.html") == "visual-1280-relaciones-html.png"
+
+    out, dest = tmp_path / "out", tmp_path / "visual"
+    out.mkdir()
+    (out / "visual.json").write_text("{}")
+    for name in ("visual-375.png", "visual-1280.png", "visual-1280-relaciones-html.png"):
+        (out / name).write_bytes(b"png")
+    visual.collect(out, dest)
+    assert visual.read(dest)[1] == ["visual-1280-relaciones-html.png", "visual-1280.png", "visual-375.png"]
