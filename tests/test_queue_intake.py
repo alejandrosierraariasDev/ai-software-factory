@@ -998,3 +998,18 @@ def test_a_passing_github_error_does_not_lose_the_state_when_saving(tmp_path: Pa
     with pytest.raises(cloud.CloudError, match="no se pudo guardar el estado"):
         cloud.upload_state(home, "k", "o/r", run, pause_s=0)
     assert seen["gh"] == cloud.STATE_TRIES
+
+
+def test_the_run_waits_for_a_blocked_part_instead_of_ending() -> None:
+    """WAKE-2 (0.173.0, decisión de la persona): con una parte bloqueada a la espera de su desbloqueo
+    automático, la vuelta acababa «sin trabajo» y la siguiente dependía del reloj de GitHub, que se salta
+    casi todas las ejecuciones (en FACT-79 hubo que lanzarla a mano cada vez). La vuelta espera ese rato
+    corto y sigue; no espera horas (COST-1) ni más de lo que le queda."""
+    from factory.control_plane.queue import STUCK_S, short_wait
+
+    now = 1_000_000.0
+    assert short_wait(None, now, 3600) is None  # nada bloqueado que esperar
+    assert short_wait(now + 300, now, 3600) == 305
+    assert short_wait(now - 50, now, 3600) == 5  # ya cumplió: se retoma enseguida
+    assert short_wait(now + STUCK_S + 3600, now, 7200) is None  # horas: eso es del reloj, no de la vuelta
+    assert short_wait(now + 300, now, 200) is None  # no cabe en lo que queda de vuelta

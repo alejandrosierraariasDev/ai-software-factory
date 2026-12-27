@@ -151,6 +151,7 @@ class SliceState(TypedDict, total=False):
     submission_problems: list[str]
     previous_ci: list[str]
     ci_attempt: int  # vueltas de CI en rojo (cupo propio, 0.27.0)
+    progress_rounds: int  # PROGRESS-1 (0.173.0): vueltas de más porque el fallo era otro
     previous_failed: int  # requisitos en rojo en la verificación anterior (0.30.0)
     extra_rounds: int  # vueltas extra por progreso (FIX-8, 0.30.0)
     best: dict[str, Any]  # mejor entrega verificada: failed, sha, behaviors (FIX-9, 0.31.0)
@@ -173,6 +174,7 @@ MODEL_UP = {"claude-sonnet-5-5": "claude-opus-5-5"}  # RUN-1 (0.101.0)
 SUITE_NOT_RUN = "los tests no llegaron a ejecutarse"  # lo escribe el arnés de caja negra (SUITE-1)
 DIAGNOSES = Path(__file__).parent / "diagnoses"  # DIAG-1 (0.171.0): un fichero por parte
 DIAGNOSED = "DIAG-1: "
+MAX_PROGRESS_ROUNDS = 4  # PROGRESS-1 (0.173.0): vueltas de más por parte y reanudación si el fallo es otro
 MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas; LIGHT-2 (0.108.0): por parte
 # LIGHT-1 (0.108.0): FACT-43 gastó 16 $ en 10 correcciones del QE con Opus
 NEW_MARK = "LOCATE-1 la marca"
@@ -203,6 +205,7 @@ class SliceConfig:
     # INCR-1 (0.162.0): dónde guarda la prueba previa los resultados de la mutación del producto
     mutation_cache: Path | None = None
     mutation_seed: Callable[[], object] | None = None  # INCR-2 (0.164.0): lo trae de la CI si falta
+    green_fast: bool = False  # GREEN-1 (0.173.0): con todo en verde, veredicto sin agente
     gdd: bool = False  # 0.131.0: medidas tomadas de gdd (Gate-Driven Development); se activan por producto
     protected: tuple[str, ...] = ()  # ZONE-1 (0.135.0): zona protegida que declara la persona
     domain: str | None = None  # DOMAIN-1 (0.136.0): dominio de negocio del producto (pruebas obligatorias)
@@ -1528,11 +1531,33 @@ class Factory:
         failing = any(r.outcome in ("failed", "error") for r in results)
         if failing and (src := self.workspace.hidden_sources()):
             prompt += f"\n\n# Código de los tests y de sus dobles (VER-1; el Developer no lo verá)\n{src}"
-        try:
-            res = self._call("qe_verifier", prompt, model=judge_model)
-        except AgentError as exc:
-            return None, VerificationResult(), self._agent_failure(state, exc, "verify")
-        assert isinstance(res.output, outputs.VerifierOutput)
+        # GREEN-1 (0.173.0, decisión de la persona): si todas las pruebas se ejecutaron y pasaron y todos los
+        # requisitos quedan verificados, el veredicto sale de la herramienta, sin agente. De FACT-54 a FACT-79
+        # el verificador costó 113 USD en 266 llamadas, muchas solo para leer un informe en verde. La segunda
+        # opinión (otro juez) y cualquier fallo, error u omisión siguen yendo al agente.
+        green = (
+            self.config.green_fast
+            and role_tag == "qe_verifier"
+            and bool(results)
+            and all(r.outcome == "passed" for r in results)
+            and bool(req_results)
+            and all(r.status == "VERIFIED_PASSED" for r in req_results)
+        )
+        res: AgentResult | None = None
+        if green:
+            verdict = outputs.VerifierOutput(
+                recommendation="PASS",
+                reasoning=f"GREEN-1: las {len(results)} pruebas se ejecutaron y pasaron; los "
+                f"{len(req_results)} requisitos quedan verificados. Veredicto de la herramienta, sin agente.",
+            )
+            self._event("verified_without_agent", "orchestrator", rule="GREEN-1", tests=len(results))
+        else:
+            try:
+                res = self._call("qe_verifier", prompt, model=judge_model)
+            except AgentError as exc:
+                return None, VerificationResult(), self._agent_failure(state, exc, "verify")
+            assert isinstance(res.output, outputs.VerifierOutput)
+            verdict = res.output
         report = QualityEvidenceReport(
             envelope=self._envelope("C10", cid, role_tag, res, [spec.envelope.ref]),
             payload=QualityEvidenceReportPayload(
@@ -1542,9 +1567,9 @@ class Factory:
                 requirement_results=req_results,
                 harness_completed_at=harness_at,
                 code_first_read_at=self.clock(),
-                findings=res.output.findings,
-                recommendation=res.output.recommendation,
-                reasoning=res.output.reasoning,
+                findings=verdict.findings,
+                recommendation=verdict.recommendation,
+                reasoning=verdict.reasoning,
             ),
         )
         ver = verify_evidence(report, spec, strat, state["head_sha"])
@@ -1988,8 +2013,19 @@ class Factory:
             root_causes=frozenset(),
             repeated_finding=found == state.get(key),
         )
-        self._event("remediation", "orchestrator", d, source=source)
         common: SliceState = {key: found, "behaviors": behaviors}  # type: ignore[misc]
+        moved = state.get("progress_rounds", 0)
+        before = state.get(key)
+        if d.rule_id == "FIX-7" and before and found != before and moved < MAX_PROGRESS_ROUNDS:
+            # PROGRESS-1 (0.173.0, decisión de la persona): el cupo se agotó, pero lo que falla ahora no es lo
+            # que fallaba: el intento anterior arregló lo suyo. En FACT-79 cada intento cerraba su fallo (un
+            # aviso de estilo, la cobertura, una prueba antigua, una pega del PO) y la parte se bloqueó tres
+            # veces igualmente, con su espera cada una. Mientras el fallo sea otro, se sigue (con tope).
+            why = (f"el fallo es otro: el anterior se arregló ({moved + 1} de {MAX_PROGRESS_ROUNDS})",)
+            go = rules.Decision("deny", "remediate", "PROGRESS-1", why)
+            self._event("remediation", "orchestrator", go, source=source)
+            return {**common, "next": "implement", "progress_rounds": moved + 1}
+        self._event("remediation", "orchestrator", d, source=source)
         if d.action == "remediate":
             return {**common, "next": "implement"}
         if d.action == "upgrade_model":
@@ -2699,6 +2735,7 @@ RESUME_RESETS: dict[str, int] = {
     "invalid_outputs": 0, "infra_failures": 0,  # 0.76.0 (COUNT-1)
     "sync_attempts": 0, "strategy_attempts": 0,  # 0.77.0 (LEARN-2): los encontró la prueba
     "dev_moved": 0,  # 0.98.0 (PAR-3)
+    "progress_rounds": 0,  # 0.173.0 (PROGRESS-1)
 }  # fmt: skip
 # Se conservan a propósito: fases que no se repiten al reanudar (round, stack_attempts marca que ya hay
 # base), la cuenta del Arquitecto (ARCH-1 suma una por reanudación), la versión del flujo y el resultado

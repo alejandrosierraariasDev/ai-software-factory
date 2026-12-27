@@ -341,3 +341,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Diagnóstico comprobado para una parte (0.171.0, DIAG-1).** Quien mantiene la fábrica puede dejar escrito que el fallo de una parte es de sus pruebas, tras reproducirlo; al reanudar, el QE las corrige con ese texto. No sirve para tocar el producto.
 
 **El PO ve también las páginas que no son la portada (0.172.0, SHOTS-1).**
+
+**Mejoras aprobadas por la persona el 27-12 (0.173.0).** Seguir mientras el fallo sea otro (PROGRESS-1, hasta 4 vueltas de más); la vuelta espera el desbloqueo corto (WAKE-2); veredicto sin agente con todo en verde (GREEN-1); un criterio, una comprobación (SMALL-2).

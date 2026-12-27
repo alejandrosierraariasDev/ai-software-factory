@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.173.0 — Mejoras aprobadas (I): seguir si hay progreso, esperar el desbloqueo, veredicto sin agente
+Decisión de la persona del 27-12 («implementa todas las sugerencias»), tras el análisis de FACT-54 a FACT-79: 826 USD, el 30 % en dos partes atascadas (FACT-55 y FACT-79).
+- **PROGRESS-1:** con el cupo de intentos agotado, si lo que falla ahora (CI o PO) no es lo que fallaba, se sigue en vez de bloquear, hasta 4 vueltas de más por parte y reanudación. En FACT-79 cada intento arreglaba lo suyo y aparecía otra pega; se bloqueó tres veces en una tarde. El mismo fallo repetido escala como antes.
+- **WAKE-2:** si al quedarse sin trabajo hay una parte bloqueada que cumple su espera en pocos minutos, la vuelta la espera y sigue, en vez de acabar y depender del reloj de GitHub. Como mucho 4 esperas por vuelta, nunca horas (COST-1 sigue en pie) y sin tocar el flujo de GitHub.
+- **GREEN-1:** con todas las pruebas ejecutadas y pasadas y todos los requisitos verificados, el veredicto lo da la herramienta, sin llamar al verificador (113 USD en 266 llamadas). Cualquier fallo, error u omisión, y la segunda opinión, siguen yendo al agente. Interruptor `green_fast`, encendido en el uso real.
+- **SMALL-2:** el troceado cuenta comprobaciones, no frases: un criterio comprueba una sola cosa, y lo que la historia añade de pasada cuenta para el máximo o va a otra entrega.
+- Ya estaban y no cambian: el límite de 30 min por llamada del Arquitecto (TIME-1) y el máximo de 4 criterios por parte (SMALL-1). Los arreglos de estilo o cobertura ya no bloquean por sí solos gracias a PROGRESS-1.
+- Pruebas: `test_a_different_failure_each_time_is_progress_not_a_block`, `test_the_run_waits_for_a_blocked_part_instead_of_ending`, `test_when_everything_passes_the_verdict_needs_no_agent`, `test_a_criterion_checks_one_thing_so_small_parts_are_really_small`.
+
 ## 0.172.0 — El PO ve también las páginas que no son la portada
 - **SHOTS-1:** la comprobación visual captura, además de la portada, hasta 3 páginas de la app que tienen algo que la portada no tiene (por sus marcas), a 1280 px (`visual-1280-<página>.png`). El PO las recibe con las demás y se le dice que lo nuevo puede estar en cualquiera. En FACT-79 la pirámide estaba en `/relaciones.html`; el PO solo veía la portada y, con las pruebas en verde, rechazó siete criterios porque «no aparece ninguna pirámide».
 - Prueba: `test_the_po_also_sees_the_pages_that_are_not_the_home`.

@@ -188,6 +188,7 @@ class _Session:
             preflight=True,  # PRE-1 (0.56.0)
             mutation_cache=mutation_cache,  # INCR-1 (0.162.0)
             mutation_seed=self.github.seed_mutation,  # INCR-2 (0.164.0)
+            green_fast=True,  # GREEN-1 (0.173.0, decisión de la persona)
             gdd=product.gdd,  # 0.131.0: medidas de gdd, solo en los productos que las tengan activadas
             protected=tuple(product.protected_paths),  # ZONE-1 (0.135.0)
             domain=product.domain,  # DOMAIN-1 (0.136.0)
@@ -590,7 +591,13 @@ def cmd_cola(args: argparse.Namespace) -> int:
     from factory.control_plane import board as tablero
     from factory.control_plane.board import AGENT_FIELD, Board
     from factory.control_plane.convlog import ConversationLog
-    from factory.control_plane.queue import BUILD_ESCALATED, WorkQueue, resume_at, resume_text
+    from factory.control_plane.queue import (
+        BUILD_ESCALATED,
+        WorkQueue,
+        resume_at,
+        resume_text,
+        short_wait,
+    )
     from factory.control_plane.registry import Registry
     from factory.control_plane.release import release_progress, run_with_release
 
@@ -723,7 +730,7 @@ def cmd_cola(args: argparse.Namespace) -> int:
             with open(out, "a", encoding="utf-8") as fh:
                 fh.write(f"trabajo={'si' if busy else 'no'}\n")
         return 0
-    started = time.monotonic()
+    started, waits = time.monotonic(), 0
     if os.environ.get("GITHUB_ACTIONS") and not os.environ.get(DEADLINE_ENV):
         os.environ[DEADLINE_ENV] = str(time.time() + HARD_STOP_MIN * 60)  # TIME-1
     while True:
@@ -739,6 +746,13 @@ def cmd_cola(args: argparse.Namespace) -> int:
             print(f"Cupo de Claude agotado: todo queda como está. {resume_text(limit)}")
             return 0
         print(f"{result.action} {result.key or ''} {result.detail}".rstrip())
+        if result.action == "idle" and not args.una and waits < 4:  # WAKE-2 (0.173.0); tope: nunca un bucle
+            left = args.minutos * 60 - (time.monotonic() - started)
+            if (pause := short_wait(queue.next_wake(), time.time(), left)) is not None:
+                waits += 1
+                print(f"Una parte bloqueada cumple su espera en {int(pause)} s: la vuelta la espera.")
+                time.sleep(pause)
+                continue
         if args.una or result.action in ("idle", "closed_parents"):
             return 0
         if (time.monotonic() - started) / 60 > args.minutos:

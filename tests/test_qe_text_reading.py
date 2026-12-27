@@ -74,3 +74,15 @@ def test_tests_already_saved_one_level_too_deep_are_put_back(tmp_path: Path) -> 
     assert (hidden / "blackbox" / "app.env.json").read_text() == "nuevo"
     GitWorkspace(tmp_path / "repo", hidden, {})  # sin nada anidado, no toca nada
     assert sorted(str(f.relative_to(hidden)) for f in hidden.rglob("*") if f.is_file()) == found
+
+
+def test_a_criterion_checks_one_thing_so_small_parts_are_really_small() -> None:
+    """SMALL-2 (0.173.0, decisión de la persona): FACT-79 cumplía el máximo de 4 criterios (SMALL-1), pero
+    uno juntaba «se ve el aviso» con «los selectores funcionan a tres anchos» y la historia añadía caché y
+    contrato de datos: salieron 7 requisitos, 117 USD y 12 bloqueos, frente a los 20 USD de una parte normal.
+    El tope cuenta comprobaciones, no frases."""
+    text = (PROMPT.parent / "po_triage.md").read_text(encoding="utf-8")
+    rule = next(line for line in text.splitlines() if "SMALL-2" in line)
+    assert "una sola cosa" in rule and "son dos criterios" in rule and "son dos entregas" in rule
+    numbered = [line.split(".")[0] for line in text.splitlines() if line[:1].isdigit() and line[1:2] == "."]
+    assert numbered == [str(n) for n in range(1, len(numbered) + 1)]  # las reglas siguen numeradas
