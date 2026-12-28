@@ -9,6 +9,7 @@ Qué escribes, para cada stack y cada fase F1…F8: `qa/phases/<stack>/F<n>.sh`.
 - Lee la variable `STAGE` (`dev` o `main`): en `main` ejecuta también las herramientas marcadas para `main` (rendimiento exhaustivo, ZAP activo, IDOR completo, humo de interfaz).
 - Instala o invoca las herramientas con la **configuración exacta del preset** (umbrales, reglas, reintentos 0…).
 - Escribe `metrics/F<n>-<stack>.json` con **todas** las métricas de la fase, con su nombre exacto y un número. Una métrica que no se puede medir **no se inventa**: se omite y la gate falla (sin evidencia no hay éxito).
+- Cada fase se vale sola: prepara lo que necesita (dependencias, compilación) y no usa nada que deje otra fase. En la CI, F2 va al final y puede no llegar a ejecutarse.
 - Las métricas que mide la fábrica (negocio e integridad) las añade el propio pipeline: no las escribas tú.
 - Si el producto aún no tiene la parte que una fase prueba (p. ej. aún no hay interfaz), la fase no escribe esas métricas: no se rellenan con valores optimistas.
 

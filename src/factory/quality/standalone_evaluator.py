@@ -18,11 +18,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Iterable, Mapping
 from typing import Any
 
 EXIT_OK, EXIT_FAIL, EXIT_STOP_THE_LINE = 0, 1, 3
+# EARLY-1 (0.178.0): lo ya medido suspende. Código propio, para no confundirlo con un error del evaluador.
+EXIT_CUT = 4
 # GATE-3 (0.38.0): por debajo de este p95 (ms) los cambios relativos de latencia son ruido de medida.
 LATENCY_NOISE_MS = 50.0
 RELATIVE_LATENCY = {"soak_degradation_ratio": "load_p95_ms", "perf_regression_ratio": "load_p95_ms"}
@@ -114,6 +117,33 @@ def check_ratchets(
     return out
 
 
+def with_evidence(
+    plan: Mapping[str, Any], metrics: Mapping[str, float], evidence: Mapping[str, float]
+) -> dict[str, float]:
+    """Suma lo que solo mide la fábrica (negocio e integridad). Lo técnico de la evidencia es un respaldo que
+    una fase posterior puede medir de verdad: no se juzga antes de tiempo."""
+    own = {g["name"] for g in plan["gates"] if g.get("category") in ("business", "integrity")}
+    return {**{k: float(v) for k, v in evidence.items() if k in own}, **metrics}
+
+
+def already_failing(
+    plan: Mapping[str, Any], stage: str, metrics: Mapping[str, float], baseline: Mapping[str, float]
+) -> dict[str, Any] | None:
+    """EARLY-1: informe con lo MEDIDO que ya suspende, o None. Nunca aprueba nada: lo que falta por medir ni
+    cuenta como fallo ni como éxito, y sin suspensos se sigue con todas las fases y la evaluación completa."""
+    results = [r for r in evaluate(plan, stage, metrics)["results"] if r["name"] in metrics]
+    ratchets = [
+        r
+        for r in check_ratchets(
+            plan.get("ratchets", []), baseline, metrics, plan.get("ratchet_exemptions", [])
+        )
+        if r["metric"] in metrics
+    ]
+    if all(r["passed"] for r in [*results, *ratchets]):
+        return None
+    return {"stage": stage, "passed": False, "partial": True, "results": results, "ratchets": ratchets}
+
+
 def load_metrics(paths: Iterable[str]) -> dict[str, float]:
     merged: dict[str, float] = {}
     for p in paths:
@@ -123,6 +153,25 @@ def load_metrics(paths: Iterable[str]) -> dict[str, float]:
                     raise SystemExit(f"Métrica {k} con valores distintos en varios ficheros")
                 merged[k] = float(v)
     return merged
+
+
+def _print(result: Mapping[str, Any]) -> None:
+    for r in result["results"]:
+        print(f"{'OK ' if r['passed'] else 'MAL'} [{r['category']}] {r['name']}: {r['value']} "
+              f"({'≥' if r['direction'] == 'min' else '≤'} {r['threshold']}) {r['reason']}")  # fmt: skip
+    for r in result["ratchets"]:
+        print(
+            f"{'OK ' if r['passed'] else 'MAL'} [trinquete] {r['metric']}: {r['value']} "
+            f"(ref. {r['baseline']})"
+        )
+
+
+def _write(report: str | None, result: Mapping[str, Any]) -> None:
+    if not report:
+        return
+    os.makedirs(os.path.dirname(report) or ".", exist_ok=True)
+    with open(report, "w", encoding="utf-8") as fh:
+        json.dump(result, fh, ensure_ascii=False, indent=2)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -135,6 +184,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--report", help="Escribe el resultado en JSON")
     ap.add_argument("--perf-at-release", action="store_true",
                     help="En dev, el rendimiento se deja para el paso a pro (REL-2)")  # fmt: skip
+    ap.add_argument("--partial", action="store_true",
+                    help="Solo juzga lo ya medido: 4 si algo suspende, 0 si hay que seguir")  # fmt: skip
+    ap.add_argument("--evidence", help="Con --partial: evidencia de la fábrica (qa/evidence)")
     a = ap.parse_args(argv)
     with open(a.plan, encoding="utf-8") as fh:
         plan = json.load(fh)
@@ -153,7 +205,6 @@ def main(argv: list[str] | None = None) -> int:
         floor = [f for f in plan.get("floor", []) if f["name"] not in PERF_METRICS]
         plan = {**plan, "gates": gates, "ratchets": ratchets, "floor": floor}
         print("El rendimiento se mide al pasar la historia completa a pro (REL-2).")
-    result = evaluate(plan, a.stage, metrics)
     baseline: dict[str, float] = {}
     if a.baseline:
         try:
@@ -161,24 +212,23 @@ def main(argv: list[str] | None = None) -> int:
                 baseline = json.load(fh)
         except FileNotFoundError:
             baseline = {}
+    if a.partial:
+        if a.evidence:
+            with open(a.evidence, encoding="utf-8") as fh:
+                metrics = with_evidence(plan, metrics, json.load(fh))
+        cut = already_failing(plan, a.stage, metrics, baseline)
+        if cut is None:
+            return EXIT_OK
+        _print(cut)
+        _write(a.report, cut)
+        return EXIT_CUT
+    result = evaluate(plan, a.stage, metrics)
     ratchets = check_ratchets(plan.get("ratchets", []), baseline, metrics, plan.get("ratchet_exemptions", []))
     result["ratchets"] = ratchets
     stop = any(r["stops_the_line"] for r in ratchets)
     ok = result["passed"] and all(r["passed"] for r in ratchets)
-    for r in result["results"]:
-        print(f"{'OK ' if r['passed'] else 'MAL'} [{r['category']}] {r['name']}: {r['value']} "
-              f"({'≥' if r['direction'] == 'min' else '≤'} {r['threshold']}) {r['reason']}")  # fmt: skip
-    for r in ratchets:
-        print(
-            f"{'OK ' if r['passed'] else 'MAL'} [trinquete] {r['metric']}: {r['value']} "
-            f"(ref. {r['baseline']})"
-        )
-    if a.report:
-        import os
-
-        os.makedirs(os.path.dirname(a.report) or ".", exist_ok=True)
-        with open(a.report, "w", encoding="utf-8") as fh:
-            json.dump(result, fh, ensure_ascii=False, indent=2)
+    _print(result)
+    _write(a.report, result)
     if stop:
         print("PARADA DE LÍNEA: el rendimiento empeora más de lo permitido. Se avisa al Architect.")
         return EXIT_STOP_THE_LINE
