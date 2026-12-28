@@ -13,6 +13,11 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.176.0 — La ruta de una prueba no lleva su suite delante
+- **PATH-2:** fallo introducido por PATCH-1 (0.174.0). Al corregir, la fábrica enseñaba al QE sus pruebas con el título `blackbox/tests/…`, y el QE copió esa forma en los casos de la estrategia. La fábrica no encontró el fichero entre las pruebas sobre la app y contó «0 de 5 criterios comprobados en la app» en FACT-80: cinco encargos al QE de añadir pruebas que ya existían, y la CI del producto rechazó una entrega aceptada por el PO.
+- El título es ahora la ruta sola, con la suite aparte. La fábrica quita la suite cuando va delante de la ruta, en los ficheros y en los casos (`plain_test_paths`), y reconoce también las estrategias ya guardadas así.
+- Prueba: `test_a_test_path_written_with_its_suite_in_front_still_counts_as_on_the_app`.
+
 ## 0.175.0 — Una prueba declarada vale se nombre como se nombre
 - **DECL-1:** FACT-80 se bloqueó al 80 % porque el Arquitecto cambió una prueba, la declaró con su motivo como `tests/e2e/explorador.spec.ts «sin sustituir nada…»` y la fábrica solo aceptaba la ruta sola o `ruta::caso`: le acusó tres veces de debilitar pruebas sin declararlo. Ahora vale la ruta del fichero seguida de cualquier descripción del caso; un fichero de nombre parecido sigue sin valer.
 - Prueba: `test_a_declared_test_counts_however_the_agent_names_its_case`, que recorre las formas de nombrar un caso y las que no deben valer.

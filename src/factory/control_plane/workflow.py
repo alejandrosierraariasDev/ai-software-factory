@@ -175,6 +175,31 @@ SUITE_NOT_RUN = "los tests no llegaron a ejecutarse"  # lo escribe el arnés de 
 DIAGNOSES = Path(__file__).parent / "diagnoses"  # DIAG-1 (0.171.0): un fichero por parte
 DIAGNOSED = "DIAG-1: "
 MAX_PROGRESS_ROUNDS = 4  # PROGRESS-1 (0.173.0): vueltas de más por parte y reanudación si el fallo es otro
+
+
+def plain_test_paths(out: outputs.StrategyOutput) -> outputs.StrategyOutput:
+    """PATH-2 (0.176.0): la ruta de una prueba es relativa a su suite. En FACT-80, al enseñarle al QE sus
+    pruebas como `blackbox/tests/…` (PATCH-1), copió esa forma en los casos de la estrategia: la fábrica no
+    encontró el fichero entre las pruebas sobre la app, contó «0 de 5 criterios comprobados en la app», el QE
+    recibió cinco encargos de añadir pruebas que ya existían y la CI rechazó la entrega. Se quita el nombre
+    de la suite cuando va delante, en los ficheros y en los casos."""
+    files = [f.model_copy(update={"path": f.path.removeprefix("./").removeprefix(f.suite + "/")})
+             for f in out.test_files]  # fmt: skip
+    known = {f.path for f in files}
+
+    def plain(path: str) -> str:
+        for suite in ("blackbox", "native"):
+            rest = path.removeprefix("./").removeprefix(suite + "/")
+            if rest != path and rest in known and path not in known:
+                return rest
+        return path
+
+    cases = [tc.model_copy(update={"path": plain(tc.path)}) for tc in out.strategy.test_cases]
+    return out.model_copy(
+        update={"test_files": files, "strategy": out.strategy.model_copy(update={"test_cases": cases})}
+    )
+
+
 UNCHANGED = "="  # PATCH-1 (0.174.0): contenido de un fichero de prueba que el QE devuelve sin cambios
 OWN_TESTS_LIMIT = 150_000  # PATCH-1 (0.174.0): caracteres de sus pruebas que el QE recibe al corregir
 MAX_TEST_FIXES = 2  # FIX-11: veces que el QE rehace sus pruebas; LIGHT-2 (0.108.0): por parte
@@ -959,7 +984,7 @@ class Factory:
                 f"`{UNCHANGED}` (solo ese signo) y la fábrica conserva el que ya tiene: no lo copies entero. "
                 "El que cambias "
                 "va completo. Un fichero que no devuelvas se borra. `strategy` va completa, con todos sus "
-                "casos.\n" + "\n\n".join(f"## {f.suite}/{f.path}\n{f.content}" for f in mine)
+                "casos.\n" + "\n\n".join(f"## `{f.path}` (suite {f.suite})\n{f.content}" for f in mine)
             )
         if state.get("fixing_tests") and (pages := visual.page_map(self.workspace.hidden_dir / "visual")):
             prompt += (  # MAP-1 (0.116.0): en FACT-55 y FACT-56 las pruebas buscaban en la página equivocada
@@ -1010,6 +1035,8 @@ class Factory:
             res = self._call("qe_strategy", prompt, model=QE_FIX_MODEL if cheap else None)
         except AgentError as exc:
             return {"strategy_attempts": n, **self._agent_failure(state, exc, "strategy")}
+        assert isinstance(res.output, outputs.StrategyOutput)
+        res = dataclasses.replace(res, output=plain_test_paths(res.output))
         assert isinstance(res.output, outputs.StrategyOutput)
         if mine:  # PATCH-1: el fichero devuelto con «=» es el que ya estaba guardado
             saved = {(f.suite, f.path): f for f in mine}

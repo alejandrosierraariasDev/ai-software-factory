@@ -347,3 +347,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Mejoras aprobadas por la persona el 27-12, segundo lote (0.174.0).** Ayudantes de prueba de la fábrica (KIT-1); el QE corrige sobre sus pruebas y devuelve solo lo que cambia (PATCH-1); el verificador ve la app en el momento de cada fallo (EYES-1).
 
 **DECL-1 (0.175.0).** Una prueba declarada en `tests_skipped_or_modified` cuenta si empieza por la ruta del fichero, aunque después describa el caso con otras palabras.
+
+**PATH-2 (0.176.0).** La ruta de una prueba es relativa a su suite; la fábrica quita la suite si va delante y no la muestra pegada a la ruta.
