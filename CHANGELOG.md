@@ -13,6 +13,10 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.175.0 — Una prueba declarada vale se nombre como se nombre
+- **DECL-1:** FACT-80 se bloqueó al 80 % porque el Arquitecto cambió una prueba, la declaró con su motivo como `tests/e2e/explorador.spec.ts «sin sustituir nada…»` y la fábrica solo aceptaba la ruta sola o `ruta::caso`: le acusó tres veces de debilitar pruebas sin declararlo. Ahora vale la ruta del fichero seguida de cualquier descripción del caso; un fichero de nombre parecido sigue sin valer.
+- Prueba: `test_a_declared_test_counts_however_the_agent_names_its_case`, que recorre las formas de nombrar un caso y las que no deben valer.
+
 ## 0.174.0 — Mejoras aprobadas (II): ayudantes de prueba, corregir sobre lo que hay, ver la app al fallar
 Segundo lote de la decisión de la persona del 27-12. Las tres atacan lo que más costó de FACT-54 a FACT-79: las pruebas del QE (263 USD) y las rondas del Arquitecto sobre código correcto (234 USD).
 - **KIT-1:** la fábrica pone junto a las pruebas de caja negra `fabrica_qe.py`, con ayudantes ya probados en un navegador real: `wait_settled` (espera a que el cambio llegue y termine, contando el reposo desde que llegó), `changes_during` (lo que cambia fotograma a fotograma durante una acción), `table_rows` y `text_of`. Cada QE escribía los suyos y se equivocaba (FACT-70, FACT-79).

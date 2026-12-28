@@ -345,3 +345,5 @@ En un proyecto personal, el humano eres tú. Ya no hay aprobaciones fijas por it
 **Mejoras aprobadas por la persona el 27-12 (0.173.0).** Seguir mientras el fallo sea otro (PROGRESS-1, hasta 4 vueltas de más); la vuelta espera el desbloqueo corto (WAKE-2); veredicto sin agente con todo en verde (GREEN-1); un criterio, una comprobación (SMALL-2).
 
 **Mejoras aprobadas por la persona el 27-12, segundo lote (0.174.0).** Ayudantes de prueba de la fábrica (KIT-1); el QE corrige sobre sus pruebas y devuelve solo lo que cambia (PATCH-1); el verificador ve la app en el momento de cada fallo (EYES-1).
+
+**DECL-1 (0.175.0).** Una prueba declarada en `tests_skipped_or_modified` cuenta si empieza por la ruta del fichero, aunque después describa el caso con otras palabras.
