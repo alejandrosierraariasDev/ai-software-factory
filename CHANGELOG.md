@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.178.0 — La CI del producto dice lo rápido antes de lanzar la mutación
+Decisión de la persona del 28-12. La mutación (F2) iba la segunda, y las pruebas de navegador, detrás: un fallo de minutos se sabía tras más de una hora.
+- **EARLY-1:** al entrar en dev, `qa/run-phases.sh` hace primero las fases rápidas (F1, F3, F4, F5 y F7) y juzga lo ya medido, junto con la evidencia de la fábrica. Si algo suspende, la entrega se rechaza ahí, con todos los fallos rápidos juntos; si no, siguen la mutación y la evaluación completa de siempre.
+- El juicio temprano (`evaluate_gates.py --partial`) solo puede rechazar, nunca aprobar. Si falla o no está claro, se hace todo. Los umbrales no cambian y **el paso a pro no se corta nunca**.
+- Ensayado con la evidencia real de ine-explorer: habría cortado 21 de los 24 últimos rechazos (los otros 3 eran de la mutación) y ninguna de las 24 últimas entregas en verde. Falta verlo en la CI real.
+- No cambia `pipeline.yml`.
+- Pruebas: `tests/test_early_cut.py`.
+
 ## 0.177.0 — La CI del producto no repite la mutación entera en cada entrega
 Decisión de la persona del 28-12. La mutación era el 94 % de la CI (77 de 82 min en FACT-82) y se hacía entera siempre, aunque FACT-81 solo cambió dos ficheros de código. En local ya se reutilizaba (INCR-1, INCR-2); en la CI, no.
 - **INCR-3:** al entrar en dev, la CI baja los resultados de la última entrega en verde (`qa/reuse_mutation.py`, fichero de la fábrica) y vuelve a probar lo que cambia y lo que no estaba detectado. Como Stryker solo compara el código y las pruebas, también repite lo que detectaron las pruebas cuyos ayudantes o datos han cambiado.
