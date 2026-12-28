@@ -35,6 +35,7 @@ Ni el Architect ni el QE pueden quitar ninguna de estas tipologías; solo añadi
 ## Trinquetes y parada de línea
 
 - La **mutación** y la **cobertura** globales **nunca bajan** respecto a `dev`.
+- **Mutación reutilizada al entrar en pre:** la CI parte de los resultados de la última entrega en verde y vuelve a probar lo que cambia, lo que no estaba detectado y lo que detectaron pruebas cuyos ayudantes o datos han cambiado. Se hace **entera** si cambian las dependencias, los tipos o la configuración, y **siempre al pasar a pro**. Los umbrales no cambian.
 - El **rendimiento** (k6) no puede empeorar **más de un 5 %**. Si empeora de forma medida: se rompe la build, **se congela `dev`** del producto (no entra ningún otro item; las ramas en curso siguen trabajando) y **se avisa al Architect**. Solo el arreglo encargado reabre la línea.
 - La referencia guarda siempre la **mejor** medida aceptada, para que el rendimiento no se degrade poco a poco.
 
