@@ -23,6 +23,8 @@ from pathlib import Path
 from typing import Any
 
 from factory.quality import standalone_evaluator as ev
+from factory.quality.mutation_reuse import INCREMENTAL as INCREMENTAL
+from factory.quality.mutation_reuse import reusable
 from factory.quality.ratchet import RATCHETS
 
 # UI-PRE-1 (0.169.0, decisión de la persona del 27-12): F7 (pruebas de navegador de la app y accesibilidad)
@@ -42,10 +44,6 @@ MAX_DETAILS = 25  # por tipo: lo justo para arreglar sin volver a medir
 _TSC = re.compile(r"^(?P<file>[^\s(]+)\((?P<line>\d+),\d+\): error (?P<msg>TS\d+: .*)$")
 
 
-INCREMENTAL = "stryker-incremental.json"
-REUSABLE = frozenset({"Killed", "CompileError"})  # lo demás (vivos, sin cubrir, cortados) se vuelve a probar
-
-
 def _seed(cache: Path | None, work_file: Path) -> bool:
     """INCR-1 (0.162.0): deja en `work_file` los resultados guardados de la mutación, solo con los mutantes
     ya detectados (o que no compilan): los que sobrevivieron se vuelven a probar siempre, para no arrastrar
@@ -54,9 +52,7 @@ def _seed(cache: Path | None, work_file: Path) -> bool:
     if saved is None or not saved.is_file():
         return False
     try:
-        data = json.loads(saved.read_text(encoding="utf-8"))
-        for entry in data["files"].values():
-            entry["mutants"] = [m for m in entry["mutants"] if m.get("status") in REUSABLE]
+        data = reusable(json.loads(saved.read_text(encoding="utf-8")))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return False
     work_file.parent.mkdir(parents=True, exist_ok=True)
@@ -82,7 +78,7 @@ def run(
     Con `sha` (PRE-2), se prueba ese commit aunque la rama siga avanzando mientras tanto.
     Con `cache` (INCR-1, 0.162.0), la mutación reutiliza lo ya probado del producto: en FACT-76 y FACT-77
     la mutación (40 min) no cabía en el límite, la prueba previa nunca la medía y la CI lo decía una hora
-    después. La CI sigue midiéndola entera."""
+    después. La CI la reutiliza igual al entrar en dev (INCR-3, 0.177.0) y la mide entera al pasar a pro."""
     if not all((repo / p).is_file() for p in ("qa/stack.json", "qa/gates.json")):
         return None
     with tempfile.TemporaryDirectory(prefix="preflight-", ignore_cleanup_errors=True) as tmp:
