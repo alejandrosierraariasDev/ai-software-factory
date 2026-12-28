@@ -31,7 +31,10 @@ def app_evidence(
     out = []
     for tc in strategy.payload.test_cases:
         sc = scenarios.get(tc.spec_trace.scenario)
-        suite = "blackbox" if (hidden_dir / "blackbox" / tc.path).is_file() else "native"
+        # PATH-2 (0.176.0): una estrategia ya guardada puede traer la ruta con la suite delante (FACT-80)
+        where = hidden_dir / "blackbox"
+        on_app = (where / tc.path).is_file() or (where / tc.path.removeprefix("blackbox/")).is_file()
+        suite = "blackbox" if on_app else "native"
         out.append(
             {
                 "id": tc.id,

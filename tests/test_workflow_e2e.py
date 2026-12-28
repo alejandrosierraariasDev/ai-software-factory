@@ -1757,10 +1757,44 @@ def test_the_qe_fixes_its_tests_on_top_of_them_and_returns_only_what_changes(
     f.run()
     fix = [c.prompt for c in runner.calls if c.role == "qe_strategy"][1]
     assert (
-        "# Tus pruebas actuales" in fix and "## blackbox/test_calc_hidden.py" in fix and HIDDEN_TESTS in fix
+        "# Tus pruebas actuales" in fix
+        and "## `test_calc_hidden.py` (suite blackbox)" in fix
+        and HIDDEN_TESTS in fix
     )
     kept = f.workspace.hidden_test_files()
     assert [(x.suite, x.path, x.content) for x in kept] == [("blackbox", "test_calc_hidden.py", HIDDEN_TESTS)]
+
+
+def test_a_test_path_written_with_its_suite_in_front_still_counts_as_on_the_app(tmp_path: Path) -> None:
+    """PATH-2 (0.176.0): en FACT-80 el QE escribió la ruta de sus casos como `blackbox/tests/…`, tal como la
+    fábrica se la enseñaba al corregir. El fichero no se encontró entre las pruebas sobre la app: «0 de 5
+    criterios comprobados en la app», cinco encargos al QE de añadir pruebas que ya existían y la CI rechazó
+    la entrega aceptada. La suite delante de la ruta se quita, en los ficheros y en los casos."""
+    from factory.control_plane.workflow import plain_test_paths
+
+    given = strategy_payload()
+    cases = [tc.model_copy(update={"path": "blackbox/" + tc.path}) for tc in given.test_cases]
+    out = plain_test_paths(StrategyOutput(
+        strategy=given.model_copy(update={"test_cases": cases}),
+        test_files=[HiddenTestFile(path="blackbox/test_calc_hidden.py", content=HIDDEN_TESTS),
+                    HiddenTestFile(path="./src/a.test.ts", content="// nativa\n", suite="native")],
+    ))  # fmt: skip
+    assert [(f.suite, f.path) for f in out.test_files] == [("blackbox", "test_calc_hidden.py"),
+                                                           ("native", "src/a.test.ts")]  # fmt: skip
+    assert {tc.path for tc in out.strategy.test_cases} == {"test_calc_hidden.py"}
+    ws = GitWorkspace(tmp_path / "repo", tmp_path / "qe-hidden", SOURCES)
+    ws.write_hidden_tests(out.test_files)
+    assert all((ws.hidden_dir / "blackbox" / tc.path).is_file() for tc in out.strategy.test_cases)
+    from factory.contracts.models import QualityStrategy, RequirementsSpecification
+    from factory.control_plane.acceptance import app_evidence
+    from tests.conftest import env
+
+    wrong = given.model_copy(update={"test_cases": cases})  # una estrategia ya guardada con la ruta así
+    stored = QualityStrategy(envelope=env("C08", "C08-CALC-1"), payload=wrong)
+    spec = RequirementsSpecification(envelope=env("C04", "C04-CALC-1"), payload=spec_payload())
+    assert all(e["en_la_app"] for e in app_evidence(spec, stored, [], ws.hidden_dir))
+    same = plain_test_paths(STRATEGY)  # lo que ya venía bien no cambia
+    assert same == STRATEGY
 
 
 def test_the_saved_tests_can_be_read_back_as_they_are(tmp_path: Path, repo: Path) -> None:
