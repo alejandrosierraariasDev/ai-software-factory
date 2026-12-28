@@ -13,6 +13,14 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.177.0 — La CI del producto no repite la mutación entera en cada entrega
+Decisión de la persona del 28-12. La mutación era el 94 % de la CI (77 de 82 min en FACT-82) y se hacía entera siempre, aunque FACT-81 solo cambió dos ficheros de código. En local ya se reutilizaba (INCR-1, INCR-2); en la CI, no.
+- **INCR-3:** al entrar en dev, la CI baja los resultados de la última entrega en verde (`qa/reuse_mutation.py`, fichero de la fábrica) y vuelve a probar lo que cambia y lo que no estaba detectado. Como Stryker solo compara el código y las pruebas, también repite lo que detectaron las pruebas cuyos ayudantes o datos han cambiado.
+- Se hace entera si cambian las dependencias, los tipos o la configuración, si no se puede acotar el cambio, si no hay resultados o si algo falla al traerlos. **Al pasar a pro, siempre entera.** Las puertas y los umbrales no cambian.
+- Medido sobre el código real de FACT-82 partiendo de los resultados de FACT-81: 12 min 39 s (en el ordenador de la persona, con la misma concurrencia) frente a 76 min 52 s en la CI. De 8.212 mutantes, uno cambia de vivo a detectado, y es de los que siempre se repiten; puntuación 0,9935 frente a 0,9933. Falta confirmar el tiempo en la CI con la primera entrega.
+- De las 13 últimas entregas, 10 habrían reutilizado y 3 la habrían hecho entera (cambian los tipos).
+- Pruebas: `tests/test_mutation_reuse.py`.
+
 ## 0.176.0 — La ruta de una prueba no lleva su suite delante
 - **PATH-2:** fallo introducido por PATCH-1 (0.174.0). Al corregir, la fábrica enseñaba al QE sus pruebas con el título `blackbox/tests/…`, y el QE copió esa forma en los casos de la estrategia. La fábrica no encontró el fichero entre las pruebas sobre la app y contó «0 de 5 criterios comprobados en la app» en FACT-80: cinco encargos al QE de añadir pruebas que ya existían, y la CI del producto rechazó una entrega aceptada por el PO.
 - El título es ahora la ruta sola, con la suite aparte. La fábrica quita la suite cuando va delante de la ruta, en los ficheros y en los casos (`plain_test_paths`), y reconoce también las estrategias ya guardadas así.

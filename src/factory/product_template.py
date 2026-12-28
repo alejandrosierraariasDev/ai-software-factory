@@ -13,6 +13,12 @@ from pathlib import Path
 
 from factory.quality.gates import export_plan, floor_plan
 
+# Programas de la fábrica que la CI del producto ejecuta sin instalarla: módulo de origen -> copia
+STANDALONE = {
+    "standalone_evaluator.py": "qa/evaluate_gates.py",
+    "mutation_reuse.py": "qa/reuse_mutation.py",  # INCR-3 (0.177.0)
+}
+
 TEMPLATE_FILES = (
     "README.md",
     ".gitignore",
@@ -36,17 +42,20 @@ def write_skeleton(target: Path, product: str) -> list[Path]:
         if rel.endswith(".sh"):
             dest.chmod(0o755)
         created.append(dest)
-    evaluator = target / "qa" / "evaluate_gates.py"
-    if not evaluator.exists():
-        src = resources.files("factory.quality").joinpath("standalone_evaluator.py")
-        with resources.as_file(src) as p:
-            shutil.copyfile(p, evaluator)
-        created.append(evaluator)
+    for module, rel in STANDALONE.items():
+        if not (target / rel).exists():
+            _copy_standalone(module, target / rel)
+            created.append(target / rel)
     gates = target / "qa" / "gates.json"
     if not gates.exists():
         gates.write_text(json.dumps(export_plan(floor_plan(product)), ensure_ascii=False, indent=2) + "\n")
         created.append(gates)
     return created
+
+
+def _copy_standalone(module: str, dest: Path) -> None:
+    with resources.as_file(resources.files("factory.quality").joinpath(module)) as p:
+        shutil.copyfile(p, dest)
 
 
 MANAGED = (
@@ -68,9 +77,8 @@ def refresh_managed_files(target: Path, product: str) -> None:
                         encoding="utf-8")  # fmt: skip
         if rel.endswith(".sh"):
             dest.chmod(0o755)
-    src = resources.files("factory.quality").joinpath("standalone_evaluator.py")
-    with resources.as_file(src) as p:
-        shutil.copyfile(p, target / "qa" / "evaluate_gates.py")
+    for module, rel in STANDALONE.items():
+        _copy_standalone(module, target / rel)
     current_ratchets(target / "qa" / "gates.json")
 
 

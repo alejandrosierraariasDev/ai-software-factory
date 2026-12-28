@@ -57,9 +57,20 @@ jobs:
     runs-on: ubuntu-latest
     env:
       QA_PERF_AT_RELEASE: "1"  # REL-2 (0.56.0): el rendimiento, al pasar la historia completa a pro
+      # INCR-3 (0.177.0): dentro de reports/, para que viaje en la evidencia a la entrega siguiente
+      QA_STRYKER_INCREMENTAL_FILE: ${{ github.workspace }}/reports/mutacion/stryker-incremental.json
+    permissions:
+      contents: read
+      actions: read  # bajar la evidencia de la última entrega en verde
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
+      - name: Mutación ya probada en la última entrega en verde (a pro se hace siempre entera)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p reports/mutacion
+          python3 qa/reuse_mutation.py --repo "$GITHUB_REPOSITORY" --output "$QA_STRYKER_INCREMENTAL_FILE"
       - name: Fases del preset (F1–F8)
         run: qa/run-phases.sh dev
       - name: Evaluar gates y trinquetes
