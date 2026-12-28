@@ -77,6 +77,17 @@ def dependency_names(path: str, text: str | None) -> set[str]:
     return {n for s in specs if isinstance(s, str) and (n := _req_name(s))}
 
 
+def names_file(declared: str, path: str) -> bool:
+    """DECL-1 (0.175.0): ¿la prueba declarada es de este fichero? En FACT-80 el Arquitecto declaró
+    `tests/e2e/explorador.spec.ts «sin sustituir nada…»` con su motivo; solo se aceptaba la ruta sola o
+    `ruta::caso`, se le acusó tres veces de debilitar pruebas sin declararlo y la parte se bloqueó. Vale la
+    ruta seguida de cualquier cosa que no sea parte de un nombre de fichero."""
+    rest = declared.strip().removeprefix("./")
+    if not rest.startswith(path):
+        return False
+    return not re.match(r"[\w./-]", rest[len(path) :])
+
+
 def is_test_file(path: str) -> bool:
     return bool(_TEST_FILE.search(path))
 
@@ -159,7 +170,8 @@ def verify_submission(
 
     # 3. tests desactivados o debilitados sin declarar
     lines = {k: fl for k, fl in git.changed_lines(repo, p.base_sha, p.commit_sha).items() if k in mine}
-    touched = {t.test.split("::")[0] for t in p.tests_skipped_or_modified}
+    named = [t.test for t in p.tests_skipped_or_modified]
+    touched = {path for path in lines if any(names_file(d, path) for d in named)}
     suspicious: list[str] = []
     for path, fl in lines.items():
         if not is_test_file(path):
