@@ -144,6 +144,29 @@ def test_undeclared_skipped_test_is_detected(repo: Path) -> None:
     assert verify_submission(declared, repo).ok
 
 
+def test_a_declared_test_counts_however_the_agent_names_its_case(repo: Path) -> None:
+    """DECL-1 (0.175.0): en FACT-80 el Arquitecto declaró la prueba que cambió, con su motivo, como
+    `tests/e2e/explorador.spec.ts «sin sustituir nada…»`. Solo se aceptaba la ruta sola o `ruta::caso`: se le
+    acusó tres veces de debilitar pruebas sin declararlo y la parte se bloqueó. Lo que sigue a la ruta puede
+    ser cualquier cosa; otro fichero de nombre parecido no vale."""
+    from factory.control_plane.verifiers.submission import names_file
+
+    _commit(repo, {"tests/test_a.py": "def test_a():\n    assert 1 == 1\n"})
+    base, head = _commit(
+        repo, {"tests/test_a.py": "import pytest\n\n@pytest.mark.skip\ndef test_a():\n    pass\n"}
+    )
+
+    def ok(declared: str) -> bool:
+        sub = _sub(base, head, [FileChange(path="tests/test_a.py", change="modify")],
+                   tests_skipped_or_modified=[TestTouched(test=declared, reason="ya no aplica")])  # fmt: skip
+        return verify_submission(sub, repo).ok
+
+    assert ok("tests/test_a.py «el caso que cambié» (ahora «otro nombre»)")
+    assert ok("tests/test_a.py::test_a") and ok("./tests/test_a.py") and ok("tests/test_a.py: test_a")
+    assert not ok("tests/test_a.pyc") and not ok("tests/test_a.py.bak") and not ok("tests/test_b.py")
+    assert not names_file("otra cosa tests/test_a.py", "tests/test_a.py")  # la ruta va al principio
+
+
 def test_undeclared_dependency_is_detected(repo: Path) -> None:
     _commit(repo, {"requirements.txt": "pydantic>=2\n"})
     base, head = _commit(repo, {"requirements.txt": "pydantic>=2\nrequests>=2.0\n"})
