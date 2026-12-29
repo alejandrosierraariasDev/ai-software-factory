@@ -1,0 +1,7 @@
+La app es correcta: el fallo de REQ-URL-2 en la vista Explorador («el selector de indicador A muestra su valor por defecto y no hay mensaje de error») es de la prueba, que no llega a abrir la dirección no válida. Se reprodujo con la app de la rama en Chromium: con `explorador.html?indicadores=valor-inexistente,renta-neta-media-persona`, con `valor-inexistente,ocupados-total` y con `%25%25%25,renta-neta-media-persona`, el indicador A queda en `tasa-paro` («Tasa de paro»), el B conserva el suyo si es válido y no aparece ningún `mensaje-error`.
+
+La causa es el localizador. `selector-indicador-a` y `selector-indicador-b` son el `data-testid` de la `<label>`, que no tiene opciones ni valor propio: buscar en ella `option`, leer su `value` con `evaluate` o comprobar que es un `<select>` no da nada. Las listas desplegables son `explorador-selector-a` y `explorador-selector-b`.
+
+Cómo guarda la app esos filtros: los dos van en un solo parámetro, `indicadores=<A>,<B>`, separados por una coma que en la dirección aparece como `%2C`. Al elegir IPC en A queda `?indicadores=ipc%2Crenta-neta-media-persona`. El parámetro solo aparece en la dirección tras elegir un valor distinto del actual.
+
+Qué cambiar, solo en la prueba: usa `explorador-selector-a` y `explorador-selector-b` para elegir, leer el valor y listar las opciones; para el indicador A cambia la primera parte de `indicadores` y conserva la segunda, y para el B, al revés. No cambies lo que la prueba exige de la app ni toques las demás vistas, que ya pasan.

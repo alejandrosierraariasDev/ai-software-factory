@@ -724,7 +724,7 @@ def cmd_cola(args: argparse.Namespace) -> int:
         return 0
     pause_file.unlink(missing_ok=True)
     if args.hay_trabajo:
-        busy = queue.has_work()
+        busy = queue.needs_next_run(args.minutos * 60)
         print("hay trabajo" if busy else "cola vacía")
         if args.github_output and (out := os.environ.get("GITHUB_OUTPUT")):
             with open(out, "a", encoding="utf-8") as fh:

@@ -196,6 +196,13 @@ class WorkQueue:
             or bool(self._replaced_ready())
         )
 
+    def needs_next_run(self, left_s: float) -> bool:
+        """WAKE-3 (0.178.1): si al acabar una vuelta hay que lanzar otra: queda trabajo o una parte bloqueada
+        cumple pronto su espera (lo mismo que ya esperaba la vuelta en marcha, WAKE-2). En FACT-94 la vuelta
+        acabó por tiempo un minuto después del bloqueo, dijo «cola vacía» y el reloj de GitHub no volvió a
+        saltar en más de dos horas y media. No hay bucle: next_wake solo cuenta desbloqueos disponibles."""
+        return self.has_work() or short_wait(self.next_wake(), self.now(), left_s) is not None
+
     # ------------------------------------------------------------------ reintento y vigilante
     def retry_on_new_version(self) -> list[str]:
         """Quita el bloqueo a lo que la fábrica escaló con una versión anterior: se reintenta solo.
