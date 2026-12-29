@@ -1013,3 +1013,30 @@ def test_the_run_waits_for_a_blocked_part_instead_of_ending() -> None:
     assert short_wait(now - 50, now, 3600) == 5  # ya cumplió: se retoma enseguida
     assert short_wait(now + STUCK_S + 3600, now, 7200) is None  # horas: eso es del reloj, no de la vuelta
     assert short_wait(now + 300, now, 200) is None  # no cabe en lo que queda de vuelta
+
+
+def test_a_run_that_ends_counts_the_part_about_to_be_unblocked() -> None:
+    """WAKE-3 (0.178.1): FACT-94 se bloqueó un minuto antes de acabar la vuelta; la espera corta (WAKE-2) solo
+    se miraba dentro de la vuelta y al acabar se dijo «cola vacía»: más de dos horas y media parada. Todo lo
+    que `next_wake` sabe despertar pronto cuenta como trabajo, y la orden de la nube pregunta aquí."""
+    import ast
+    import inspect
+
+    from factory import cli
+    from factory.control_plane.queue import MAX_AUTO_UNBLOCKS
+
+    jira = FakeJira()
+    jira.add("Bloqueada", "1. c1", labels=(TRIAGED, NEEDS_HUMAN))
+    q, _ = _queue(jira, [])
+    q.version, q.escalated_version = "1.0.0", lambda k: "1.0.0"
+    clock, used = [1_060.0], [0]
+    q.now, q.blocked_at, q.auto_unblocks = lambda: clock[0], lambda k: 1_000.0, lambda k, v: used[0]
+    assert not q.has_work() and q.next_wake() is not None  # recién bloqueada: aún no se puede retomar…
+    assert q.needs_next_run(7200)  # …pero la vuelta siguiente la espera
+    assert not q.needs_next_run(60)  # no cabe en la vuelta
+    used[0] = MAX_AUTO_UNBLOCKS
+    assert not q.needs_next_run(7200)  # agotados los desbloqueos no se lanza otra: nunca un bucle
+
+    calls = {n.func.attr for n in ast.walk(ast.parse(inspect.getsource(cli.cmd_cola)))
+             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}  # fmt: skip
+    assert "needs_next_run" in calls and "has_work" not in calls

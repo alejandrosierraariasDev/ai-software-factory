@@ -13,6 +13,12 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.178.1 — La vuelta siguiente también cuenta lo que está a punto de desbloquearse
+Arreglo de un fallo: la regla ya estaba decidida (WAKE-2, 0.173.0), pero faltaba aplicarla al acabar la vuelta.
+- **WAKE-3:** al decidir si se lanza otra vuelta cuenta también una parte bloqueada que cumple pronto su espera. Antes solo la contaba la vuelta en marcha: FACT-94 se bloqueó un minuto antes del final y la fábrica quedó parada más de dos horas y media. El número de desbloqueos automáticos no cambia.
+- Diagnóstico comprobado de FACT-94 (DIAG-1): la app es correcta; la prueba del QE buscaba las opciones en la etiqueta del filtro y no en la lista.
+- Prueba: `test_a_run_that_ends_counts_the_part_about_to_be_unblocked`.
+
 ## 0.178.0 — La CI del producto dice lo rápido antes de lanzar la mutación
 Decisión de la persona del 28-12. La mutación (F2) iba la segunda, y las pruebas de navegador, detrás: un fallo de minutos se sabía tras más de una hora.
 - **EARLY-1:** al entrar en dev, `qa/run-phases.sh` hace primero las fases rápidas (F1, F3, F4, F5 y F7) y juzga lo ya medido, junto con la evidencia de la fábrica. Si algo suspende, la entrega se rechaza ahí, con todos los fallos rápidos juntos; si no, siguen la mutación y la evaluación completa de siempre.
