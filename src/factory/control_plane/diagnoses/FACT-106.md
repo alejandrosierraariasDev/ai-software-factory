@@ -1,0 +1,5 @@
+El aviso sin conexión de la app es correcto. Se comprobó con la app de la rama en Chromium: abiertas con red y vueltas a abrir sin ella, las 8 pantallas muestran `notice-offline`, en español («Sin conexión: mostrando datos guardados del 31/12/2026.») y en inglés («No connection: showing data saved on 31/12/2026.»).
+
+La causa del fallo es la dirección con la que tu prueba abre la app. `http://qe-app:8080` no es una página segura para el navegador: no existen `navigator.serviceWorker` ni `caches` y la app no puede guardar nada para verse sin red. La opción `--unsafely-treat-insecure-origin-as-secure` no lo arregla en este navegador (comprobado).
+
+Qué cambiar, solo en la prueba: en las comprobaciones sin conexión, abre el navegador con `secure_browser(browser_type, APP_URL)` de `fabrica_qe`, que devuelve `(navegador, dirección)`, y usa esa dirección para todo lo que abra. Si `SW_READY_JS` dice que no hay service worker, falla con un mensaje claro en vez de seguir. Añade además `Castile-La Mancha` a los nombres propios: es el nombre en inglés y la prueba lo toma por español por contener «La». No cambies lo que la prueba exige de la app.
