@@ -1,0 +1,5 @@
+La app es correcta. Tu prueba se ejecutó tal cual contra la app de la rama y falla como dice el informe («la portada no se abre sin red», `net::ERR_INTERNET_DISCONNECTED`); cambiando solo la dirección con la que el navegador abre la app, pasan las 10 pruebas.
+
+La causa es el navegador de la fixture `sw_browser`. La app se sirve en `http://qe-app:8080`, que para el navegador no es una página segura: `isSecureContext` es falso y no existen `navigator.serviceWorker` ni `caches`, así que nada puede abrirse sin red. La opción `--unsafely-treat-insecure-origin-as-secure` no tiene efecto en este navegador (comprobado). La portada sale como culpable solo porque es la primera vista que se abre sin red.
+
+Qué cambiar, solo en la prueba: abre el navegador con `secure_browser(browser_type, APP_URL)` de `fabrica_qe`, que devuelve `(navegador, dirección)`, y usa esa dirección (será `http://localhost:8080`) para todo lo que abra ese navegador, también `HOME`. Haz que `prime` falle con un mensaje claro si `SW_JS` devuelve `none` o `no-ready`. No cambies lo que la prueba exige de la app.

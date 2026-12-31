@@ -15,3 +15,5 @@ En `reason` di por qué en 1–3 frases, citando la prueba y el fichero del cód
 Datos vivos (LIVE-1): si la prueba falla solo porque espera una cifra fija de datos que se actualizan (el INE, una API externa) y la app muestra la de sus datos actuales, es `tests`.
 
 Esperas (WAIT-1): si la prueba dice que algo «no cambió», «pasó al valor final sin animarse» o mide un valor a medio camino, mientras los textos de la app sí cambiaron y hay animaciones lanzadas, mira cómo espera la prueba. Si lee cuánto lleva quieta la página antes de comprobar que el cambio llegó (dos lecturas separadas), la espera vuelve antes de tiempo y mide a medias: es `tests`. También es `tests` si el mismo código da fallos distintos de una ronda a otra sin que el arreglo los explique.
+
+Sin conexión (SECURE-1): si fallan pruebas de la app sin red (service worker, caché, aviso sin conexión) con `ERR_INTERNET_DISCONNECTED` o sin el aviso, mira con qué dirección abren la app. Si es `http://qe-app…` y no `localhost` ni `secure_browser` de `fabrica_qe`, el navegador desactiva el service worker aunque la app esté bien: es `tests`.

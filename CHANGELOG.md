@@ -13,6 +13,15 @@ Mientras la primera versión no esté probada con el benchmark, la metodología 
 
 ---
 
+## 0.179.0 — Los fallos de integración se explican y la app sin conexión se prueba bien
+Arreglos tras cinco partes bloqueadas de ine-explorer (FACT-96, 98, 99, 103 y 106).
+- **INT-1:** si fallan pruebas de integración o de contrato, quien corrige recibe cuáles y por qué, también cuando falla el fichero entero antes de ejecutarlas. Una prueba exige que toda métrica que cuente pruebas fallidas lo tenga.
+- **INT-1:** la prueba previa local ejecuta también la integración (F3, alrededor de 1 min en ine-explorer) antes que el navegador y la mutación. Si no se puede hacer, se avisa y se sigue. Las puertas y los umbrales no cambian.
+- **SECURE-1:** `secure_browser` en los ayudantes del QE abre la app como página segura; sin eso el navegador desactiva el modo sin conexión. La guía del QE y el repaso de culpa lo saben.
+- Diagnósticos comprobados de FACT-96 y FACT-106 (DIAG-1): la app es correcta. Se retira el de FACT-94, ya terminada.
+- Pendiente de decisión de la persona: fijar la versión de Node en la CI del producto (FACT-103) y quién añade pasos nuevos a esa CI (FACT-98 y FACT-99).
+- Pruebas: `test_every_gate_that_counts_failed_tests_says_which_ones` y `test_offline_tests_open_the_app_as_a_secure_page`.
+
 ## 0.178.1 — La vuelta siguiente también cuenta lo que está a punto de desbloquearse
 Arreglo de un fallo: la regla ya estaba decidida (WAKE-2, 0.173.0), pero faltaba aplicarla al acabar la vuelta.
 - **WAKE-3:** al decidir si se lanza otra vuelta cuenta también una parte bloqueada que cumple pronto su espera. Antes solo la contaba la vuelta en marcha: FACT-94 se bloqueó un minuto antes del final y la fábrica quedó parada más de dos horas y media. El número de desbloqueos automáticos no cambia.

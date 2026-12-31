@@ -30,8 +30,8 @@ from factory.quality.ratchet import RATCHETS
 # UI-PRE-1 (0.169.0, decisión de la persona del 27-12): F7 (pruebas de navegador de la app y accesibilidad)
 # va antes que la mutación. En FACT-70, 75, 76, 77 (dos veces) y 78 un fallo de esas pruebas se supo tras una
 # hora de CI; en local son unos minutos. La fase instala ella misma el navegador.
-PHASES = ("F1", "F7", "F2")
-OPTIONAL = frozenset({"F7"})  # si no se puede hacer (entorno, tiempo), se sigue con el resto
+PHASES = ("F1", "F3", "F7", "F2")
+OPTIONAL = frozenset({"F3", "F7"})  # si no se puede hacer (entorno, tiempo), se sigue con el resto
 OPTIONAL_TIMEOUT_S = 900
 # TIME-2 (0.143.0): en FACT-62, 67 y 72 la prueba previa se cortó 14 veces a los ~26 min (25 por fase): la
 # mutación ya tarda ~20 min en la CI y en la nube dos partes se reparten la máquina. Cortada, decide la CI
@@ -223,12 +223,16 @@ def details(reports: Path, root: Path) -> dict[str, list[str]]:
     Stryker para saber qué mutantes sobrevivían: agotó cuatro veces los 30 minutos. Formatos estándar:
     ESLint JSON, registro de tsc, informe de mutación (Stryker/Stryker.NET) y lcov."""
     out: dict[str, list[str]] = {"lint": [], "mutation": [], "coverage": [], "unit": [], "regression": [],
-                                 "smoke": []}  # fmt: skip
+                                 "smoke": [], "integration": [], "contract": []}  # fmt: skip
     if not reports.is_dir():
         return out
     # UNIT-1 (0.127.0): qué prueba unitaria falla o es inestable (informes JSON de vitest/jest)
     with contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
         out["unit"] = _unit_runs(sorted(reports.rglob("vitest-run*.json")), root)
+    # INT-1 (0.179.0): y qué prueba de integración o de contrato (mismo formato, otra fase)
+    for kind in ("integration", "contract"):
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
+            out[kind] = _unit_runs(sorted(reports.rglob(f"vitest-{kind}.json")), root)
     # E2E-1 (0.140.0): qué prueba de interfaz falla (informe JSON de Playwright de la regresión y del humo)
     for f in sorted(reports.rglob("results.json")):
         kind = next((k for k in ("regression", "smoke") if k in str(f.parent.name)), "")
@@ -258,7 +262,7 @@ def annotate(found: tuple[str, ...], extra: dict[str, list[str]]) -> tuple[str, 
         kind = (
             "lint" if name == "lint_errors"
             else "unit" if name in UNIT_GATES
-            else E2E_GATES.get(name) or next((k for k in ("mutation", "coverage") if k in name), "")
+            else TEST_GATES.get(name) or next((k for k in ("mutation", "coverage") if k in name), "")
         )  # fmt: skip
         items = list(dict.fromkeys(extra.get(kind, [])))
         if items:
@@ -273,7 +277,10 @@ def annotate(found: tuple[str, ...], extra: dict[str, list[str]]) -> tuple[str, 
 
 
 UNIT_GATES = ("unit_test_failures", "flaky_tests")
-E2E_GATES = {"regression_failures": "regression", "ui_smoke_failures": "smoke"}  # E2E-1 (0.140.0)
+TEST_GATES = {
+    "regression_failures": "regression", "ui_smoke_failures": "smoke",  # E2E-1 (0.140.0)
+    "integration_test_failures": "integration", "contract_test_failures": "contract",  # INT-1 (0.179.0)
+}  # fmt: skip
 
 
 def _playwright(report: Path) -> list[str]:
@@ -309,6 +316,13 @@ def _unit_runs(runs: list[Path], root: Path) -> list[str]:
     for run in runs:
         for suite in json.loads(run.read_text(encoding="utf-8")).get("testResults", []):
             file = _rel(suite.get("name", "?"), root)
+            cases = suite.get("assertionResults", [])
+            if suite.get("status") == "failed" and not any(t.get("status") == "failed" for t in cases):
+                # INT-1 (0.179.0): el fichero falla antes de sus pruebas (al importar o en su preparación) y
+                # todas constan como omitidas: en FACT-103 la CI lo dijo seis veces solo con la cifra
+                key = (file, "el fichero entero, antes de ejecutar sus pruebas")
+                seen.setdefault(key, []).append("failed")
+                message.setdefault(key, " ".join(_ANSI.sub("", str(suite.get("message", ""))).split())[:300])
             for t in suite.get("assertionResults", []):
                 key = (file, t.get("fullName") or t.get("title") or "?")
                 seen.setdefault(key, []).append(t.get("status", ""))
