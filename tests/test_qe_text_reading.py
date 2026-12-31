@@ -129,11 +129,30 @@ def test_the_factory_helpers_travel_with_the_tests_and_the_qe_knows_them(tmp_pat
     scope: dict[str, object] = {}
     exec(compile(source, qe_kit.FILE, "exec"), scope)
     kit = next(p for p in PROMPT.read_text(encoding="utf-8").split("\n\n") if "KIT-1" in p)
-    for name in ("wait_settled", "changes_during", "table_rows", "text_of"):
+    for name in ("wait_settled", "changes_during", "table_rows", "text_of", "secure_browser"):
         assert callable(scope[name]) and name in kit
     assert qe_kit.FILE in kit
     harness = (Path(qe_kit.__file__).parent / "container_harness.py").read_text(encoding="utf-8")
     assert "suite / qe_kit.FILE" in harness
+
+
+def test_offline_tests_open_the_app_as_a_secure_page() -> None:
+    """SECURE-1 (0.179.0): FACT-96 y FACT-106 se bloquearon con la app correcta. El navegador abría
+    `http://qe-app`, que no es página segura, y desactiva el service worker. El ayudante la abre como
+    `localhost`, conserva las opciones del QE y no toca lo que ya es seguro."""
+    from factory.quality.qe_kit import secure_browser
+
+    class _Type:
+        def launch(self, **kw: object) -> dict[str, object]:
+            return kw
+
+    browser, url = secure_browser(_Type(), "http://qe-app:8080/", args=["--lang=es"], headless=True)
+    assert url == "http://localhost:8080"
+    assert browser == {"args": ["--lang=es", "--host-resolver-rules=MAP localhost qe-app"], "headless": True}
+    for safe in ("http://localhost:8080", "https://app.example"):
+        assert secure_browser(_Type(), safe) == ({}, safe)
+    triage = PROMPT.parent / "qe_triage.md"
+    assert all("SECURE-1" in p.read_text(encoding="utf-8") for p in (PROMPT, triage))
 
 
 def test_whoever_assigns_the_blame_sees_the_app_at_the_moment_of_the_failure(tmp_path: Path) -> None:

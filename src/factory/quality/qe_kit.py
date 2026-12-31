@@ -8,6 +8,8 @@ Cada ayudante existe porque una prueba escrita a mano falló por eso con la app 
 - `changes_during`: lo que cambia, fotograma a fotograma, mientras dura una acción (animaciones).
 - `table_rows`: una tabla, celda a celda (FACT-79: `text_content()` juntaba las celdas).
 - `text_of`: el texto de un elemento, sea HTML o SVG (FACT-70: `inner_text()` falla en un `<text>` de SVG).
+- `secure_browser`: un navegador donde la app tiene service worker y caché sin conexión (FACT-96 y FACT-106:
+  en `http://qe-app` el navegador los desactiva, y la app correcta parecía rota).
 
 `ready` y `signature` son expresiones de JavaScript que se evalúan en la página: `ready` dice si el cambio ya
 llegó (p. ej. `document.querySelector('[data-testid=frase]').textContent.includes('2005')`) y `signature`
@@ -15,6 +17,7 @@ devuelve un texto con lo que tiene que quedarse quieto (p. ej. los anchos de las
 """
 
 from typing import Any
+from urllib.parse import urlsplit
 
 FILE = "fabrica_qe.py"
 
@@ -83,3 +86,18 @@ def table_rows(table: Any) -> list[list[str]]:
 def text_of(element: Any) -> str:
     """Texto de un elemento con un único texto, sea HTML o SVG, con los espacios normalizados."""
     return str(element.evaluate(_TEXT))
+
+
+def secure_browser(browser_type: Any, app_url: str, **launch: Any) -> tuple[Any, str]:
+    """Abre un navegador donde la app cuenta como página segura y devuelve `(navegador, dirección)`: usa esa
+    dirección para todo lo que abra ese navegador y ciérralo al acabar. Sin página segura no existen
+    `navigator.serviceWorker` ni `caches`. Solo `https` y `localhost` lo son: aquí `localhost` lleva al
+    servidor de la app. La opción `--unsafely-treat-insecure-origin-as-secure` no tiene efecto en este
+    navegador."""
+    url = urlsplit(app_url)
+    host = url.hostname or "localhost"
+    if url.scheme == "https" or host == "localhost":
+        return browser_type.launch(**launch), app_url.rstrip("/")
+    args = [*(launch.pop("args", None) or []), f"--host-resolver-rules=MAP localhost {host}"]
+    port = f":{url.port}" if url.port else ""
+    return browser_type.launch(args=args, **launch), f"{url.scheme}://localhost{port}"

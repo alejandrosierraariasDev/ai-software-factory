@@ -374,7 +374,7 @@ def test_the_browser_tests_of_the_app_run_locally_before_the_mutation(tmp_path: 
     (entorno), se sigue con el resto en vez de abandonar."""
     import subprocess
 
-    assert preflight.PHASES.index("F1") < preflight.PHASES.index("F7") < preflight.PHASES.index("F2")
+    assert preflight.PHASES == ("F1", "F3", "F7", "F2")  # F3 desde INT-1 (0.179.0)
     plan = {**PLAN, "gates": [*PLAN["gates"], _gate("regression_failures", "technical", "max", 0)]}
 
     def repo_with(name: str, f7: str) -> Path:
@@ -399,3 +399,37 @@ def test_the_browser_tests_of_the_app_run_locally_before_the_mutation(tmp_path: 
     broken = repo_with("broken", "echo sin navegador >&2; exit 7\n")
     found = preflight.run(broken, "X-2")  # F7 no se pudo hacer: la mutación se mide igual
     assert found is not None and len(found) == 1 and found[0].startswith("mutation_score_new_code")
+
+
+def test_every_gate_that_counts_failed_tests_says_which_ones(tmp_path: Path) -> None:
+    """INT-1 (0.179.0): en FACT-103 la CI dijo seis veces «integration_test_failures 1»; el Arquitecto no supo
+    qué prueba era ni que fallaba el fichero entero (sus pruebas constan como omitidas) y la parte se bloqueó.
+    Cuarto caso de DETAIL-1, UNIT-1 y E2E-1: se recorren todas las métricas que cuentan pruebas fallidas del
+    preset, para que una nueva no pueda llegar otra vez solo con la cifra."""
+    from factory.quality.presets import PRESETS
+
+    others = ("regression_failures", "ui_smoke_failures", "flaky_tests")
+    counted = {m for tools in PRESETS.values() for t in tools for m in t.metrics
+               if m.endswith("test_failures") or m in others}  # fmt: skip
+    explained = {*preflight.UNIT_GATES, *preflight.TEST_GATES}
+    assert "integration_test_failures" in counted and counted <= explained, counted - explained
+
+    reports = tmp_path / "reports" / "typescript" / "F3"
+    reports.mkdir(parents=True)
+    for kind in ("integration", "contract"):
+        suites = [
+            {"name": str(tmp_path / f"tests/{kind}/ingles.test.ts"), "status": "failed",
+             "message": "\x1b[31mexpected null to be truthy\x1b[39m",
+             "assertionResults": [{"fullName": "en inglés", "status": "skipped", "failureMessages": []}]},
+            {"name": str(tmp_path / f"tests/{kind}/serie.test.ts"), "status": "failed", "message": "",
+             "assertionResults": [{"fullName": "caduca", "status": "failed", "failureMessages": ["boom"]}]},
+        ]  # fmt: skip
+        (reports / f"vitest-{kind}.json").write_text(json.dumps({"testResults": suites}))
+        (found,) = preflight.annotate(
+            (f"{kind}_test_failures: no alcanza el umbral (valor 2.0, umbral 0.0)",),
+            preflight.details(tmp_path / "reports", tmp_path),
+        )
+        whole = f"tests/{kind}/ingles.test.ts «el fichero entero, antes de ejecutar sus pruebas» falla"
+        assert f"{whole}: expected null to be truthy" in found
+        assert f"tests/{kind}/serie.test.ts «caduca» falla: boom" in found and "\x1b" not in found
+        assert found.count("serie.test.ts") == 1
